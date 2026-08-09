@@ -1,6 +1,7 @@
-import { combatPower, npcComposition, runMonteCarlo, simulateCombat, totalUnits } from './engine';
+import { combatPower, npcComposition, simulateCombat, totalUnits } from './engine';
 import { DEFAULT_STATS, UNIT_TYPES, WEATHER, type Army, type CombatInput, type ModelConfig, type SimulationResult, type UnitStats, type WeatherId } from './model';
 import { parseSimulatorQuery } from './url';
+import { WEATHER_ICONS } from './weather-icons';
 
 const labels = { soldier: 'Soldat', lancer: 'Lancier', archer: 'Archer', knight: 'Chevalier' } as const;
 const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -20,6 +21,11 @@ function buildUnits() {
   element('unit-table').innerHTML = UNIT_TYPES.map(type => `<tr><td>${labels[type]}</td><td><input id="stat-${type}-attack" type="number" value="${DEFAULT_STATS[type].attack}"></td><td><input id="stat-${type}-defense" type="number" value="${DEFAULT_STATS[type].defense}"></td><td><input id="stat-${type}-cost" type="number" value="${DEFAULT_STATS[type].cost}"></td></tr>`).join('');
 }
 
+function weatherIcon(id: WeatherId, label: string) {
+  const icon = WEATHER_ICONS[id];
+  return `<svg class="weather-icon" viewBox="0 0 ${icon.width} 512" role="img" aria-label="${label}"><g transform="translate(0 448) scale(1 -1)"><path d="${icon.path}"></path></g></svg>`;
+}
+
 function chooseWeather(weather: WeatherId) {
   selectedWeather = weather;
   document.querySelectorAll<HTMLButtonElement>('.weather-option').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.weather === weather)));
@@ -27,7 +33,7 @@ function chooseWeather(weather: WeatherId) {
 }
 
 function buildWeather() {
-  element('weather-picker').innerHTML = Object.entries(WEATHER).map(([id, weather]) => `<button type="button" class="weather-option" data-weather="${id}" aria-pressed="${id === 'clear'}"><span>${weather.label}</span></button>`).join('');
+  element('weather-picker').innerHTML = Object.entries(WEATHER).map(([id, weather]) => `<button type="button" class="weather-option" data-weather="${id}" aria-pressed="${id === 'clear'}" title="${weather.label}">${weatherIcon(id as WeatherId, weather.label)}<span>${weather.label}</span></button>`).join('');
   document.querySelectorAll<HTMLButtonElement>('.weather-option').forEach(button => button.addEventListener('click', () => chooseWeather(button.dataset.weather as WeatherId)));
 }
 
@@ -100,10 +106,10 @@ function favorableWeather() {
   const current = combatInput();
   const favorable = Object.entries(WEATHER).flatMap(([id, weather]) => {
     const ratio = combatPower({ ...current, weather: id as WeatherId }).ratio;
-    return ratio > 1 ? [{ weather, ratio }] : [];
+    return ratio > 1 ? [{ id: id as WeatherId, weather, ratio }] : [];
   });
   if (!favorable.length) return '<div class="resultbox"><strong class="win-b">Aucune météo favorable</strong><br><span class="weather-times">L’attaque ne passe sous aucune météo du jeu.</span></div>';
-  return `<div class="resultbox"><strong class="win-a">Météos permettant l’attaque</strong><div class="weather-results">${favorable.map(item => `<div class="weather-result"><strong>${item.weather.label}</strong> · ratio ${numberFormat.format(item.ratio)}</div>`).join('')}</div></div>`;
+  return `<div class="resultbox"><strong class="win-a">Météos permettant l’attaque</strong><div class="weather-results">${favorable.map(item => `<div class="weather-result">${weatherIcon(item.id, item.weather.label)}<strong>${item.weather.label}</strong> · ratio ${numberFormat.format(item.ratio)}</div>`).join('')}</div></div>`;
 }
 
 function rows(losses: Army) {
@@ -129,14 +135,38 @@ function quantile(values: number[], target: number) {
   return sorted[base + 1] === undefined ? low : low + fraction * ((sorted[base + 1] ?? low) - low);
 }
 
-function monteCarlo() {
+async function monteCarlo() {
+  const count = Math.min(20_000, Math.max(100, integerValue('iterations')));
   const seed = input('seed').value || '0';
-  const { count, results } = runMonteCarlo(combatInput(), seed, integerValue('iterations'), config());
-  const attackerLosses = results.map(result => lossesTotal(result.attackerLosses));
-  const defenderLosses = results.map(result => lossesTotal(result.defenderLosses));
-  const wins = results.filter(result => result.winner === 'a').length;
-  element('result-badge').textContent = `${numberFormat.format(count)} simulations`;
-  element('result').innerHTML = `<div class="metrics"><div class="metric"><div class="k">Victoires A</div><div class="v win-a">${percent(wins / count)}</div></div><div class="metric"><div class="k">Pertes moyennes A</div><div class="v">${numberFormat.format(average(attackerLosses))}</div></div><div class="metric"><div class="k">Pertes P95 A</div><div class="v">${numberFormat.format(quantile(attackerLosses, 0.95))}</div></div><div class="metric"><div class="k">Pertes moyennes B</div><div class="v">${numberFormat.format(average(defenderLosses))}</div></div><div class="metric"><div class="k">Pertes P95 B</div><div class="v">${numberFormat.format(quantile(defenderLosses, 0.95))}</div></div><div class="metric"><div class="k">Soins moyens A / B</div><div class="v">${numberFormat.format(average(results.map(result => result.attackerInfirmaryCost)))} / ${numberFormat.format(average(results.map(result => result.defenderInfirmaryCost)))}</div></div></div>${favorableWeather()}`;
+  const currentInput = combatInput();
+  const currentConfig = config();
+  const results: SimulationResult[] = [];
+  const runButton = element<HTMLButtonElement>('run-many');
+  const progress = element('progress');
+
+  runButton.disabled = true;
+  progress.classList.add('on');
+  try {
+    for (let start = 0; start < count; start += 50) {
+      const end = Math.min(count, start + 50);
+      for (let index = start; index < end; index++) {
+        results.push(simulateCombat(currentInput, `${seed}#${index}`, currentConfig));
+      }
+      const completion = end / count * 100;
+      element('progress-bar').style.width = `${completion}%`;
+      element('progress-text').textContent = `${numberFormat.format(completion)} %`;
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    const attackerLosses = results.map(result => lossesTotal(result.attackerLosses));
+    const defenderLosses = results.map(result => lossesTotal(result.defenderLosses));
+    const wins = results.filter(result => result.winner === 'a').length;
+    element('result-badge').textContent = `${numberFormat.format(count)} simulations`;
+    element('result').innerHTML = `<div class="metrics"><div class="metric"><div class="k">Victoires A</div><div class="v win-a">${percent(wins / count)}</div></div><div class="metric"><div class="k">Pertes moyennes A</div><div class="v">${numberFormat.format(average(attackerLosses))}</div></div><div class="metric"><div class="k">Pertes P95 A</div><div class="v">${numberFormat.format(quantile(attackerLosses, 0.95))}</div></div><div class="metric"><div class="k">Pertes moyennes B</div><div class="v">${numberFormat.format(average(defenderLosses))}</div></div><div class="metric"><div class="k">Pertes P95 B</div><div class="v">${numberFormat.format(quantile(defenderLosses, 0.95))}</div></div><div class="metric"><div class="k">Soins moyens A / B</div><div class="v">${numberFormat.format(average(results.map(result => result.attackerInfirmaryCost)))} / ${numberFormat.format(average(results.map(result => result.defenderInfirmaryCost)))}</div></div></div>${favorableWeather()}`;
+  } finally {
+    runButton.disabled = false;
+    progress.classList.remove('on');
+  }
 }
 
 function bindRange(id: string, outputId: string, formatter: (value: number) => string) {
