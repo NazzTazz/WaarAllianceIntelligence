@@ -55,6 +55,84 @@ Les invariants suivants définissent la forme de la V2 proposée :
 - `moral` est une donnée de contexte normalisée. Le calcul automatique éventuel du moral est décrit par le profil.
 - `context` est réservé aux variables nommées par le profil ; un champ inconnu doit être rejeté ou ignoré selon `validation.unknownFields`.
 
+### 3.1 Structure complète d’un profil
+
+Tous les champs ci-dessous sont obligatoires afin d’interdire les valeurs par défaut cachées. Les matrices carrées suivent exactement `unitOrder`.
+
+```json
+{
+  "schemaVersion": "engine-v2-profile/0.1",
+  "profileId": "engine-v2-example",
+  "profileVersion": "0.1.0",
+  "status": "experiment",
+  "unitOrder": ["soldier", "pikeman", "archer", "knight"],
+  "units": {
+    "soldier": { "attackPower": 1, "defensePower": 1, "lossWeight": 1, "cost": 1 },
+    "pikeman":  { "attackPower": 1, "defensePower": 1, "lossWeight": 1, "cost": 1 },
+    "archer":   { "attackPower": 1, "defensePower": 1, "lossWeight": 1, "cost": 1 },
+    "knight":   { "attackPower": 1, "defensePower": 1, "lossWeight": 1, "cost": 1 }
+  },
+  "counter": [
+    [1, 1,    1, 1],
+    [1, 1, 0.75, 1],
+    [1, 1.5,  1, 1],
+    [1, 1,    1, 1]
+  ],
+  "extraBall": {
+    "mode": "expected",
+    "chance": [
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 1],
+      [0, 0, 0, 0]
+    ],
+    "power": [
+      [0, 0, 0,   0],
+      [0, 0, 0,   0],
+      [0, 0, 0, 0.5],
+      [0, 0, 0,   0]
+    ]
+  },
+  "moral": {
+    "mode": "disabled",
+    "metric": "unitCount",
+    "exponent": 1,
+    "min": 1,
+    "max": 1
+  },
+  "resolution": {
+    "mode": "deterministic",
+    "tiePolicy": "defender",
+    "steepness": 4
+  },
+  "losses": {
+    "baseRate": 0,
+    "winnerExponent": 1,
+    "loserExponent": 1,
+    "cap": 0,
+    "drawRate": 0,
+    "rounding": "round"
+  },
+  "variance": {
+    "score": 0,
+    "loss": 0
+  },
+  "infirmary": {
+    "recoveryRate": 0,
+    "rounding": "round"
+  },
+  "rng": {
+    "algorithm": "mulberry32",
+    "seedHash": "fnv1a32"
+  },
+  "validation": {
+    "unknownFields": "reject"
+  }
+}
+```
+
+Ce profil est celui des exemples E1 à E4, pas une proposition d’équilibrage. Lorsqu’un mode rend un champ inactif, le champ reste présent et documenté pour que l’export soit structurellement stable.
+
 ## 4. Profil paramétrique
 
 ### 4.1 Catalogue des unités
