@@ -170,8 +170,9 @@ npm install
 npm test
 ```
 
-Le test userscript utilise `test/fixtures/Journal_ref_design.html`, extrait
-HTML de la capture de référence du DOM Waar. Les Edge Functions ne disposent pas encore de tests
+Le test userscript utilise `test/fixtures/Journal_synthetic.html`, fixture
+minimale reproduisant la structure utile du DOM Waar sans donnée de joueur réel.
+Les Edge Functions ne disposent pas encore de tests
 automatisés dédiés ; ce manque est suivi comme dette explicite.
 
 ## Arborescence maintenue
