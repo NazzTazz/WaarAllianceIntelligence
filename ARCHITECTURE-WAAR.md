@@ -82,6 +82,23 @@ Une Issue contient au minimum un objectif, des critères d'acceptation et ses d�
 
 Pour un changement transverse, une Issue `owner:x` sert de parent logique et référence explicitement les Issues métier. Elle n'est fermée qu'après validation de la parité et des invariants partagés.
 
+## Import et assainissement des codebases
+
+Chaque Worker est responsable de matérialiser dans ce repository la codebase relevant de sa juridiction. Une implémentation ne peut plus être considérée comme livrée si son état le plus récent n'existe que dans une conversation, la File Library, un déploiement ou un fichier local.
+
+Lors de sa prochaine prise en charge du projet, chaque Worker doit :
+
+1. inventorier ses sources, fichiers de production, tests, scripts de build et dépendances ;
+2. importer dans Git la version fonctionnelle la plus récente, sans écraser une version concurrente ;
+3. vérifier qu'aucun secret, jeton réel, fichier `.env`, dépendance installée ou artefact temporaire n'est commité ;
+4. si la codebase est monolithique ou difficilement maintenable, effectuer un refactor proportionné vers une structure source claire, en conservant le comportement observable et en ajoutant les tests utiles ;
+5. conserver le monolithe historique comme référence immuable dans un emplacement `legacy/` documenté ou dans une GitHub Release ;
+6. relier les commits et PR à l'Issue GitHub correspondante, puis consigner le résultat dans cette Issue.
+
+Le refactor n'est pas une réécriture spéculative : il doit préserver la production, permettre une comparaison avec le legacy et rester dans la juridiction du Worker. Le legacy archivé n'est plus une seconde codebase active et ne reçoit plus d'évolutions fonctionnelles.
+
+Les fichiers générés par un build reproductible ne sont pas dupliqués inutilement sur `main`. Les fichiers HTML réellement déployés doivent néanmoins rester traçables par un commit, un tag ou une GitHub Release afin que toute version de production puisse être rattachée à ses sources.
+
 ## Dépendances de simulation
 
 Une modification du moteur actuel canonique traverse au minimum :
@@ -109,6 +126,7 @@ Toute modification du modèle actuel canonique doit être couverte par une Issue
 
 ## Historique
 
+- **2026-08-09** : obligation pour chaque Worker d'importer sa codebase, de refactorer proportionnellement les monolithes maintenus et d'archiver les versions legacy sans créer de seconde source active.
 - **2026-08-09** : GitHub devient la source de vérité commune ; les Issues remplacent `WAAR-TASKS.md` comme registre vivant et Git remplace les releases Library versionnées.
 - **2026-08-09 — ancienne v1.1.1** : adoption temporaire des releases Library immuables et attribution de la greffe documentaire à Transverse / Tests.
 - **2026-08-09 — ancienne v1.1.0** : création du Worker Transverse / Tests et clarification des juridictions.
