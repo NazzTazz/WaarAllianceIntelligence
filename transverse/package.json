@@ -1,0 +1,14 @@
+{
+  "name": "waar-transverse-tests",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --root .. transverse/tests/current-model-parity.test.ts",
+    "test:parity": "npm test"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "4.1.10"
+  }
+}
