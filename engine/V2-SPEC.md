@@ -98,7 +98,11 @@ Tous les champs ci-dessous sont obligatoires afin d’interdire les valeurs par 
     "metric": "unitCount",
     "exponent": 1,
     "min": 1,
-    "max": 1
+    "max": 1,
+    "zeroMetricPolicy": {
+      "ownZero": "max",
+      "bothZero": "neutral"
+    }
   },
   "resolution": {
     "mode": "deterministic",
@@ -228,7 +232,7 @@ raw = (opponentMetric / ownMetric) ^ exponent
 moralMultiplier = clamp(raw, min, max)
 ```
 
-`metric` vaut `unitCount`, `basePower` ou `cost`. Le profil doit aussi déclarer le comportement lorsque `ownMetric = 0`. Une armée vide perd avant tout calcul de ratio ; deux armées vides constituent une entrée invalide.
+`metric` vaut `unitCount`, `basePower` ou `cost`. `zeroMetricPolicy` est obligatoire, même lorsque le moral est désactivé :\n\n- si `ownMetric = 0` et `opponentMetric > 0`, `ownZero` vaut `max` (retourner `max`) ou `reject` (profil/entrée invalide) ;\n- si les deux métriques valent `0`, `bothZero` vaut `neutral` (retourner `1`) ou `reject` ;\n- sinon la formule `ratio` ci-dessus s’applique normalement.\n\nToute autre valeur de politique est invalide. Une armée vide perd avant tout calcul de ratio ; deux armées vides constituent une entrée invalide. Une armée non vide peut néanmoins avoir une métrique `cost` nulle, d’où cette politique explicite.
 
 ### 4.5 Variance
 
@@ -325,7 +329,16 @@ recoveredValue[u] = recovered[u] * cost[u]
 ```text
 simulate(input, profile):
   validate(input, profile)
-  rng = seededRng(input.seed, profile.rng.algorithm)
+
+  if stochasticStageEnabled(profile):
+    normalizedSeed = seedHash(
+      utf8(input.seed),
+      profile.rng.seedHash
+    ) as uint32
+    rng = seededRng(normalizedSeed, profile.rng.algorithm)
+  else:
+    normalizedSeed = null
+    rng = null
 
   if attacker is empty: return defender win with zero combat losses
   if defender is empty: return attacker win with zero combat losses
@@ -353,7 +366,7 @@ simulate(input, profile):
   return outcome + scores + ratio + grossLosses + infirmary + auditTrace
 ```
 
-La trace contient au minimum le profil et sa version, la graine, les parts de composition, les facteurs de contres, les succès et contributions ExtraBall agrégés par cellule, les multiplicateurs de moral et variance, le tirage logistique éventuel, les scores, le ratio, les taux et les arrondis.
+La trace contient au minimum le profil et sa version, la graine texte, `rng.seedHash`, la graine normalisée non signée sur 32 bits (`normalizedSeed`) ou `null` lorsqu’aucune étape stochastique n’est active, `rng.algorithm`, les parts de composition, les facteurs de contres, les succès et contributions ExtraBall agrégés par cellule, les multiplicateurs de moral et variance, le tirage logistique éventuel, les scores, le ratio, les taux et les arrondis.
 
 ## 6. Paramètres administrables et choix ouverts
 
