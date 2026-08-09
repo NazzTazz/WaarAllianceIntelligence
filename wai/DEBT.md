@@ -14,8 +14,8 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 3. **Schéma non reproductible** — seul un fragment `schema-preview` est présent ;
    les migrations complètes de la base et les politiques RLS ne sont pas encore
    matérialisées dans Git.
-4. **Fixture DOM fragile** — la non-régression userscript repose sur un extrait
-   HTML réel du Journal et sur un unique scénario intégré.
+4. **Fixture DOM fragile** — la non-régression userscript repose sur une fixture
+   synthétique reproduisant le Journal et sur un unique scénario intégré.
 5. **Configuration du livrable manuelle** — la clé partagée est injectée dans la
    copie distribuée du userscript. Le dépôt ne contient qu'un placeholder afin
    d'éviter toute fuite.
