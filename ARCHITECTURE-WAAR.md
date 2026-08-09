@@ -67,6 +67,10 @@ Aucune implémentation n'est conforme au seul motif qu'elle est dite « canoniqu
 
 ## Workflow GitHub commun
 
+## Politique d’accès GitHub
+
+**Utiliser l’adaptateur GitHub en priorité pour toute lecture ou écriture distante. Ne recourir à `gh` CLI que lorsqu’une opération nécessaire n’est pas couverte par l’adaptateur. Ne demander aucune authentification navigateur tant que le connecteur GitHub fonctionne.**
+
 ## Commande commune `sync GITHUB`
 
 La commande `sync GITHUB` est le point d'entrée obligatoire de tout Worker pour prendre du travail partagé. Elle remplace `reload ARCHITECTURE, TASKS` et toute consultation des anciennes releases Library.
