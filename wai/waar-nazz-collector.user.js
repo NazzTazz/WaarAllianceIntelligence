@@ -1,0 +1,1630 @@
+// ==UserScript==
+// @name         Waar Alliance Intelligence RC0
+// @namespace    community.waar.intelligence
+// @version      3.0.0-rc.12
+// @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
+// @match        https://waar.me/*
+// @grant        GM.xmlHttpRequest
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.notification
+// @connect      zrbgkicasdegckqegvpm.supabase.co
+// @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js
+// @run-at       document-idle
+// ==/UserScript==
+
+(async function () {
+  'use strict';
+
+  const API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-ingest';
+  const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
+  const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
+  const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
+  const CLIENT_VERSION = '3.0.0-rc.12';
+  // Injected manually in the distributable. Never commit the shared credential.
+  const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
+  const POLL_MS = 120000;
+  const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
+  const STATE_KEY_PREFIX = 'waar-alliance-intel:state:v3';
+  const MAX_QUEUE = 4000;
+  const JOURNAL_PAGE_SIZE = 10;
+  const MAX_JOURNAL_PAGES = 100;
+  const REPORT_ACK_VERSION = 1;
+  const PANEL_COLLAPSED_KEY = 'waar-alliance-intel:panel-collapsed:v1';
+  const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
+  let collecting = false;
+  let decorating = false;
+  let decoratingAttackRows = false;
+  let decorateTimer = null;
+  let sourcePlayer = null;
+  let sourceAlliance = null;
+  let sourceArmy = null;
+  let sourceWeather = null;
+  let sourceBarracks = null;
+  let waiStatus = null;
+  let waiLastSuccessAt = null;
+  let evolutionCharts = [];
+  let evolutionDetailLoading = false;
+  let statsHiddenSiblings = [];
+
+  const norm = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const number = value => {
+    const match = String(value ?? '').replace(/[\s\u00a0\u202f]/g, '').match(/-?\d+/);
+    return match ? Number(match[0]) : null;
+  };
+  const profileId = href => number(String(href ?? '').match(/\/profil\/(\d+)/)?.[1]);
+  const now = () => new Date().toISOString();
+  const simpleHash = value => {
+    let hash = 2166136261;
+    const text = JSON.stringify(value);
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  };
+
+  function accountFrom(doc) {
+    const link = [...doc.querySelectorAll('#menu_joueur a[href*="/profil/"]')]
+      .find(a => /Accès à mon profil/i.test(a.title || '')) || doc.querySelector('#menu_joueur a[href*="/profil/"]');
+    if (!link) return null;
+    const id = profileId(link.href);
+    if (!id) return null;
+    const namedLink = doc.querySelector(`.jdb-rc-table a[href*="/profil/${id}"]`)
+      || [...doc.querySelectorAll(`a[href*="/profil/${id}"]`)]
+        .find(a => norm(a.textContent) && !a.classList.contains('btn') && !a.hash);
+    return { id, name: norm(namedLink?.textContent) || `Joueur ${id}` };
+  }
+
+  function allianceFrom(doc, player) {
+    const text = norm(doc.body?.textContent);
+    if (/n['’]avez pas d['’]alliance|sans alliance|rejoindre une alliance/i.test(text)) {
+      return { id: null, name: null, key: `solo:${player.id}` };
+    }
+    const idElement = doc.querySelector('[data-alliance-id]');
+    const idLink = [...doc.querySelectorAll('a[href*="/alliance/"]')]
+      .find(a => /\/alliance\/(?:voir\/)?\d+/.test(a.getAttribute('href') || ''));
+    const id = number(idElement?.getAttribute('data-alliance-id'))
+      ?? number((idLink?.getAttribute('href') || '').match(/\/alliance\/(?:voir\/)?(\d+)/)?.[1]);
+    const headings = [...doc.querySelectorAll('#contenu_connecte h1,#alliance h1,#alliance h2,#alliance h3,.alliance h1,.alliance h2,.alliance h3,main h1,main h2,.cadre_waar h2,.cadre_waar h3,.cadre_waar h4,.cadre_waar h5')]
+      .map(node => {
+        const clone = node.cloneNode(true);
+        clone.querySelectorAll('.btn-group,button').forEach(child => child.remove());
+        return norm(clone.textContent);
+      })
+      .filter(name => name && !/^(alliance|membres?|classement|gestion|candidatures?|caserne)/i.test(name));
+    const linkedName = norm(idLink?.textContent);
+    const name = headings[0] || linkedName || null;
+    if (!id && !name) return { id: null, name: null, key: `solo:${player.id}` };
+    return { id: id || null, name, key: id ? `id:${id}` : null };
+  }
+
+  function allianceIdFromElement(element) {
+    if (!element) return null;
+    const dataId = number(element.getAttribute?.('data-alliance-id'));
+    if (dataId && dataId > 0) return dataId;
+    const href = element.getAttribute?.('href') || '';
+    const pathId = number(href.match(/\/alliance(?:s)?\/(?:voir\/)?(\d+)(?:[/?#]|$)/i)?.[1]);
+    if (pathId && pathId > 0) return pathId;
+    if (/alliance/i.test(href)) {
+      try {
+        const url = new URL(href, location.origin);
+        for (const key of ['alliance_id', 'alliance', 'id']) {
+          const queryId = number(url.searchParams.get(key));
+          if (queryId && queryId > 0) return queryId;
+        }
+      } catch (_) { /* URL relative ou mal formée : les autres formes ont déjà été testées. */ }
+    }
+    return null;
+  }
+
+  function allianceFromRanking(doc, alliance) {
+    if (!alliance?.name) return alliance;
+    const wanted = norm(alliance.name).toLocaleLowerCase('fr-FR');
+    const named = [...doc.querySelectorAll('a[href], [data-alliance-id]')]
+      .find(node => norm(node.textContent).toLocaleLowerCase('fr-FR') === wanted);
+    const container = named?.closest('tr,li,.card,.row,.classement-ligne') || named;
+    const candidates = [named, container, ...(container ? [...container.querySelectorAll('[data-alliance-id],a[href]')] : [])];
+    const id = candidates.map(allianceIdFromElement).find(value => value && value > 0) || null;
+    return { id, name: alliance.name, key: id ? `id:${id}` : null };
+  }
+
+  const BARRACKS_ATTACK_PER_LEVEL = 0.0075;
+
+  function allianceBarracksFrom(doc) {
+    const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong')]
+      .find(node => /caserne/i.test(norm(node.textContent)));
+    const scope = heading?.closest('.cadre_waar,.card,article,section,tr,li') || heading?.parentElement;
+    const text = norm(scope?.textContent);
+    if (!text) return null;
+    const level = number(text.match(/niveau(?:\s+actuel)?\s*:?\s*(\d+)/i)?.[1]);
+    const percentText = text.match(/bonus[^%]{0,40}attaque[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1]
+      || text.match(/attaque[^%]{0,40}bonus[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1];
+    const percent = percentText ? Number(percentText.replace(',', '.')) : null;
+    if (percent !== null && Number.isFinite(percent)) {
+      return { level, multiplier: 1 + percent / 100, percent, source: 'alliance' };
+    }
+    if (level !== null) {
+      return {
+        level,
+        multiplier: 1 + level * BARRACKS_ATTACK_PER_LEVEL,
+        percent: level * BARRACKS_ATTACK_PER_LEVEL * 100,
+        source: 'alliance'
+      };
+    }
+    return null;
+  }
+
+  function barracksFromArmy(army) {
+    if (!army?.attaque) return null;
+    const powers = { soldats: 6, lanciers: 20, archers: 60, chevaliers: 350 };
+    const baseAttack = Object.entries(powers)
+      .reduce((total, [unit, power]) => total + (army[unit] ?? 0) * power, 0);
+    const moraleFactor = 1 + Math.max(0, army.moral ?? 0) / 1000;
+    if (!baseAttack || !moraleFactor) return null;
+    const measured = army.attaque / baseAttack / moraleFactor;
+    const level = Math.max(0, Math.round((measured - 1) / BARRACKS_ATTACK_PER_LEVEL));
+    const multiplier = 1 + level * BARRACKS_ATTACK_PER_LEVEL;
+    if (Math.abs(measured - multiplier) > 0.001) return null;
+    return { level, multiplier, percent: level * BARRACKS_ATTACK_PER_LEVEL * 100, source: 'army' };
+  }
+
+  function storageKey(prefix, playerId) {
+    return `${prefix}:${playerId}`;
+  }
+
+  async function fetchDocument(path, expectedPlayerId) {
+    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    const text = await response.text();
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const detected = accountFrom(doc);
+    if (!detected || detected.id !== expectedPlayerId) throw new Error(`Le compte Waar a changé pendant la collecte (${path})`);
+    return doc;
+  }
+
+  async function fetchJournalFragment(rmOffset, rcOffset) {
+    const params = new URLSearchParams({
+      number: String(JOURNAL_PAGE_SIZE),
+      rmOffset: String(rmOffset),
+      rcOffset: String(rcOffset)
+    });
+    const path = `/journal_de_bord/plus_rm?${params}`;
+    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    return new DOMParser().parseFromString(await response.text(), 'text/html');
+  }
+
+  function menuValues(doc) {
+    const gold = number(doc.querySelector('#player-gold')?.textContent);
+    const glwaareLink = doc.querySelector('#menu_joueur a[href*="/classement/glwaare/"]');
+    return { or_disponible: gold, glwaare: number(glwaareLink?.textContent) };
+  }
+
+  const WEATHER_IDS = new Map([
+    ['beau temps', 'clear'], ['nuageux', 'cloudy'], ['ensoleillé', 'sunny'],
+    ['pluies éparses', 'rain'], ['pluies diluviennes', 'downpour'],
+    ['vents violents', 'wind'], ['blizzard', 'blizzard']
+  ]);
+
+  function weatherId(label) {
+    return WEATHER_IDS.get(norm(label).toLocaleLowerCase('fr-FR')) || null;
+  }
+
+  function parseWeather(doc) {
+    const currentLabel = norm(doc.querySelector('.cadre_waar blockquote')?.textContent);
+    const current = weatherId(currentLabel);
+    return { current };
+  }
+
+  function reportId(card) {
+    const dismiss = card.querySelector('[waar-dismiss]')?.getAttribute('waar-dismiss') || '';
+    return number(dismiss.match(/\/(\d+)\s*$/)?.[1]);
+  }
+
+  function timestamp(card) {
+    const date = card.querySelector('.jdb-date');
+    return date?.getAttribute('data-original-title') || date?.getAttribute('title') || null;
+  }
+
+  function eventIdForCard(card) {
+    const id = reportId(card);
+    const type = card.getAttribute('waar-type');
+    if (!id || !['rc', 'rm'].includes(type)) return null;
+    return `${type === 'rc' ? 'combat' : 'spy'}:${id}`;
+  }
+
+  function rowIdentity(row) {
+    const link = row.querySelector('a[href*="/profil/"]');
+    const name = norm(link?.textContent || row.cells?.[0]?.textContent);
+    return { name, id: profileId(link?.href) };
+  }
+
+  function losses(row) {
+    const cells = [...row.querySelectorAll('td')].slice(1, 5);
+    return Object.fromEntries(UNITS.map((unit, index) => [unit, Math.abs(number(cells[index]?.textContent) || 0)]));
+  }
+
+  function parseCombat(card, player) {
+    const id = reportId(card);
+    const rows = [...card.querySelectorAll('.jdb-rc-table tbody tr')];
+    if (!id || rows.length < 2) return null;
+    const first = rowIdentity(rows[0]);
+    const second = rowIdentity(rows[1]);
+    const header = norm(card.querySelector('.toast-header strong')?.textContent).toLowerCase();
+    const offensive = header.includes('vous attaquez');
+    const attacker = offensive ? first : (first.id === player.id ? second : first);
+    const defender = offensive ? second : (first.id === player.id ? first : second);
+    const attackerRow = rows.find(r => rowIdentity(r).id === attacker.id) || rows[0];
+    const defenderRow = rows.find(r => rowIdentity(r).id === defender.id) || rows[1];
+    const resultAlt = norm(card.querySelector('.toast-header img')?.alt).toLowerCase();
+    const won = resultAlt.includes('victoire') || header.includes('vous gagnez');
+    const center = [...card.querySelectorAll('.jdb-rc-row span')];
+    const valueFor = cls => number(center.find(s => s.querySelector(`.${cls}`))?.textContent) || 0;
+    const other = attacker.id === player.id ? defender : attacker;
+    return {
+      kind: 'combat',
+      event_id: `combat:${id}`,
+      observed_at: now(),
+      data: {
+        report_id: id,
+        timestamp: timestamp(card),
+        direction: offensive ? 'offensive' : 'défensive',
+        attaquant: attacker.name,
+        attaquant_id: attacker.id,
+        defenseur: defender.name,
+        defenseur_id: defender.id,
+        resultat_source: won ? 'victoire' : 'défaite',
+        vainqueur: won ? player.name : other.name,
+        perdant: won ? other.name : player.name,
+        butin_or: valueFor('fa-coins'),
+        glwaare: valueFor('laurel-wreath'),
+        cranes_affiches: valueFor('fa-skull'),
+        pertes_attaquant: losses(attackerRow),
+        pertes_defenseur: losses(defenderRow)
+      }
+    };
+  }
+
+  function parseSpy(card) {
+    const id = reportId(card);
+    const link = card.querySelector('.toast-header strong a[href*="/profil/"]');
+    const body = norm(card.querySelector('.toast-body')?.textContent);
+    const match = body.match(/([\d\s\u00a0\u202f]+)\s*or\s*,\s*([\d\s\u00a0\u202f]+)\s*pop\s*,\s*([\d\s\u00a0\u202f]+)\s*Glwaare\s*,\s*Le moral de ses troupes est\s+([^!,.]+)/i);
+    if (!id || !link || !match) return null;
+    return {
+      kind: 'spy',
+      event_id: `spy:${id}`,
+      observed_at: now(),
+      data: {
+        report_id: id,
+        timestamp: timestamp(card),
+        cible: norm(link.textContent),
+        cible_id: profileId(link.href),
+        or: number(match[1]),
+        population: number(match[2]),
+        glwaare: number(match[3]),
+        moral: norm(match[4]).toLowerCase()
+      }
+    };
+  }
+
+  function parseJournal(doc, player) {
+    const events = [];
+    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
+      const event = parseCombat(card, player);
+      if (event) events.push(event);
+    }
+    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rm"]')) {
+      const event = parseSpy(card);
+      if (event) events.push(event);
+    }
+    return events;
+  }
+
+  async function collectJournal(knownIds, backfillComplete, player) {
+    const firstPage = await fetchDocument('/journal_de_bord', player.id);
+    const detected = accountFrom(firstPage);
+    if (detected?.name && !/^Joueur \d+$/.test(detected.name)) player.name = detected.name;
+    const events = parseJournal(firstPage, player);
+    let rmOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
+    let rcOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
+    let exhausted = false;
+
+    // Une fois l'historique rattrapé, une première page entièrement connue
+    // signifie que tous les rapports plus anciens le sont aussi.
+    if (backfillComplete && events.length > 0 && events.every(event => knownIds.has(event.event_id))) {
+      return { events: [], backfillComplete: true };
+    }
+
+    for (let page = 0; page < MAX_JOURNAL_PAGES; page += 1) {
+      const fragment = await fetchJournalFragment(rmOffset, rcOffset);
+      const cardCount = fragment.querySelectorAll('.carte-jdb').length;
+      const pageEvents = parseJournal(fragment, player);
+      events.push(...pageEvents);
+
+      const knownReached = backfillComplete && pageEvents.some(event => knownIds.has(event.event_id));
+      rmOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
+      rcOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
+
+      if (cardCount < JOURNAL_PAGE_SIZE) {
+        exhausted = true;
+        break;
+      }
+      if (knownReached) break;
+    }
+
+    const unique = new Map(events.map(event => [event.event_id, event]));
+    return {
+      events: [...unique.values()].filter(event => !knownIds.has(event.event_id)),
+      backfillComplete: backfillComplete || exhausted
+    };
+  }
+
+  function cardByHeading(doc, heading) {
+    return [...doc.querySelectorAll('.cadre_waar')].find(card =>
+      [...card.querySelectorAll('h2,h5')].some(h => norm(h.textContent).toLowerCase().startsWith(heading.toLowerCase()))
+    );
+  }
+
+  function parseArmyData(doc) {
+    const data = { ...menuValues(doc) };
+    for (const unit of UNITS) {
+      const input = doc.querySelector(`#nb_${unit}`);
+      data[unit] = number(input?.parentElement?.querySelector('h6')?.textContent);
+    }
+    const statCards = [...doc.querySelectorAll('.cadre_waar')];
+    const stat = label => {
+      const card = statCards.find(c => norm(c.querySelector('h5')?.textContent).toLowerCase() === label);
+      return number(card?.querySelector('p')?.textContent);
+    };
+    data.attaque = stat('attaque');
+    data.defense = stat('défense');
+    data.moral = number(doc.querySelector('.progress-bar[role="progressbar"]')?.getAttribute('aria-valuenow'));
+    if (UNITS.some(unit => data[unit] === null)) throw new Error('Structure de la page Armée non reconnue');
+    return data;
+  }
+
+  function valuesAfterLabels(text, patterns) {
+    const out = {};
+    for (const [key, pattern] of Object.entries(patterns)) {
+      out[key] = number(text.match(pattern)?.[1]);
+    }
+    return out;
+  }
+
+  function parseMineData(doc) {
+    const data = { ...menuValues(doc) };
+    const current = cardByHeading(doc, 'niveau actuel');
+    const next = cardByHeading(doc, 'niveau suivant');
+    const prisoners = cardByHeading(doc, 'nombre de prisonniers');
+    const treatment = cardByHeading(doc, 'traitement des prisonniers');
+    const vault = cardByHeading(doc, 'coffre de protection');
+    const currentText = norm(current?.textContent);
+    const nextText = norm(next?.textContent);
+    const prisonerText = norm(prisoners?.textContent);
+    const treatmentText = norm(treatment?.textContent);
+    const vaultText = norm(vault?.textContent);
+    Object.assign(data,
+      valuesAfterLabels(currentText, {
+        niveau: /Niveau actuel\s*:\s*([\d\s]+)/i,
+        production_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i,
+        taxes: /Taxes\s*:\s*([\d\s]+)/i
+      }),
+      valuesAfterLabels(nextText, {
+        niveau_suivant: /Niveau suivant\s*:\s*([\d\s]+)/i,
+        cout_suivant: /Co(?:u|û)t\s*:\s*([\d\s]+)/i,
+        glwaare_requise: /Glwaare requise\s*:\s*([\d\s]+)/i,
+        production_suivante_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
+      }),
+      valuesAfterLabels(prisonerText, {
+        prisonniers: /Nombre de prisonniers\s*:\s*([\d\s]+)/i,
+        production_prisonniers_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
+      }),
+      valuesAfterLabels(treatmentText, {
+        pertes_prisonniers_h: /Perte de prisonniers\s*:\s*([\d\s]+).*?\/\s*h/i
+      }),
+      valuesAfterLabels(vaultText, {
+        coffre_contenu: /Contenu du coffre\s*:\s*([\d\s]+)/i,
+        coffre_protection_niveau: /Niveau de protection\s*:\s*([\d\s]+)/i,
+        coffre_or_protege: /(\d[\d\s]*)\s*à\s+l['’]abri/i
+      })
+    );
+    if (data.niveau === null) throw new Error('Structure de la page Mine non reconnue');
+    return data;
+  }
+
+  async function loadState(playerId) {
+    const state = await GM.getValue(storageKey(STATE_KEY_PREFIX, playerId), {});
+    return {
+      lastArmy: state.lastArmy ?? null,
+      lastArmyData: state.lastArmyData ?? null,
+      lastMine: state.lastMine ?? null,
+      lastBarracks: state.lastBarracks ?? null,
+      firstSuccess: state.firstSuccess ?? false,
+      seenReports: Array.isArray(state.seenReports) ? state.seenReports : [],
+      reportAcks: state.reportAcks && typeof state.reportAcks === 'object' && !Array.isArray(state.reportAcks)
+        ? state.reportAcks
+        : {},
+      reportAckVersion: state.reportAckVersion ?? 0,
+      journalBackfillComplete: state.journalBackfillComplete ?? false
+    };
+  }
+
+  async function loadQueue(playerId) {
+    const queue = await GM.getValue(storageKey(QUEUE_KEY_PREFIX, playerId), []);
+    return Array.isArray(queue) ? queue : [];
+  }
+
+  async function enqueue(events, playerId) {
+    if (!events.length) return;
+    const queue = await loadQueue(playerId);
+    const ids = new Set(queue.map(item => item.event_id));
+    for (const event of events) if (!ids.has(event.event_id)) queue.push(event);
+    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, playerId), queue.slice(-MAX_QUEUE));
+  }
+
+  function send(payload) {
+    return new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: 'POST',
+        url: API_URL,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        data: JSON.stringify(payload),
+        timeout: 15000,
+        onload: response => {
+          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
+          else reject(new Error(`API Waar: HTTP ${response.status}`));
+        },
+        onerror: () => reject(new Error('API Waar injoignable')),
+        ontimeout: () => reject(new Error('Délai dépassé pour l’API Waar'))
+      });
+    });
+  }
+
+  function requestSimulationBatch(requests) {
+    return new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: 'POST',
+        url: SIMULATE_API_URL,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        data: JSON.stringify({ requests }),
+        timeout: 15000,
+        onload: response => {
+          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
+          else reject(new Error(`API de simulation: HTTP ${response.status}`));
+        },
+        onerror: () => reject(new Error('API de simulation injoignable')),
+        ontimeout: () => reject(new Error('Délai dépassé pour l’API de simulation'))
+      });
+    });
+  }
+
+  function requestWaiStatus(observation) {
+    return new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: 'POST',
+        url: STATUS_API_URL,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        data: JSON.stringify(observation),
+        timeout: 15000,
+        onload: response => {
+          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
+          else if (response.status === 401 || response.status === 403) reject(Object.assign(new Error('Authentification WAI refusée'), { code: 'auth' }));
+          else reject(new Error(`API de statut WAI : HTTP ${response.status}`));
+        },
+        onerror: () => reject(new Error('Serveur WAI injoignable')),
+        ontimeout: () => reject(new Error('Délai dépassé pour le statut WAI'))
+      });
+    });
+  }
+
+  async function requestSimulations(requests) {
+    const unique = [...new Map(requests.map(request => [
+      simulationRequestKey(request), request
+    ])).values()];
+    const results = {};
+    for (let offset = 0; offset < unique.length; offset += 100) {
+      const response = await requestSimulationBatch(unique.slice(offset, offset + 100));
+      Object.assign(results, response.results || {});
+    }
+    return { ok: true, results };
+  }
+
+  function simulationRequestKey(request) {
+    const base = `${request.attacker_id}:${request.target_id}`;
+    return request.viewed_report_id ? `${base}:${request.viewed_report_id}` : base;
+  }
+
+  function simulationLink(result, targetName = '', options = {}) {
+    const params = new URLSearchParams({ auto: '1', target: result.target?.name || targetName });
+    if (result.report_id !== null && result.report_id !== undefined) params.set('report', String(result.report_id));
+    const keyMap = { soldats: 'soldier', lanciers: 'lancer', archers: 'archer', chevaliers: 'knight' };
+    for (const [unit, key] of Object.entries(keyMap)) {
+      params.set(`a-${key}`, String(sourceArmy?.[unit] ?? 0));
+      params.set(`b-${key}`, String(result.inference?.composition?.[unit] ?? 0));
+    }
+    params.set('a-morale', String(1 + Math.max(0, sourceArmy?.moral ?? 0) / 1000));
+    params.set('a-bonus', String(sourceBarracks?.multiplier ?? 1));
+    if (sourceBarracks?.level !== null && sourceBarracks?.level !== undefined) {
+      params.set('a-barracks-level', String(sourceBarracks.level));
+    }
+    params.set('b-morale', String(result.inference?.moral_factor ?? 1));
+    params.set('b-bonus', '1');
+    // Seul le climat actuel décrit le combat immédiat. Les prévisions restent à
+    // investiguer par le joueur ; le simulateur sait comparer les climats seul.
+    params.set('weather', sourceWeather?.current || 'clear');
+    if (options.npc) {
+      params.set('b-npc', '1');
+      const population = number(options.population ?? result.target?.population);
+      if (population !== null && population >= 0) params.set('b-population', String(population));
+    }
+    return `${SIMULATOR_URL}?${params}`;
+  }
+
+  function renderNpcLink(container, result, targetName = '', population = null, className = '') {
+    let link = container.querySelector(`.waar-npc-sim-link${className ? `.${className}` : ''}`);
+    if (!link) {
+      link = document.createElement('a');
+      link.className = `waar-sim-link waar-npc-sim-link${className ? ` ${className}` : ''}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    const knownPopulation = number(population ?? result.target?.population);
+    link.textContent = 'PNJ';
+    link.title = knownPopulation !== null
+      ? `Simuler ${result.target?.name || targetName || 'cette cible'} comme PNJ (${knownPopulation} habitants)`
+      : 'Simuler cette cible comme PNJ (population à saisir)';
+    link.href = simulationLink(result, targetName, { npc: true, population: knownPopulation });
+    return link;
+  }
+
+  function simulationTitle(result) {
+    if (!result.simulation) return `${result.label}. ${result.reason || ''}`.trim();
+    const sim = result.simulation;
+    const ratio = Number.isFinite(sim.ratio) ? sim.ratio.toFixed(3) : '∞';
+    const next = sim.archers_to_win > 0
+      ? ` Il manque environ ${sim.archers_to_win} archers (${sim.ticks_to_win ?? '?'} ticks).`
+      : '';
+    return `${result.label} — ratio ${ratio}, soins ~${sim.heal_cost} or, butin moyen ~${sim.expected_loot} or.${next}`;
+  }
+
+  function parseWaiDate(value) {
+    if (!value) return null;
+    const french = String(value).match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
+    const date = french
+      ? new Date(Number(french[3]), Number(french[2]) - 1, Number(french[1]), Number(french[4]), Number(french[5]), Number(french[6] || 0))
+      : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function intelligenceDate(value) {
+    const date = parseWaiDate(value);
+    if (!date) return value ? String(value) : 'date inconnue';
+    const absolute = new Intl.DateTimeFormat('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    }).format(date);
+    const elapsed = Math.max(0, Date.now() - date.getTime());
+    const minutes = Math.floor(elapsed / 60000);
+    const age = minutes < 1
+      ? 'à l’instant'
+      : minutes < 60
+        ? `il y a ${minutes} min`
+        : minutes < 1440
+          ? `il y a ${Math.floor(minutes / 60)} h`
+          : `il y a ${Math.floor(minutes / 1440)} j`;
+    return `${absolute} (${age})`;
+  }
+
+  function reportStatusContainer(card) {
+    let container = card.querySelector('.wai-report-status');
+    if (!container) {
+      container = document.createElement('span');
+      container.className = 'wai-report-status';
+      const anchor = card.querySelector('.toast-header strong, .report-header strong, h1, h2, h3')
+        || card.querySelector('.toast-header, .report-header')
+        || card;
+      anchor.append(container);
+    }
+    return container;
+  }
+
+  function statusIcon(container, key, classes, title) {
+    let icon = container.querySelector(`[data-wai-indicator="${key}"]`);
+    if (!icon) {
+      icon = document.createElement('i');
+      icon.dataset.waiIndicator = key;
+      container.append(icon);
+    }
+    icon.className = classes;
+    icon.title = title;
+    icon.setAttribute('aria-label', title);
+    return icon;
+  }
+
+  function removeStatusIcon(container, key) {
+    container?.querySelector(`[data-wai-indicator="${key}"]`)?.remove();
+  }
+
+  function renderAck(card, ack) {
+    const existing = card.querySelector('.wai-report-status');
+    if (!['ingested', 'already_known'].includes(ack?.status)) {
+      removeStatusIcon(existing, 'ingested');
+      if (existing && !existing.children.length) existing.remove();
+      return;
+    }
+    const detail = ack.status === 'already_known' ? 'déjà connu du serveur' : 'archivé par le serveur';
+    statusIcon(
+      reportStatusContainer(card),
+      'ingested',
+      'fas fa-check-circle wai-ingested',
+      `Rapport pris en compte par WAI — ${detail}`
+    );
+  }
+
+  function renderSpyIntelligence(card, intelligence) {
+    const container = card.querySelector('.wai-report-status');
+    const newer = intelligence?.newer;
+    if (newer) {
+      const community = newer.origin === 'community';
+      const origin = community ? 'renseignement communautaire plus récent' : 'renseignement personnel plus récent';
+      statusIcon(
+        reportStatusContainer(card),
+        'newer',
+        `fas fa-history ${community ? 'wai-newer-community' : 'wai-newer-personal'}`,
+        `WAI possède un ${origin} — ${intelligenceDate(newer.occurred_at || newer.observed_at)}`
+      );
+    } else {
+      removeStatusIcon(container, 'newer');
+    }
+
+    const composition = intelligence?.composition;
+    if (composition?.kind === 'known') {
+      statusIcon(
+        reportStatusContainer(card),
+        'composition',
+        'fas fa-helmet-battle wai-army-known',
+        `Composition militaire connue directement — validité ${intelligenceDate(composition.valid_at)}`
+      );
+    } else if (composition?.kind === 'inferred') {
+      const confidence = composition.confidence ? ` — confiance ${composition.confidence}` : '';
+      statusIcon(
+        reportStatusContainer(card),
+        'composition',
+        'fal fa-helmet-battle wai-army-inferred',
+        `Composition militaire inférée par WAI à partir des combats — validité ${intelligenceDate(composition.valid_at)}${confidence}`
+      );
+    } else {
+      removeStatusIcon(container, 'composition');
+    }
+  }
+
+  async function decorateReportAcks() {
+    if (!sourcePlayer) return;
+    const state = await loadState(sourcePlayer.id);
+    for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"], .carte-jdb[waar-type="rm"]')) {
+      renderAck(card, state.reportAcks[eventIdForCard(card)]);
+    }
+  }
+
+  function renderSimulation(card, result, population = null) {
+    let link = card.querySelector('.waar-report-sim-link');
+    if (!link) {
+      link = document.createElement('a');
+      link.className = 'waar-sim-link waar-report-sim-link';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      (card.querySelector('.toast-header') || card).append(link);
+    }
+    link.textContent = `${result.icon || '⚪'} Simuler`;
+    link.title = simulationTitle(result);
+    link.dataset.status = result.status || 'unknown';
+    link.href = simulationLink(result);
+    const header = card.querySelector('.toast-header') || card;
+    const npcLink = renderNpcLink(card, result, '', population);
+    if (!npcLink.isConnected) header.append(npcLink);
+    renderSpyIntelligence(card, result.intelligence);
+    card.dataset.waarSimDone = '1';
+    delete card.dataset.waarSimLoading;
+  }
+
+  function attackRowTarget(row) {
+    const attackLink = row.querySelector('a[href*="/attaquer/"]');
+    const targetId = number((attackLink?.getAttribute('href') || '').match(/\/attaquer\/(\d+)(?:[/?#]|$)/)?.[1]);
+    const profileLink = targetId ? row.querySelector(`a[href*="/profil/${targetId}"]`) : null;
+    return {
+      attackLink,
+      targetId,
+      targetName: norm(profileLink?.textContent)
+    };
+  }
+
+  function renderAttackSimulation(row, result, targetName) {
+    let link = row.querySelector('.waar-attack-sim-link');
+    if (!link) {
+      link = document.createElement('a');
+      link.className = 'waar-sim-link waar-attack-sim-link';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      const { attackLink } = attackRowTarget(row);
+      (attackLink?.parentElement || row.querySelector('td') || row).append(link);
+    }
+    link.textContent = `${result.icon || '⚪'} Simuler`;
+    link.title = simulationTitle(result);
+    link.dataset.status = result.status || 'unknown';
+    link.href = simulationLink(result, targetName);
+    const { attackLink } = attackRowTarget(row);
+    const actions = attackLink?.parentElement || row.querySelector('td') || row;
+    const npcLink = renderNpcLink(row, result, targetName, result.target?.population, 'waar-attack-npc-link');
+    if (!npcLink.isConnected) actions.append(npcLink);
+    row.dataset.waarAttackSimDone = '1';
+    delete row.dataset.waarAttackSimLoading;
+  }
+
+  async function decorateSpyCards(force = false) {
+    if (decorating) return;
+    const cards = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
+      .filter(card => force || (!card.dataset.waarSimDone && !card.dataset.waarSimLoading));
+    const entries = cards.map(card => {
+      const spy = parseSpy(card);
+      return { card, reportId: spy?.data?.report_id, targetId: spy?.data?.cible_id, population: spy?.data?.population };
+    }).filter(entry => entry.reportId && entry.targetId);
+    if (!entries.length) return;
+    decorating = true;
+    entries.forEach(({ card }) => { card.dataset.waarSimLoading = '1'; });
+    try {
+      if (!sourcePlayer) return;
+      const requests = entries.map(({ targetId, reportId }) => ({
+        attacker_id: sourcePlayer.id,
+        target_id: targetId,
+        viewed_report_id: reportId
+      }));
+      const response = await requestSimulations(requests);
+      for (const { card, reportId, targetId, population } of entries) renderSimulation(card, response.results?.[`${sourcePlayer.id}:${targetId}:${reportId}`] || {
+        report_id: reportId, attacker_id: sourcePlayer.id, target_id: targetId,
+        status: 'unknown', icon: '⚪', label: 'Simulation indisponible'
+      }, population);
+    } catch (error) {
+      console.warn('[Waar Simulator]', error);
+      entries.forEach(({ card }) => { delete card.dataset.waarSimLoading; });
+    } finally {
+      decorating = false;
+    }
+  }
+
+  async function decorateAttackPage(force = false) {
+    if (decoratingAttackRows) return;
+    const entries = [...document.querySelectorAll('tr')].map(row => ({ row, ...attackRowTarget(row) }))
+      .filter(entry => entry.targetId && entry.attackLink)
+      .filter(({ row }) => force || (!row.dataset.waarAttackSimDone && !row.dataset.waarAttackSimLoading));
+    if (!entries.length || !sourcePlayer) return;
+    decoratingAttackRows = true;
+    entries.forEach(({ row }) => { row.dataset.waarAttackSimLoading = '1'; });
+    try {
+      const requests = entries.map(({ targetId }) => ({ attacker_id: sourcePlayer.id, target_id: targetId }));
+      const response = await requestSimulations(requests);
+      for (const { row, targetId, targetName } of entries) renderAttackSimulation(
+        row,
+        response.results?.[`${sourcePlayer.id}:${targetId}`] || {
+          attacker_id: sourcePlayer.id, target_id: targetId, target: { name: targetName },
+          status: 'unknown', icon: '⚪', label: 'Simulation indisponible'
+        },
+        targetName
+      );
+    } catch (error) {
+      console.warn('[Waar Simulator — Attaquer]', error);
+      entries.forEach(({ row }) => { delete row.dataset.waarAttackSimLoading; });
+    } finally {
+      decoratingAttackRows = false;
+    }
+  }
+
+  function scheduleDecoration() {
+    window.clearTimeout(decorateTimer);
+    decorateTimer = window.setTimeout(async () => {
+      await decorateReportAcks();
+      await decorateSpyCards(false);
+      await decorateAttackPage(false);
+    }, 120);
+  }
+
+  const KNOWLEDGE_LABELS = {
+    identity: 'Identité',
+    alliance: 'Alliance',
+    army: 'Armée'
+  };
+  const KNOWLEDGE_ICONS = {
+    fresh: 'fas fa-check-circle wai-knowledge-fresh',
+    aging: 'fas fa-clock wai-knowledge-aging',
+    stale: 'fas fa-exclamation-circle wai-knowledge-stale',
+    unknown: 'far fa-circle wai-knowledge-unknown'
+  };
+
+  function compactNumber(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? new Intl.NumberFormat('fr-FR').format(numeric) : '—';
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function chartElement(name, attributes = {}) {
+    const element = document.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+    return element;
+  }
+
+  function renderMiniChart(container, definition) {
+    container.replaceChildren();
+    const rows = Array.isArray(definition.rows) ? definition.rows.filter(row => Number.isFinite(new Date(row?.at).getTime())) : [];
+    const heading = document.createElement('div');
+    heading.className = 'wai-chart-heading';
+    const title = document.createElement('strong');
+    title.textContent = definition.title;
+    const legend = document.createElement('span');
+    legend.className = 'wai-chart-legend';
+    const latest = rows.at(-1);
+    for (const series of definition.series) {
+      const item = document.createElement('span');
+      item.className = `wai-chart-legend-${series.className}`;
+      item.textContent = `${series.label} ${latest ? compactNumber(latest[series.key]) : '—'}`;
+      legend.append(item);
+    }
+    heading.append(title, legend);
+    container.append(heading);
+    if (!rows.length) {
+      const empty = document.createElement('div');
+      empty.className = 'wai-chart-empty';
+      empty.textContent = 'Pas encore assez de données';
+      container.append(empty);
+      return;
+    }
+
+    const width = 242;
+    const height = 66;
+    const pad = 4;
+    const times = rows.map(row => new Date(row.at).getTime());
+    const values = rows.flatMap(row => definition.series.map(series => Number(row[series.key])).filter(Number.isFinite));
+    const minTime = Math.min(...times);
+    const maxTime = Math.max(...times);
+    const minValue = Math.min(0, ...values);
+    const maxValue = Math.max(1, ...values);
+    const x = value => pad + ((value - minTime) / Math.max(1, maxTime - minTime)) * (width - pad * 2);
+    const y = value => height - pad - ((value - minValue) / Math.max(1, maxValue - minValue)) * (height - pad * 2);
+    const svg = chartElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': definition.title });
+    svg.classList.add('wai-chart-svg');
+    svg.append(chartElement('line', { x1: pad, x2: width - pad, y1: height - pad, y2: height - pad, class: 'wai-chart-axis' }));
+    for (const series of definition.series) {
+      const points = rows
+        .map((row, index) => ({ at: times[index], value: Number(row[series.key]) }))
+        .filter(point => Number.isFinite(point.value));
+      if (!points.length) continue;
+      const polyline = chartElement('polyline', {
+        points: points.map(point => `${x(point.at).toFixed(1)},${y(point.value).toFixed(1)}`).join(' '),
+        class: `wai-chart-line wai-chart-line-${series.className}`,
+      });
+      const tooltip = chartElement('title');
+      tooltip.textContent = `${series.label} : ${compactNumber(points.at(-1).value)}`;
+      polyline.append(tooltip);
+      svg.append(polyline);
+    }
+    container.append(svg);
+  }
+
+  function recentCombatDays(rows, numberOfDays = 14) {
+    const indexed = new Map((Array.isArray(rows) ? rows : []).map(row => [String(row?.day || '').slice(0, 10), row]));
+    const end = new Date();
+    end.setUTCHours(0, 0, 0, 0);
+    return Array.from({ length: numberOfDays }, (_, index) => {
+      const date = new Date(end.getTime() - (numberOfDays - index - 1) * 86400000);
+      const day = date.toISOString().slice(0, 10);
+      const row = indexed.get(day) || {};
+      return { day, wins: Number(row.wins || 0), losses: Number(row.losses || 0) };
+    });
+  }
+
+  function localBucketKey(date, granularity) {
+    const value = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(value.getTime())) return '';
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: granularity === 'hour' ? '2-digit' : undefined,
+      hourCycle: 'h23',
+    }).formatToParts(value).map(part => [part.type, part.value]));
+    const day = `${parts.year}-${parts.month}-${parts.day}`;
+    return granularity === 'hour' ? `${day}T${parts.hour}:00` : day;
+  }
+
+  function recentCombatBuckets(rows, period = {}) {
+    const granularity = period.granularity === 'hour' ? 'hour' : 'day';
+    const count = Math.max(1, Number(period.bucketCount) || (granularity === 'hour' ? 168 : 14));
+    const step = granularity === 'hour' ? 3600000 : 86400000;
+    const indexed = new Map((Array.isArray(rows) ? rows : []).map(row => [String(row?.bucket || row?.day || ''), row]));
+    const end = new Date();
+    if (granularity === 'hour') end.setMinutes(0, 0, 0);
+    else end.setHours(0, 0, 0, 0);
+    return Array.from({ length: count }, (_, index) => {
+      const date = new Date(end.getTime() - (count - index - 1) * step);
+      const bucket = localBucketKey(date, granularity);
+      const row = indexed.get(bucket) || {};
+      return { bucket, at: date.toISOString(), wins: Number(row.wins || 0), losses: Number(row.losses || 0) };
+    });
+  }
+
+  function renderCombatColumns(container, rows) {
+    container.replaceChildren();
+    const days = recentCombatDays(rows);
+    const heading = document.createElement('div');
+    heading.className = 'wai-chart-heading';
+    const title = document.createElement('strong');
+    title.textContent = 'Combats par jour';
+    const legend = document.createElement('span');
+    legend.className = 'wai-chart-legend';
+    for (const [label, className] of [['Gagnés', 'wins'], ['Perdus', 'losses']]) {
+      const item = document.createElement('span');
+      item.className = `wai-chart-legend-${className}`;
+      item.textContent = label;
+      legend.append(item);
+    }
+    heading.append(title, legend);
+    container.append(heading);
+
+    const width = 242;
+    const height = 70;
+    const pad = 4;
+    const zeroY = height / 2;
+    const maxValue = Math.max(1, ...days.flatMap(day => [day.wins, day.losses]));
+    const slot = (width - pad * 2) / days.length;
+    const barWidth = Math.max(2, slot * .56);
+    const scale = (zeroY - pad) / maxValue;
+    const svg = chartElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': 'Combats gagnés et perdus par jour' });
+    svg.classList.add('wai-chart-svg', 'wai-combat-columns');
+    svg.append(chartElement('line', { x1: pad, x2: width - pad, y1: zeroY, y2: zeroY, class: 'wai-chart-axis wai-chart-zero' }));
+    days.forEach((day, index) => {
+      const x = pad + index * slot + (slot - barWidth) / 2;
+      const winHeight = day.wins * scale;
+      const lossHeight = day.losses * scale;
+      if (winHeight > 0) svg.append(chartElement('rect', { x, y: zeroY - winHeight, width: barWidth, height: winHeight, rx: 1, class: 'wai-combat-win' }));
+      if (lossHeight > 0) svg.append(chartElement('rect', { x, y: zeroY, width: barWidth, height: lossHeight, rx: 1, class: 'wai-combat-loss' }));
+      const hit = chartElement('rect', { x: pad + index * slot, y: 0, width: slot, height, class: 'wai-chart-hit' });
+      const tooltip = chartElement('title');
+      tooltip.textContent = `${new Date(`${day.day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : ${day.wins} victoire${day.wins > 1 ? 's' : ''}, ${day.losses} défaite${day.losses > 1 ? 's' : ''}`;
+      hit.append(tooltip);
+      svg.append(hit);
+    });
+    container.append(svg);
+  }
+
+  function renderEvolution(panel, evolution = {}) {
+    renderMiniChart(panel.querySelector('.wai-chart-army'), {
+      title: 'Armée brute', rows: evolution.army,
+      series: [
+        { key: 'offense', label: 'Off.', className: 'offense' },
+        { key: 'defense', label: 'Déf.', className: 'defense' },
+      ],
+    });
+    renderMiniChart(panel.querySelector('.wai-chart-mining'), {
+      title: 'Production nette / h', rows: evolution.mining,
+      series: [{ key: 'net', label: 'Net', className: 'mining' }],
+    });
+    renderCombatColumns(panel.querySelector('.wai-chart-combats'), evolution.combats);
+  }
+
+  function chartColor(variable, fallback) {
+    return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+  }
+
+  function destroyEvolutionCharts() {
+    evolutionCharts.forEach(chart => chart?.destroy?.());
+    evolutionCharts = [];
+  }
+
+  function closeStatsView() {
+    destroyEvolutionCharts();
+    document.querySelector('#wai-stats-view')?.remove();
+    statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
+    statsHiddenSiblings = [];
+    document.querySelector('.wai-stats-nav-link')?.classList.remove('active');
+    const nativeActive = document.querySelector('.wai-native-nav-link');
+    nativeActive?.classList.add('active');
+    nativeActive?.classList.remove('wai-native-nav-link');
+  }
+
+  function chartOptions(title) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true } },
+        title: { display: true, text: title, align: 'start', color: chartColor('--text', '#222'), font: { size: 12, weight: '600' } },
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 9, color: chartColor('--text-muted', '#777') } },
+        y: { beginAtZero: true, grid: { color: chartColor('--border-color', '#ddd') }, ticks: { color: chartColor('--text-muted', '#777') } },
+      },
+    };
+  }
+
+  function renderEvolutionDetail(detail) {
+    const view = document.querySelector('#wai-stats-view');
+    if (!view) return;
+    view.querySelector('.wai-detail-loading').hidden = true;
+    view.querySelector('.wai-detail-content').hidden = false;
+    view.querySelector('.wai-detail-count').textContent = `${compactNumber(detail.combatEvents?.length || 0)} combats détaillés`;
+    destroyEvolutionCharts();
+    if (typeof window.Chart !== 'function') throw new Error('Chart.js n’est pas disponible');
+    const period = detail.period || { key: '14d', label: '14 jours', bucketCount: 14, granularity: 'day' };
+    const labelFor = row => new Date(row.at).toLocaleString('fr-FR', period.granularity === 'hour'
+      ? { weekday: period.key === '7d' ? 'short' : undefined, hour: '2-digit', minute: '2-digit' }
+      : { day: '2-digit', month: 'short' });
+    const line = (selector, title, rows, datasets) => {
+      const labels = rows.map(labelFor);
+      const options = chartOptions(title);
+      evolutionCharts.push(new window.Chart(view.querySelector(selector), {
+        type: 'line',
+        data: { labels, datasets: datasets.map(dataset => ({ ...dataset, data: rows.map(row => row[dataset.key]), tension: .22, pointRadius: 1.7, borderWidth: 2 })) },
+        options,
+      }));
+    };
+    line('.wai-detail-army', 'Armée brute', detail.army || [], [
+      { key: 'offense', label: 'Offensive', borderColor: chartColor('--principale', '#4c8bc9'), backgroundColor: chartColor('--principale', '#4c8bc9') },
+      { key: 'defense', label: 'Défensive', borderColor: chartColor('--bleu', '#6688b8'), backgroundColor: chartColor('--bleu', '#6688b8') },
+    ]);
+    line('.wai-detail-mining', 'Production minière nette / h', detail.mining || [], [
+      { key: 'net', label: 'Production nette', borderColor: chartColor('--vert', '#85b27f'), backgroundColor: chartColor('--vert', '#85b27f') },
+    ]);
+    const combatRows = recentCombatBuckets(detail.combats || [], period);
+    const combatOptions = chartOptions(`Combats par ${period.granularity === 'hour' ? 'heure' : 'jour'}`);
+    combatOptions.scales.y.suggestedMin = -1;
+    combatOptions.plugins.tooltip = {
+      callbacks: { label: context => `${context.dataset.label} : ${Math.abs(context.parsed.y)}` },
+    };
+    evolutionCharts.push(new window.Chart(view.querySelector('.wai-detail-combats'), {
+      type: 'bar',
+      data: {
+        labels: combatRows.map(labelFor),
+        datasets: [
+          { label: 'Gagnés', data: combatRows.map(row => row.wins), backgroundColor: chartColor('--vert', '#85b27f'), borderRadius: 2 },
+          { label: 'Perdus', data: combatRows.map(row => -row.losses), backgroundColor: chartColor('--rouge', '#c66'), borderRadius: 2 },
+        ],
+      },
+      options: combatOptions,
+    }));
+  }
+
+  async function loadEvolutionDetail(period = '7d') {
+    const view = document.querySelector('#wai-stats-view');
+    if (!view || evolutionDetailLoading) return;
+    evolutionDetailLoading = true;
+    view.querySelector('.wai-detail-loading').hidden = false;
+    view.querySelector('.wai-detail-loading').innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Chargement de l’historique WAI…';
+    view.querySelector('.wai-detail-content').hidden = true;
+    view.querySelectorAll('.wai-range').forEach(button => button.classList.toggle('active', button.dataset.period === period));
+    try {
+      const response = await requestWaiStatus({
+        schema_version: 1,
+        action: 'evolution_detail',
+        period,
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        client: { version: CLIENT_VERSION },
+        source_player: sourcePlayer,
+        source_alliance: sourceAlliance,
+      });
+      if (!response?.ok || !response.detail) throw new Error(response?.error || 'Historique indisponible');
+      renderEvolutionDetail(response.detail);
+    } catch (error) {
+      view.querySelector('.wai-detail-loading').textContent = error instanceof Error ? error.message : 'Historique WAI indisponible';
+    } finally {
+      evolutionDetailLoading = false;
+    }
+  }
+
+  function openStatsView() {
+    const existing = document.querySelector('#wai-stats-view');
+    if (existing) {
+      existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    const content = document.querySelector('#contenu_connecte');
+    const menu = document.querySelector('#menu_principal');
+    if (!content || !menu) return;
+    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link)');
+    nativeActive?.classList.add('wai-native-nav-link');
+    nativeActive?.classList.remove('active');
+    menu.querySelector('.wai-stats-nav-link')?.classList.add('active');
+
+    const view = document.createElement('section');
+    view.id = 'wai-stats-view';
+    view.className = 'col-12 wai-stats-view';
+    view.setAttribute('aria-label', 'Statistiques Waar Alliance Intelligence');
+    view.innerHTML = `
+      <div class="wai-detail-shell">
+        <div class="wai-detail-header">
+          <span><i class="far fa-chart-bar"></i><strong> Évolution de ${String(sourcePlayer?.name || 'mon compte').replace(/[<>&]/g, '')}</strong></span>
+          <div class="wai-range-group" aria-label="Période">
+            <button type="button" class="wai-range" data-period="24h">24 h</button>
+            <button type="button" class="wai-range" data-period="48h">48 h</button>
+            <button type="button" class="wai-range active" data-period="7d">7 j</button>
+            <button type="button" class="wai-range" data-period="14d">14 j</button>
+            <button type="button" class="wai-range" data-period="28d">28 j</button>
+            <button type="button" class="wai-range" data-period="56d">56 j</button>
+          </div>
+          <button type="button" class="wai-detail-close" aria-label="Revenir à la page Waar"><i class="far fa-arrow-left"></i><span> Retour</span></button>
+        </div>
+        <div class="wai-detail-body">
+          <div class="wai-detail-loading"><i class="fas fa-circle-notch fa-spin"></i> Chargement de l’historique WAI…</div>
+          <div class="wai-detail-content" hidden>
+            <div class="wai-detail-chart"><canvas class="wai-detail-army"></canvas></div>
+            <div class="wai-detail-chart"><canvas class="wai-detail-mining"></canvas></div>
+            <div class="wai-detail-chart wai-detail-chart-combats"><canvas class="wai-detail-combats"></canvas></div>
+            <div class="wai-detail-count"></div>
+          </div>
+        </div>
+      </div>`;
+    statsHiddenSiblings = [...content.children]
+      .filter(element => element !== menu && element.id !== 'menu_joueur')
+      .map(element => ({ element, hidden: element.hidden }));
+    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+    menu.insertAdjacentElement('afterend', view);
+    view.querySelector('.wai-detail-close').addEventListener('click', closeStatsView);
+    view.querySelectorAll('.wai-range').forEach(button => button.addEventListener('click', () => loadEvolutionDetail(button.dataset.period)));
+    loadEvolutionDetail('7d');
+  }
+
+  function installStatsNavigation() {
+    const menu = document.querySelector('#menu_principal');
+    if (!menu || menu.querySelector('.wai-stats-nav-item')) return;
+    const item = document.createElement('li');
+    item.className = 'nav-item dropdown wai-stats-nav-item';
+    item.innerHTML = `
+      <a class="nav-link wai-stats-nav-link" href="#wai-stats" role="button" aria-controls="wai-stats-view">
+        <i class="far fa-chart-bar"></i>
+        <span>Stats</span>
+      </a>`;
+    menu.append(item);
+    item.querySelector('a').addEventListener('click', event => {
+      event.preventDefault();
+      openStatsView();
+    });
+    menu.querySelectorAll('.nav-link:not(.wai-stats-nav-link)').forEach(link => {
+      link.addEventListener('click', closeStatsView);
+    });
+  }
+
+  function waiPanel() {
+    return document.querySelector('#wai-panel');
+  }
+
+  function renderWaiPanel(model = waiStatus || {}) {
+    const panel = waiPanel();
+    if (!panel) return;
+    const connection = model.connection?.status || 'connecting';
+    const connectionLabels = {
+      connecting: 'Connexion…', syncing: 'Synchronisation…', ok: 'Connecté',
+      unavailable: 'Indisponible', auth_required: 'Accès refusé', update_required: 'Mise à jour requise'
+    };
+    const badge = panel.querySelector('.wai-connection');
+    badge.className = `wai-connection wai-connection-${connection}`;
+    badge.replaceChildren();
+    const dot = document.createElement('i');
+    dot.className = connection === 'syncing' ? 'fas fa-circle-notch fa-spin' : 'fas fa-circle';
+    badge.append(dot, document.createTextNode(connectionLabels[connection] || connection));
+
+    const player = model.currentPlayer || {};
+    panel.querySelector('.wai-player-name').textContent = player.name || sourcePlayer?.name || 'Compte Waar';
+    panel.querySelector('.wai-player-alliance').textContent = player.alliance?.name || sourceAlliance?.name || 'Sans alliance';
+
+    const knowledge = player.knowledge || {};
+    const list = panel.querySelector('.wai-knowledge-list');
+    list.replaceChildren();
+    const knowledgeKeys = ['identity', 'alliance', 'army'];
+    const knowledgeComplete = knowledgeKeys.every(key => knowledge[key]?.status === 'fresh');
+    const renderedKnowledgeKeys = knowledgeComplete ? [] : knowledgeKeys;
+    if (knowledgeComplete) {
+      const summary = document.createElement('div');
+      summary.className = 'wai-knowledge-summary';
+      const icon = document.createElement('i');
+      icon.className = KNOWLEDGE_ICONS.fresh;
+      summary.append(icon, document.createTextNode('Compte à jour'));
+      list.append(summary);
+    }
+    for (const key of renderedKnowledgeKeys) {
+      const item = knowledge[key] || { status: 'unknown', detail: 'Non confirmé' };
+      const row = document.createElement('div');
+      row.className = 'wai-knowledge-row';
+      const icon = document.createElement('i');
+      icon.className = KNOWLEDGE_ICONS[item.status] || KNOWLEDGE_ICONS.unknown;
+      const label = document.createElement('span');
+      label.className = 'wai-knowledge-label';
+      label.textContent = KNOWLEDGE_LABELS[key];
+      const detail = document.createElement('span');
+      detail.className = 'wai-knowledge-detail';
+      detail.textContent = item.detail || ({ fresh: 'À jour', aging: 'Ancienne', stale: 'À actualiser', unknown: 'Inconnue' }[item.status] || item.status);
+      if (item.reasonLabel) row.title = item.reasonLabel;
+      row.append(icon, label, detail);
+      list.append(row);
+    }
+
+    const actionSlot = panel.querySelector('.wai-action-slot');
+    actionSlot.replaceChildren();
+    const action = player.action || Object.values(knowledge).find(item => item?.action)?.action;
+    if (action?.path) {
+      try {
+        const href = new URL(action.path, location.origin);
+        if (href.origin === location.origin) {
+          const link = document.createElement('a');
+          link.className = 'btn btn-sm btn-primary wai-action';
+          link.href = href.href;
+          const icon = document.createElement('i');
+          icon.className = action.icon || 'far fa-arrow-right';
+          link.append(icon, document.createTextNode(action.label || 'Compléter WAI'));
+          actionSlot.append(link);
+        }
+      } catch (_) { /* Une action serveur mal formée ne doit jamais casser Waar. */ }
+    }
+
+    const stats = model.stats || {};
+    const playerStats = stats.player || stats;
+    const allianceStats = stats.alliance || {};
+    const globalStats = stats.global || {};
+    panel.querySelector('.wai-spy-count').textContent = compactNumber(playerStats.spyReports);
+    panel.querySelector('.wai-combat-count').textContent = compactNumber(playerStats.combatReports);
+    panel.querySelector('.wai-alliance-spy-count').textContent = compactNumber(allianceStats.spyReports);
+    panel.querySelector('.wai-alliance-combat-count').textContent = compactNumber(allianceStats.combatReports);
+    const globalTotal = Number.isFinite(Number(stats.totalReports))
+      ? Number(stats.totalReports)
+      : Number(globalStats.spyReports || 0) + Number(globalStats.combatReports || 0);
+    panel.querySelector('.wai-global-report-count').textContent = compactNumber(globalTotal);
+    panel.querySelector('.wai-global-stats').title = `Base WAI : ${compactNumber(globalStats.spyReports)} espionnages · ${compactNumber(globalStats.combatReports)} combats`;
+    renderEvolution(panel, model.evolution || {});
+    panel.querySelector('.wai-client-version').textContent = model.client?.currentVersion || CLIENT_VERSION;
+    panel.querySelector('.wai-api-version').textContent = model.connection?.serverVersion ? `API v${model.connection.serverVersion}` : 'API —';
+    const last = panel.querySelector('.wai-last-sync');
+    last.textContent = connection === 'ok' && waiLastSuccessAt
+      ? `Synchronisé ${intelligenceDate(waiLastSuccessAt)}`
+      : model.connection?.message || (connection === 'connecting' ? 'Premier contact avec WAI' : 'Données conservées localement');
+  }
+
+  async function installWaiPanel() {
+    if (waiPanel()) return;
+    const panel = document.createElement('aside');
+    panel.id = 'wai-panel';
+    panel.className = 'toast fade show wai-panel';
+    panel.setAttribute('aria-label', 'État de Waar Alliance Intelligence');
+    panel.innerHTML = `
+      <div class="toast-header wai-panel-header">
+        <span class="wai-brand"><i class="fas fa-project-diagram"></i><strong>WAI</strong></span>
+        <span class="wai-connection wai-connection-connecting"></span>
+        <button class="wai-collapse" type="button" title="Replier WAI" aria-label="Replier WAI"><i class="far fa-chevron-right"></i></button>
+      </div>
+      <div class="toast-body wai-panel-body">
+        <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
+        <div class="wai-section-title">Connaissance du compte</div>
+        <div class="wai-knowledge-list"></div>
+        <div class="wai-action-slot"></div>
+        <div class="wai-stats" title="Rapports stockés par WAI">
+          <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
+          <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>
+        </div>
+        <div class="wai-scope-stat wai-alliance-stats">Alliance · <strong class="wai-alliance-spy-count">—</strong> espio · <strong class="wai-alliance-combat-count">—</strong> combats</div>
+        <div class="wai-scope-stat wai-global-stats"><strong class="wai-global-report-count">—</strong> rapports au total dans WAI</div>
+        <details class="wai-evolution">
+          <summary><i class="far fa-chart-line"></i> Évolution du compte</summary>
+          <div class="wai-chart wai-chart-army" role="button" tabindex="0" data-focus="army" title="Ouvrir l’historique détaillé"></div>
+          <div class="wai-chart wai-chart-mining" role="button" tabindex="0" data-focus="mining" title="Ouvrir l’historique détaillé"></div>
+          <div class="wai-chart wai-chart-combats" role="button" tabindex="0" data-focus="combats" title="Ouvrir les combats détaillés"></div>
+        </details>
+      </div>
+      <div class="wai-panel-footer">
+        <span class="wai-last-sync">Premier contact avec WAI</span>
+        <span><span class="wai-client-version">${CLIENT_VERSION}</span> · <span class="wai-api-version">API —</span></span>
+      </div>`;
+    document.body.append(panel);
+    const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));
+    panel.classList.toggle('wai-panel-collapsed', collapsed);
+    const toggle = panel.querySelector('.wai-collapse');
+    const syncToggle = () => {
+      const isCollapsed = panel.classList.contains('wai-panel-collapsed');
+      toggle.title = isCollapsed ? 'Déplier WAI' : 'Replier WAI';
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.querySelector('i').className = `far ${isCollapsed ? 'fa-chevron-left' : 'fa-chevron-right'}`;
+    };
+    syncToggle();
+    toggle.addEventListener('click', async () => {
+      panel.classList.toggle('wai-panel-collapsed');
+      syncToggle();
+      await GM.setValue(PANEL_COLLAPSED_KEY, panel.classList.contains('wai-panel-collapsed'));
+    });
+    panel.querySelectorAll('.wai-chart').forEach(chart => {
+      const open = () => openStatsView();
+      chart.addEventListener('click', open);
+      chart.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      });
+    });
+    renderWaiPanel({ connection: { status: 'connecting' } });
+  }
+
+  async function refreshWaiStatus() {
+    if (!waiPanel()) return;
+    waiStatus = { ...(waiStatus || {}), connection: { ...(waiStatus?.connection || {}), status: 'syncing' } };
+    renderWaiPanel(waiStatus);
+    const observedAt = now();
+    try {
+      const response = await requestWaiStatus({
+        schema_version: 1,
+        action: 'status',
+        client: { version: CLIENT_VERSION },
+        source_player: sourcePlayer,
+        source_alliance: sourceAlliance,
+        observations: {
+          identity: sourcePlayer ? { observed_at: observedAt } : null,
+          alliance: sourcePlayer && sourceAlliance ? { observed_at: observedAt } : null,
+          army: sourcePlayer && sourceArmy ? { observed_at: observedAt, fingerprint: simpleHash(sourceArmy) } : null
+        }
+      });
+      if (!response?.ok) throw new Error(response?.error || 'Réponse de statut WAI invalide');
+      waiLastSuccessAt = now();
+      waiStatus = response;
+      renderWaiPanel(waiStatus);
+    } catch (error) {
+      const status = error?.code === 'auth' ? 'auth_required' : 'unavailable';
+      waiStatus = {
+        ...(waiStatus || {}),
+        connection: { ...(waiStatus?.connection || {}), status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' }
+      };
+      renderWaiPanel(waiStatus);
+    }
+  }
+
+  function installSimulationStyles() {
+    const style = document.createElement('style');
+    style.textContent = `
+      .waar-sim-link { margin-left:auto; padding:.18rem .48rem; border:1px solid rgba(255,255,255,.28); border-radius:999px;
+        color:inherit!important; background:rgba(0,0,0,.18); font-size:.78rem; font-weight:700; text-decoration:none!important; white-space:nowrap; }
+      .waar-sim-link:hover { background:rgba(255,255,255,.14); }
+      .waar-sim-link[data-status="unknown"] { opacity:.72; }
+      .waar-npc-sim-link { margin-left:.35rem; }
+      .waar-attack-sim-link { display:inline-block; margin-left:.35rem; vertical-align:middle; }
+      .waar-attack-npc-link { display:inline-block; vertical-align:middle; }
+      .wai-report-status { display:inline-flex; align-items:center; gap:.3rem; margin-left:.35rem; white-space:nowrap; }
+      .wai-report-status i { font-size:.75rem; line-height:1; cursor:help; opacity:.72; transition:opacity var(--ease, 150ms ease); }
+      .wai-report-status i:hover { opacity:1; }
+      .wai-ingested { color:var(--vert); }
+      .wai-newer-personal { color:var(--principale); }
+      .wai-newer-community { color:var(--bleu); }
+      .wai-army-known { color:var(--text); }
+      .wai-army-inferred { color:var(--text-muted); }
+      .wai-panel { position:fixed; top:7.5rem; right:1rem; z-index:1040; width:278px; max-width:none; margin:0; color:var(--text);
+        background:var(--surface); border:1px solid var(--border-color); border-radius:var(--radius-lg);
+        box-shadow:var(--shadow-sm); overflow:hidden; opacity:1; transition:width var(--ease), transform var(--ease); }
+      .wai-panel-header { min-height:34px; padding:.3rem .6rem; display:flex; align-items:center; gap:.4rem;
+        color:var(--text); border:0; border-bottom:1px solid var(--border-color); background:var(--surface-muted); font-size:.8rem; }
+      .wai-brand { display:inline-flex; align-items:center; gap:.38rem; font-size:.82rem; letter-spacing:0; }
+      .wai-brand i { color:var(--principale); }
+      .wai-connection { margin-left:auto; display:inline-flex; align-items:center; gap:.3rem; padding:.2rem .48rem;
+        border-radius:999px; color:var(--text-muted); background:var(--surface); border:1px solid var(--border-color);
+        font-size:.67rem; font-weight:600; white-space:nowrap; }
+      .wai-connection i { font-size:.45rem; }
+      .wai-connection-ok i { color:var(--vert); }
+      .wai-connection-syncing i,.wai-connection-connecting i { color:var(--principale); }
+      .wai-connection-unavailable i,.wai-connection-auth_required i,.wai-connection-update_required i { color:var(--rouge); }
+      .wai-collapse { display:inline-flex; align-items:center; justify-content:center; width:25px; height:25px; padding:0;
+        color:var(--text-muted); background:transparent; border:0; border-radius:var(--radius-sm); cursor:pointer; opacity:.55; }
+      .wai-collapse:hover { color:var(--text); background:var(--surface); opacity:1; }
+      .wai-panel-body { padding:.55rem .6rem; font-size:.8rem; line-height:1.4; }
+      .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
+      .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
+      .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .wai-section-title { margin:.62rem 0 .36rem; color:var(--text-muted); font-size:.64rem; font-weight:700;
+        letter-spacing:.055em; text-transform:uppercase; }
+      .wai-knowledge-list { display:flex; flex-direction:column; gap:.12rem; }
+      .wai-knowledge-summary { display:flex; align-items:center; gap:.42rem; min-height:24px; color:var(--text); font-size:.78rem; font-weight:600; }
+      .wai-knowledge-summary > i { color:var(--vert); font-size:.76rem; }
+      .wai-knowledge-row { display:grid; grid-template-columns:16px 1fr auto; align-items:center; min-height:24px; gap:.38rem; font-size:.78rem; }
+      .wai-knowledge-row > i { text-align:center; font-size:.76rem; }
+      .wai-knowledge-label { font-weight:600; }
+      .wai-knowledge-detail { color:var(--text-muted); font-size:.7rem; text-align:right; }
+      .wai-knowledge-fresh { color:var(--vert); }
+      .wai-knowledge-aging { color:var(--jaune); }
+      .wai-knowledge-stale { color:var(--rouge); }
+      .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
+      .wai-action-slot:not(:empty) { padding-top:.62rem; }
+      .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
+      .wai-stats { display:grid; grid-template-columns:1fr 1fr; gap:.38rem; margin-top:.68rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
+      .wai-stats span { display:grid; grid-template-columns:15px auto; align-items:center; column-gap:.28rem; color:var(--text-muted); font-size:.63rem; line-height:1.15; }
+      .wai-stats i { grid-row:1 / 3; color:var(--principale); font-size:.76rem; text-align:center; }
+      .wai-stats strong { color:var(--text); font-size:.79rem; }
+      .wai-scope-stat { margin-top:.18rem; color:var(--text-muted); font-size:.64rem; line-height:1.35; }
+      .wai-scope-stat strong { color:inherit; font-weight:700; }
+      .wai-alliance-stats { opacity:.82; }
+      .wai-global-stats { opacity:.64; }
+      .wai-evolution { margin-top:.58rem; padding-top:.5rem; border-top:1px solid var(--border-color); }
+      .wai-evolution > summary { display:flex; align-items:center; gap:.36rem; color:var(--text-muted); font-size:.68rem; font-weight:700; cursor:pointer; list-style:none; }
+      .wai-evolution > summary::-webkit-details-marker { display:none; }
+      .wai-evolution > summary::after { content:'+'; margin-left:auto; color:var(--text-muted); font-size:.8rem; }
+      .wai-evolution[open] > summary::after { content:'−'; }
+      .wai-chart { margin-top:.5rem; }
+      .wai-chart[role="button"] { border-radius:var(--radius-sm); cursor:pointer; transition:background var(--ease); }
+      .wai-chart[role="button"]:hover,.wai-chart[role="button"]:focus-visible { background:color-mix(in srgb,var(--principale) 6%,transparent); outline:none; }
+      .wai-chart + .wai-chart { padding-top:.42rem; border-top:1px solid color-mix(in srgb,var(--border-color) 70%,transparent); }
+      .wai-chart-heading { display:flex; align-items:baseline; justify-content:space-between; gap:.4rem; margin-bottom:.18rem; font-size:.62rem; }
+      .wai-chart-heading > strong { color:var(--text); font-size:.64rem; }
+      .wai-chart-legend { display:flex; gap:.42rem; color:var(--text-muted); font-size:.58rem; }
+      .wai-chart-legend > span::before { content:'●'; margin-right:.18rem; }
+      .wai-chart-legend-offense::before { color:var(--principale); }
+      .wai-chart-legend-defense::before { color:var(--bleu); }
+      .wai-chart-legend-mining::before,.wai-chart-legend-wins::before { color:var(--vert); }
+      .wai-chart-legend-losses::before { color:var(--rouge); }
+      .wai-chart-svg { display:block; width:100%; height:66px; overflow:visible; }
+      .wai-chart-axis { stroke:var(--border-color); stroke-width:1; }
+      .wai-chart-line { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+      .wai-chart-line-offense { stroke:var(--principale); }
+      .wai-chart-line-defense { stroke:var(--bleu); }
+      .wai-chart-line-mining,.wai-chart-line-wins { stroke:var(--vert); }
+      .wai-chart-line-losses { stroke:var(--rouge); }
+      .wai-combat-win { fill:var(--vert); }
+      .wai-combat-loss { fill:var(--rouge); }
+      .wai-chart-hit { fill:transparent; pointer-events:all; }
+      .wai-chart-zero { stroke:color-mix(in srgb,var(--text-muted) 60%,transparent); }
+      .wai-chart-empty { padding:.45rem 0; color:var(--text-muted); font-size:.6rem; font-style:italic; }
+      .wai-stats-view { padding:0 .75rem .9rem; }
+      .wai-detail-shell { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
+        border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); overflow:hidden; }
+      .wai-detail-header { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; min-height:42px; padding:.42rem .7rem;
+        background:var(--surface-muted); border-bottom:1px solid var(--border-color); color:var(--text); }
+      .wai-detail-header > span:first-child { display:flex; align-items:center; color:var(--text); }
+      .wai-detail-header > span:first-child i { color:var(--principale); }
+      .wai-range-group { display:flex; flex-wrap:wrap; gap:.2rem; margin-left:auto; }
+      .wai-range,.wai-detail-close { border:1px solid var(--border-color); color:var(--text-muted); background:var(--surface); cursor:pointer; }
+      .wai-range { padding:.2rem .48rem; border-radius:999px; font-size:.68rem; font-weight:600; }
+      .wai-range.active,.wai-range:hover { color:#fff; border-color:var(--principale); background:var(--principale); }
+      .wai-detail-close { min-height:28px; padding:.2rem .5rem; border-radius:var(--radius-sm); font-size:.68rem; }
+      .wai-detail-body { padding:.8rem; }
+      .wai-detail-loading { display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:220px; color:var(--text-muted); }
+      .wai-detail-content { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }
+      .wai-detail-chart { position:relative; min-height:230px; padding:.55rem; border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface); }
+      .wai-detail-chart-combats { grid-column:1 / -1; min-height:290px; }
+      .wai-detail-count { grid-column:1 / -1; color:var(--text-muted); font-size:.68rem; text-align:right; }
+      @media (max-width:767.98px) { .wai-detail-content { grid-template-columns:1fr; } .wai-detail-chart-combats { grid-column:auto; } }
+      .wai-panel-footer { display:flex; flex-direction:column; gap:.12rem; padding:.42rem .78rem; color:var(--text-muted);
+        background:var(--surface-muted); border-top:1px solid var(--border-color); font-size:.59rem; line-height:1.25; }
+      .wai-panel-footer > span:last-child { opacity:.82; }
+      .wai-panel-collapsed { width:46px; }
+      .wai-panel-collapsed .wai-panel-body,.wai-panel-collapsed .wai-panel-footer,
+      .wai-panel-collapsed .wai-brand strong,.wai-panel-collapsed .wai-connection { display:none; }
+      .wai-panel-collapsed .wai-panel-header { justify-content:center; padding:.55rem .35rem; gap:.15rem; }
+      .wai-panel-collapsed .wai-brand { font-size:.92rem; }
+      .wai-panel-collapsed .wai-collapse { width:18px; }
+      @media (max-width:1599.98px) { .wai-panel { top:auto; bottom:1rem; } }
+      @media (max-width:767.98px) {
+        .wai-panel { right:.5rem; bottom:.5rem; width:min(278px,calc(100vw - 1rem)); }
+        .wai-panel.wai-panel-collapsed { width:46px; }
+      }
+    `;
+    document.head.append(style);
+  }
+
+  async function flush(player, alliance) {
+    const queue = await loadQueue(player.id);
+    if (!queue.length) return;
+    const batch = queue.slice(0, 500);
+    const response = await send({ schema_version: 2, source_player: player, source_alliance: alliance, events: batch });
+    if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
+      throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
+    }
+    const resultById = new Map(response.results.map(result => [result.event_id, result]));
+    if (batch.some(event => !resultById.has(event.event_id))) {
+      throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
+    }
+    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.slice(batch.length));
+    const state = await loadState(player.id);
+    const seen = new Set(state.seenReports);
+    for (const event of batch) {
+      if (event.kind !== 'combat' && event.kind !== 'spy') continue;
+      seen.add(event.event_id);
+      const status = resultById.get(event.event_id)?.status;
+      if (status === 'ingested' || status === 'already_known') {
+        state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+      }
+    }
+    state.seenReports = [...seen].slice(-MAX_QUEUE);
+    const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
+    state.reportAcks = Object.fromEntries(ackEntries);
+    if (!state.firstSuccess) {
+      state.firstSuccess = true;
+      GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
+    }
+    await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
+    await decorateReportAcks();
+  }
+
+  async function collect() {
+    if (collecting) return;
+    collecting = true;
+    try {
+      const current = accountFrom(document);
+      if (!current) return;
+      const state = await loadState(current.id);
+      if (state.reportAckVersion !== REPORT_ACK_VERSION) {
+        state.reportAckVersion = REPORT_ACK_VERSION;
+        state.reportAcks = {};
+        state.seenReports = [];
+        state.journalBackfillComplete = false;
+      }
+      const allianceDoc = await fetchDocument('/alliance', current.id);
+      sourceAlliance = allianceFrom(allianceDoc, current);
+      sourceBarracks = allianceBarracksFrom(allianceDoc) || state.lastBarracks || null;
+      if (sourceAlliance.name && !sourceAlliance.id) {
+        try {
+          const rankingDoc = await fetchDocument('/classement/alliances', current.id);
+          sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
+        } catch (error) {
+          const cached = state.lastAlliance;
+          if (cached?.id && norm(cached.name).toLocaleLowerCase('fr-FR') === norm(sourceAlliance.name).toLocaleLowerCase('fr-FR')) {
+            sourceAlliance = cached;
+          } else {
+            throw error;
+          }
+        }
+        if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
+      }
+      state.lastAlliance = sourceAlliance;
+      sourcePlayer = current;
+      sourceArmy = state.lastArmyData;
+      const [journalResult, army, mine, weather] = await Promise.all([
+        collectJournal(new Set(state.seenReports), state.journalBackfillComplete, current),
+        fetchDocument('/armee', current.id),
+        fetchDocument('/mine', current.id),
+        fetchDocument('/meteo', current.id).catch(() => null)
+      ]);
+      sourcePlayer = current;
+      const events = journalResult.events;
+      state.journalBackfillComplete = journalResult.backfillComplete;
+      const armyData = parseArmyData(army);
+      sourceArmy = armyData;
+      sourceBarracks = sourceBarracks || barracksFromArmy(armyData);
+      if (sourceBarracks) state.lastBarracks = sourceBarracks;
+      sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
+      if (sourceWeather) state.lastWeather = sourceWeather;
+      state.lastArmyData = armyData;
+      const armyFingerprint = simpleHash(armyData);
+      if (armyFingerprint !== state.lastArmy) {
+        events.push({ kind: 'army', event_id: `army:${Date.now()}:${armyFingerprint}`, observed_at: now(), data: armyData });
+        state.lastArmy = armyFingerprint;
+      }
+      const mineData = parseMineData(mine);
+      const mineFingerprint = simpleHash(mineData);
+      if (mineFingerprint !== state.lastMine) {
+        events.push({ kind: 'mine', event_id: `mine:${Date.now()}:${mineFingerprint}`, observed_at: now(), data: mineData });
+        state.lastMine = mineFingerprint;
+      }
+      await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
+      await enqueue(events, current.id);
+      await flush(current, sourceAlliance);
+      await refreshWaiStatus();
+    } catch (error) {
+      console.warn('[Waar Alliance Intelligence]', error);
+    } finally {
+      collecting = false;
+    }
+  }
+
+  installSimulationStyles();
+  installStatsNavigation();
+  await installWaiPanel();
+  await collect();
+  await decorateReportAcks();
+  await decorateSpyCards(true);
+  await decorateAttackPage(true);
+  new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
+  window.setInterval(async () => {
+    await collect();
+    await decorateReportAcks();
+    await decorateSpyCards(true);
+    await decorateAttackPage(true);
+  }, POLL_MS);
+})();
