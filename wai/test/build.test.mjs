@@ -6,14 +6,19 @@ import test from 'node:test';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const runtime = source => source.slice(source.indexOf('\n\n(async function ()'));
 
-test('le build modulaire reproduit exactement le livrable et l’oracle RC0.12', () => {
+test('le build reproduit le livrable et préserve le runtime de l’oracle RC0.12', () => {
   const check = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--check'], {
     cwd: root,
     encoding: 'utf8',
   });
   assert.equal(check.status, 0, check.stderr);
-  assert.equal(read('waar-nazz-collector.user.js'), read('legacy/RC0.12.user.js'));
+  const current = read('waar-nazz-collector.user.js');
+  const legacy = read('legacy/RC0.12.user.js');
+  assert.equal(runtime(current), runtime(legacy));
+  assert.match(current, /@require .*#sha384-/);
+  assert.doesNotMatch(legacy, /@require .*#sha384-/);
 });
 
 test('les responsabilités du runtime sont matérialisées et le secret reste hors Git', () => {

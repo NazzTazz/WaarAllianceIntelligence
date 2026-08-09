@@ -9,7 +9,7 @@
 // @grant        GM.setValue
 // @grant        GM.notification
 // @connect      zrbgkicasdegckqegvpm.supabase.co
-// @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js
+// @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js#sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ
 // @run-at       document-idle
 // ==/UserScript==
 
