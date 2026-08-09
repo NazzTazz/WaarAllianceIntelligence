@@ -2,6 +2,7 @@
 
 Ce dossier matérialise la juridiction `owner:sim` dans Git.
 
+- `waar-sim/` : source TypeScript maintenue du simulateur public du moteur actuel ;
 - `waar-lab/` : source React/TypeScript maintenue de Waar Engine Lab ;
 - `legacy/waar-sim/production-2026-08-07/` : snapshot autonome du simulateur du moteur actuel servi par `waar-sim.vercel.app` ;
 - `legacy/waar-lab/production-2026-08-09/` : bundle statique du Lab corrigé servi par `waar-lab.vercel.app` ;
@@ -21,15 +22,20 @@ cd simulator
 npm test
 ```
 
-## Vérification et build du Lab
+## Vérification et build des applications
 
 ```sh
-cd simulator/waar-lab
+cd simulator/waar-sim
+npm ci
+npm test
+npm run build
+
+cd ../waar-lab
 npm ci
 npm run check
 ```
 
-Le build statique est produit sous `waar-lab/dist/` et n'est pas commité. Les bundles legacy peuvent être servis par n'importe quel serveur HTTP statique depuis leur dossier respectif. `waar-sim/index.html` est autonome ; le snapshot historique du Lab requiert son arborescence `_next/static/chunks`.
+Les builds statiques sont produits sous leurs dossiers `dist/` et ne sont pas commités. Les bundles legacy peuvent être servis par n'importe quel serveur HTTP statique depuis leur dossier respectif. Le snapshot historique du Lab requiert son arborescence `_next/static/chunks`.
 
 ## Frontières
 
