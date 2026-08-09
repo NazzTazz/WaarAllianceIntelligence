@@ -60,7 +60,9 @@ Cette étape reste documentaire côté ENGINE. Une implémentation dans `waar-la
 
 ### P2 — Protocole des ères glissantes
 
-Issue #13 : protocole proposé dans [`ERAS-PROTOCOL.md`](ERAS-PROTOCOL.md), avec cycle standard/expérimental, porte de population, budget de variation, métriques, garde-fous communautaires et cadre de vote.\n\nLes valeurs chiffrées du protocole restent marquées `PROPOSÉ` jusqu’à validation administrative et enregistrement d’une décision transverse.
+Issue #13 : protocole proposé dans [`ERAS-PROTOCOL.md`](ERAS-PROTOCOL.md), avec cycle standard/expérimental, porte de population, budget de variation, métriques, garde-fous communautaires et cadre de vote.
+
+Les valeurs chiffrées du protocole restent marquées `PROPOSÉ` jusqu’à validation administrative et enregistrement d’une décision transverse.
 
 ### Promotion vers l’implémentation
 
