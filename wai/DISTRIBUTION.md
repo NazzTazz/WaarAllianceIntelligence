@@ -30,8 +30,9 @@ WAI_TOKEN='<credential distribué par l’administrateur>' \
 npm run release:build
 ```
 
-La commande exige un token composé uniquement de lettres, chiffres, `.`, `_`,
-`~` ou `-`, remplace exactement un placeholder et écrit le résultat avec le mode
+La commande exige un token composé uniquement de caractères sûrs pour une
+chaîne JavaScript (`A-Z`, `a-z`, chiffres, `.`, `_`, `~`, `+`, `/`, `=`, `-`),
+remplace exactement un placeholder et écrit le résultat avec le mode
 `0600`. Elle n'affiche jamais le secret. Le fichier `dist/*.configured.user.js`
 peut être distribué par le canal privé prévu, mais ne doit être ni commité, ni
 joint à une Release, ni conservé comme artefact CI.

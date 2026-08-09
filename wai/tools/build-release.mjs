@@ -8,7 +8,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 export const expectedTag = `wai-v${packageJson.version}`;
 
 export function configureRelease(source, token) {
-  if (!/^[A-Za-z0-9._~-]{24,256}$/.test(token ?? '') || token === placeholder) {
+  if (!/^[A-Za-z0-9._~+/=-]{24,256}$/.test(token ?? '') || token === placeholder) {
     throw new Error('WAI_TOKEN doit contenir 24 à 256 caractères sûrs et ne peut pas être le placeholder.');
   }
   const occurrences = source.split(placeholder).length - 1;
@@ -24,6 +24,7 @@ export function buildConfiguredRelease({ token, releaseTag, sourcePath, destinat
   fs.mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const output = path.join(outputDir, `waar-alliance-intelligence-${packageJson.version}.configured.user.js`);
   fs.writeFileSync(output, configured, { mode: 0o600 });
+  fs.chmodSync(output, 0o600);
   return output;
 }
 
