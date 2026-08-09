@@ -4,9 +4,11 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 
 ## Dette constatée
 
-1. **Userscript monolithique** — `waar-nazz-collector.user.js` regroupe collecte,
-   parsing HTML, stockage, réseau, enrichissement DOM, panneau et graphiques sur
-   1 629 lignes. Le fichier est simultanément source et livrable.
+1. **Modules userscript encore couplés à une fermeture commune** — collecte,
+   domaine, stockage/client, UI et orchestration sont maintenant séparés sous
+   `src/runtime`, avec un build reproductible identique à l'oracle RC0.12. Leur
+   portée commune Tampermonkey limite encore les tests unitaires très fins ; les
+   extractions suivantes pourront introduire des interfaces explicites par petits lots.
 2. **Couverture serveur absente** — les trois Edge Functions Supabase n'ont pas
    de tests automatisés importés. Authentification, cloisonnement d'alliance,
    déduplication/conflits, fraîcheur et inférence reposent sur des validations
@@ -33,9 +35,8 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 
 ### P1 — séparer les responsabilités du userscript
 
-- extraire progressivement parsing, modèle d'événements, client API, stockage et
-  UI en modules testables ;
-- produire le userscript par un build reproductible ;
+- rendre progressivement autonomes les fragments parsing, événements, client API,
+  stockage et UI déjà séparés par le build ;
 - conserver ce snapshot RC0.12 comme oracle de comportement, sans le faire évoluer
   parallèlement aux nouvelles sources.
 

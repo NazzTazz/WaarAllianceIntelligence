@@ -12,9 +12,10 @@ du Journal de référence ; elle n'avait pas encore été déployée au moment d
 l'import GitHub. La RC0.11 est le dernier livrable antérieur conservé hors Git
 dans les archives de travail.
 
-Le fichier `waar-nazz-collector.user.js` est encore la source maintenue et le
-livrable userscript. Ce couplage est une dette recensée dans `DEBT.md`, pas un
-modèle d'architecture à reproduire.
+Le fichier `waar-nazz-collector.user.js` est désormais un livrable généré par
+`npm run build`. Les sources maintenues sont découpées par responsabilité sous
+`src/`; `legacy/RC0.12.user.js` conserve l'oracle importé, immuable. Le premier
+build modulaire est volontairement identique octet pour octet à cet oracle.
 
 ## Fonctionnement
 
@@ -167,6 +168,8 @@ cartes ajoutées par la pagination AJAX.
 
 ```bash
 npm install
+npm run build
+npm run check
 npm test
 ```
 
@@ -177,7 +180,10 @@ automatisés dédiés ; ce manque est suivi comme dette explicite.
 
 ## Arborescence maintenue
 
-- `waar-nazz-collector.user.js` : userscript RC0.12 assaini ;
+- `src/` : sources userscript séparées par responsabilité ;
+- `tools/build-userscript.mjs` : build reproductible sans injection de secret ;
+- `waar-nazz-collector.user.js` : livrable RC0.12 généré ;
+- `legacy/RC0.12.user.js` : oracle historique immuable ;
 - `supabase/functions/` : ingest, statut et simulation côté serveur ;
 - `supabase/schema-preview/` : SQL complémentaire disponible dans le snapshot ;
 - `test/` : test DOM de non-régression et sa fixture ;

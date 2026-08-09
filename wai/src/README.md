@@ -1,0 +1,18 @@
+# Sources du userscript WAI
+
+Le runtime Tampermonkey reste une fermeture unique afin de ne pas exposer d'API
+globale ni dépendre du support des modules ES par le gestionnaire de userscripts.
+Le build concatène néanmoins des sources maintenues par responsabilité, dans un
+ordre explicite :
+
+1. `config.js` — constantes et état du runtime ;
+2. `domain.js` — normalisation et identification joueur/alliance ;
+3. `collectors.js` — lecture des pages et création des événements ;
+4. `storage-client.js` — file persistante et appels des API WAI ;
+5. `ui.js` — enrichissement DOM, panneau et graphiques ;
+6. `application.js` — orchestration, flush et cycle de collecte.
+
+`npm run build` assemble ces fragments avec `userscript.meta.js` dans
+`waar-nazz-collector.user.js`. `npm run build:check` échoue si le livrable a été
+modifié à la main. La clé demeure un placeholder : l'injection d'un credential
+réel se fait uniquement hors Git sur une copie distribuée.

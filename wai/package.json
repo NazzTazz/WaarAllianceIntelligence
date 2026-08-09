@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/userscript.test.mjs",
-    "check": "node --check waar-nazz-collector.user.js"
+    "build": "node tools/build-userscript.mjs",
+    "build:check": "node tools/build-userscript.mjs --check",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run build:check && node --check waar-nazz-collector.user.js && node --check src/runtime/*.js"
   },
   "devDependencies": {
     "jsdom": "26.1.0"

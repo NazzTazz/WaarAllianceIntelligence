@@ -257,3 +257,99 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.ok([...window.document.querySelectorAll('.carte-jdb[waar-type="rc"]')].some(card => card.querySelector('.wai-ingested')));
   dom.window.close();
 });
+
+test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreur réseau', async () => {
+  const attackHtml = `${accountMenu}<table><tbody><tr id="target-row">
+    <td><a href="/profil/910001">Cible Fixture</a></td>
+    <td><a href="/attaquer/910001">Attaquer</a></td>
+  </tr></tbody></table>`;
+  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/attaquer', runScripts: 'outside-only' });
+  const { window } = dom;
+  const store = new Map();
+  let poll = null;
+  let plusRequests = 0;
+  let simulationFails = true;
+  let simulationRequests = 0;
+  window.console.warn = () => {};
+  window.Chart = class { destroy() {} };
+  window.setInterval = callback => (poll = callback, 0);
+  window.GM = {
+    getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
+    setValue: async (key, value) => store.set(key, value),
+    notification: () => {},
+    xmlHttpRequest(options) {
+      const payload = JSON.parse(options.data);
+      if (options.url.includes('waar-ingest')) {
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({
+            ok: true,
+            results: payload.events.map(event => ({ event_id: event.event_id, status: 'ingested' })),
+          }),
+        }));
+        return;
+      }
+      if (options.url.includes('waar-status')) {
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({
+            ok: true,
+            connection: { status: 'ok', serverVersion: '2' },
+            client: { currentVersion: '3.0.0-rc.12' },
+            stats: { player: {}, alliance: {}, global: {}, totalReports: 0 },
+            currentPlayer: {
+              id: 900001,
+              name: 'Joueur Fixture',
+              alliance: { id: 900002, name: 'Alliance Fixture' },
+              knowledge: {},
+            },
+          }),
+        }));
+        return;
+      }
+      simulationRequests += 1;
+      if (simulationFails) {
+        queueMicrotask(options.onerror);
+        return;
+      }
+      const results = Object.fromEntries(payload.requests.map(request => [
+        `${request.attacker_id}:${request.target_id}`,
+        {
+          attacker_id: request.attacker_id,
+          target_id: request.target_id,
+          target: { id: request.target_id, name: 'Cible Fixture', population: 1000 },
+          status: 'unknown', icon: '⚪', label: 'Renseignement indisponible',
+        },
+      ]));
+      queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
+    },
+  };
+  window.fetch = async input => {
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname.includes('/plus_rm')) plusRequests += 1;
+    const html = url.pathname === '/alliance' ? allianceHtml
+      : url.pathname === '/armee' ? armyHtml
+        : url.pathname === '/mine' ? mineHtml
+          : url.pathname === '/meteo' ? weatherHtml
+            : url.pathname.includes('/plus_rm') ? ''
+              : accountMenu;
+    return { ok: true, status: 200, text: async () => html };
+  };
+
+  window.eval(script);
+  await waitFor(() => simulationRequests > 0 && !window.document.querySelector('#target-row').dataset.waarAttackSimLoading);
+  assert.equal(window.document.querySelector('.waar-attack-sim-link'), null);
+  assert.ok(plusRequests >= 1);
+
+  simulationFails = false;
+  await poll();
+  await waitFor(() => window.document.querySelector('.waar-attack-sim-link'));
+  const row = window.document.querySelector('#target-row');
+  const link = row.querySelector('.waar-attack-sim-link');
+  assert.equal(new URL(link.href).searchParams.get('weather'), 'clear');
+  assert.ok(row.querySelector('.waar-attack-npc-link'));
+  await poll();
+  assert.equal(row.querySelectorAll('.waar-attack-sim-link').length, 1);
+  assert.equal(row.querySelectorAll('.waar-attack-npc-link').length, 1);
+  dom.window.close();
+});

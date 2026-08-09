@@ -1,0 +1,119 @@
+  async function flush(player, alliance) {
+    const queue = await loadQueue(player.id);
+    if (!queue.length) return;
+    const batch = queue.slice(0, 500);
+    const response = await send({ schema_version: 2, source_player: player, source_alliance: alliance, events: batch });
+    if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
+      throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
+    }
+    const resultById = new Map(response.results.map(result => [result.event_id, result]));
+    if (batch.some(event => !resultById.has(event.event_id))) {
+      throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
+    }
+    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.slice(batch.length));
+    const state = await loadState(player.id);
+    const seen = new Set(state.seenReports);
+    for (const event of batch) {
+      if (event.kind !== 'combat' && event.kind !== 'spy') continue;
+      seen.add(event.event_id);
+      const status = resultById.get(event.event_id)?.status;
+      if (status === 'ingested' || status === 'already_known') {
+        state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+      }
+    }
+    state.seenReports = [...seen].slice(-MAX_QUEUE);
+    const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
+    state.reportAcks = Object.fromEntries(ackEntries);
+    if (!state.firstSuccess) {
+      state.firstSuccess = true;
+      GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
+    }
+    await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
+    await decorateReportAcks();
+  }
+
+  async function collect() {
+    if (collecting) return;
+    collecting = true;
+    try {
+      const current = accountFrom(document);
+      if (!current) return;
+      const state = await loadState(current.id);
+      if (state.reportAckVersion !== REPORT_ACK_VERSION) {
+        state.reportAckVersion = REPORT_ACK_VERSION;
+        state.reportAcks = {};
+        state.seenReports = [];
+        state.journalBackfillComplete = false;
+      }
+      const allianceDoc = await fetchDocument('/alliance', current.id);
+      sourceAlliance = allianceFrom(allianceDoc, current);
+      sourceBarracks = allianceBarracksFrom(allianceDoc) || state.lastBarracks || null;
+      if (sourceAlliance.name && !sourceAlliance.id) {
+        try {
+          const rankingDoc = await fetchDocument('/classement/alliances', current.id);
+          sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
+        } catch (error) {
+          const cached = state.lastAlliance;
+          if (cached?.id && norm(cached.name).toLocaleLowerCase('fr-FR') === norm(sourceAlliance.name).toLocaleLowerCase('fr-FR')) {
+            sourceAlliance = cached;
+          } else {
+            throw error;
+          }
+        }
+        if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
+      }
+      state.lastAlliance = sourceAlliance;
+      sourcePlayer = current;
+      sourceArmy = state.lastArmyData;
+      const [journalResult, army, mine, weather] = await Promise.all([
+        collectJournal(new Set(state.seenReports), state.journalBackfillComplete, current),
+        fetchDocument('/armee', current.id),
+        fetchDocument('/mine', current.id),
+        fetchDocument('/meteo', current.id).catch(() => null)
+      ]);
+      sourcePlayer = current;
+      const events = journalResult.events;
+      state.journalBackfillComplete = journalResult.backfillComplete;
+      const armyData = parseArmyData(army);
+      sourceArmy = armyData;
+      sourceBarracks = sourceBarracks || barracksFromArmy(armyData);
+      if (sourceBarracks) state.lastBarracks = sourceBarracks;
+      sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
+      if (sourceWeather) state.lastWeather = sourceWeather;
+      state.lastArmyData = armyData;
+      const armyFingerprint = simpleHash(armyData);
+      if (armyFingerprint !== state.lastArmy) {
+        events.push({ kind: 'army', event_id: `army:${Date.now()}:${armyFingerprint}`, observed_at: now(), data: armyData });
+        state.lastArmy = armyFingerprint;
+      }
+      const mineData = parseMineData(mine);
+      const mineFingerprint = simpleHash(mineData);
+      if (mineFingerprint !== state.lastMine) {
+        events.push({ kind: 'mine', event_id: `mine:${Date.now()}:${mineFingerprint}`, observed_at: now(), data: mineData });
+        state.lastMine = mineFingerprint;
+      }
+      await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
+      await enqueue(events, current.id);
+      await flush(current, sourceAlliance);
+      await refreshWaiStatus();
+    } catch (error) {
+      console.warn('[Waar Alliance Intelligence]', error);
+    } finally {
+      collecting = false;
+    }
+  }
+
+  installSimulationStyles();
+  installStatsNavigation();
+  await installWaiPanel();
+  await collect();
+  await decorateReportAcks();
+  await decorateSpyCards(true);
+  await decorateAttackPage(true);
+  new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
+  window.setInterval(async () => {
+    await collect();
+    await decorateReportAcks();
+    await decorateSpyCards(true);
+    await decorateAttackPage(true);
+  }, POLL_MS);
