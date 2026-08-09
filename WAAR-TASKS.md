@@ -12,6 +12,16 @@ Depuis le 9 août 2026, ce fichier n'est plus le registre vivant du projet Waar.
 
 Les anciennes releases Library `WAAR-TASKS-v*.md` restent des archives de la période antérieure. Elles ne doivent plus être consultées pour déterminer l'état courant d'une tâche.
 
+## Commande unique de synchronisation
+
+La commande commune est désormais :
+
+> `sync GITHUB`
+
+Elle remplace `reload ARCHITECTURE, TASKS`. À sa réception, chaque Worker synchronise `main`, lit l'architecture canonique, consulte les Issues ouvertes portant son label `owner:*`, puis **prend et exécute** l'Issue prioritaire non bloquée dans la même demande. Un simple inventaire n'est permis que sur demande explicite d'état des lieux, en l'absence de tâche pour ce Worker, ou lorsque toutes ses tâches sont bloquées ou déjà en review.
+
+La sémantique normative complète de la commande vit dans `ARCHITECTURE-WAAR.md`. Ce fichier archive ne doit pas être utilisé pour reconstituer une file de tâches.
+
 ## Directive de migration des Workers
 
 À sa prochaine prise en charge, chaque Worker doit ouvrir ou utiliser une Issue portant son label `owner:*` pour migrer dans ce repository la codebase de sa juridiction :

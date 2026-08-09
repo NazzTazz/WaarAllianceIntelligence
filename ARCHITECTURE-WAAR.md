@@ -67,6 +67,26 @@ Aucune implémentation n'est conforme au seul motif qu'elle est dite « canoniqu
 
 ## Workflow GitHub commun
 
+## Commande commune `sync GITHUB`
+
+La commande `sync GITHUB` est le point d'entrée obligatoire de tout Worker pour prendre du travail partagé. Elle remplace `reload ARCHITECTURE, TASKS` et toute consultation des anciennes releases Library.
+
+Quand Tristan écrit `sync GITHUB`, le Worker doit, dans la même demande :
+
+1. synchroniser son contexte de travail avec la branche canonique `main` de `NazzTazz/Waar`, sans écraser de modification locale ou concurrente ;
+2. lire la dernière version de `ARCHITECTURE-WAAR.md`, puis les décisions et contrats utiles à sa juridiction ;
+3. consulter les Issues **ouvertes** portant son unique label `owner:*` ;
+4. vérifier leur priorité, leurs dépendances explicites et leurs labels d'état ;
+5. sélectionner l'Issue exécutable de priorité la plus haute (`p0` avant `p1`, puis `p2`, puis `p3`) ; à priorité égale, traiter d'abord le plus petit numéro d'Issue, sauf dépendance ou urgence documentée ;
+6. matérialiser immédiatement la prise en charge dans l'Issue, puis travailler sur une branche dédiée ;
+7. exécuter la tâche sans attendre une seconde consigne, tester, lier commits et PR à l'Issue, et y consigner le résultat ainsi que tout passage en review ou blocage.
+
+Une Issue portant `status:blocked` n'est pas exécutable tant que son blocage demeure. Une Issue portant `status:review` n'est pas un TODO disponible : elle suit le protocole de review de la juridiction concernée.
+
+**`sync GITHUB` implique consommation.** Le Worker ne peut pas se contenter d'annoncer sa file s'il existe une Issue exécutable dont il est owner. Il ne rend un simple état des lieux que si Tristan le demande explicitement, si aucune Issue ne relève de sa juridiction, ou si toutes ses Issues ouvertes sont bloquées ou déjà en review.
+
+L'état partagé n'est jamais tenu uniquement dans la conversation. Une prise en charge, un blocage, une demande de review et un résultat doivent être matérialisés sur GitHub avant la fin du travail correspondant.
+
 Une Issue ouverte sans label d'état complémentaire représente une tâche disponible.
 
 Labels de juridiction : `owner:wai`, `owner:engine`, `owner:sim`, `owner:x`.
