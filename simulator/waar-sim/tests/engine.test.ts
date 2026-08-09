@@ -1,10 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { combatPower, lossRates, npcComposition, runMonteCarlo, simulateCombat } from '../src/engine';
-import { CURRENT_MODEL, DEFAULT_STATS, type CombatInput } from '../src/model';
+import { CURRENT_MODEL, DEFAULT_STATS, UNIT_TYPES, type Army, type CombatInput, type UnitStats, type WeatherId } from '../src/model';
+
+interface CanonicalCombatCase {
+  id: string;
+  seed: string;
+  stochastic: boolean;
+  input: Omit<CombatInput, 'stats'> & { weather: WeatherId };
+  unitCosts: Record<keyof Army, number>;
+  expected: {
+    winner: 'a' | 'b';
+    ratio: number;
+    attackerLossRate: number;
+    defenderLossRate: number;
+    attackerLosses: Army;
+    defenderLosses: Army;
+    attackerInfirmaryCost: number;
+    defenderInfirmaryCost: number;
+  };
+}
 
 const vectors = JSON.parse(readFileSync(new URL('../../vectors/current-model-v1.json', import.meta.url), 'utf8')) as {
+  schemaVersion: number;
+  version: number;
+  model: typeof CURRENT_MODEL;
   cases: Array<{ id: string; ratio: number; attackerLossRate: number; defenderLossRate: number }>;
+  combatCases: CanonicalCombatCase[];
 };
 const base: CombatInput = {
   attacker: { soldier: 1450, lancer: 500, archer: 1000, knight: 50 },
@@ -25,6 +47,28 @@ describe('current model vectors', () => {
   it('caps extreme loser losses at 15%', () => {
     expect(lossRates(100).defenderLossRate).toBe(CURRENT_MODEL.lossCap);
     expect(lossRates(0.01).attackerLossRate).toBe(CURRENT_MODEL.lossCap);
+  });
+
+  it('declares the versioned corpus schema and complete canonical constants', () => {
+    expect(vectors.schemaVersion).toBe(2);
+    expect(vectors.version).toBe(1);
+    expect(vectors.model).toMatchObject(CURRENT_MODEL);
+  });
+
+  it.each(vectors.combatCases)('$id', vector => {
+    const stats = Object.fromEntries(UNIT_TYPES.map(type => [
+      type,
+      { ...DEFAULT_STATS[type], cost: vector.unitCosts[type] },
+    ])) as UnitStats;
+    const result = simulateCombat({ ...vector.input, stats }, vector.seed, { stochastic: vector.stochastic });
+    expect(result.winner).toBe(vector.expected.winner);
+    expect(result.ratio).toBeCloseTo(vector.expected.ratio, 14);
+    expect(result.attackerLossRate).toBeCloseTo(vector.expected.attackerLossRate, 14);
+    expect(result.defenderLossRate).toBe(vector.expected.defenderLossRate);
+    expect(result.attackerLosses).toEqual(vector.expected.attackerLosses);
+    expect(result.defenderLosses).toEqual(vector.expected.defenderLosses);
+    expect(result.attackerInfirmaryCost).toBe(vector.expected.attackerInfirmaryCost);
+    expect(result.defenderInfirmaryCost).toBe(vector.expected.defenderInfirmaryCost);
   });
 });
 

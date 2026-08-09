@@ -1,17 +1,97 @@
 {
   "type": "waar-current-model-vectors",
+  "schemaVersion": 2,
   "version": 1,
   "model": {
     "lossRateAtParity": 0.01246,
     "winnerExponent": 1.25,
     "loserExponent": 0.9,
-    "lossCap": 0.15
+    "lossCap": 0.15,
+    "variance": 0.07,
+    "infirmaryRate": 0.9
   },
   "cases": [
-    { "id": "parity", "ratio": 1, "attackerLossRate": 0.01246, "defenderLossRate": 0.01246 },
-    { "id": "attacker-win", "ratio": 1.2, "attackerLossRate": 0.009920680992388676, "defenderLossRate": 0.014681862882289719 },
-    { "id": "attacker-loss-observed", "ratio": 0.861, "attackerLossRate": 0.014256575094787808, "defenderLossRate": 0.010334083863863992 },
-    { "id": "reciprocal-win", "ratio": 1.4, "attackerLossRate": 0.008181972165501776, "defenderLossRate": 0.016866822493343245 },
-    { "id": "reciprocal-loss", "ratio": 0.7142857142857143, "attackerLossRate": 0.016866822493343245, "defenderLossRate": 0.008181972165501776 }
+    {
+      "id": "parity",
+      "ratio": 1,
+      "attackerLossRate": 0.01246,
+      "defenderLossRate": 0.01246
+    },
+    {
+      "id": "attacker-win",
+      "ratio": 1.2,
+      "attackerLossRate": 0.009920680992388676,
+      "defenderLossRate": 0.014681862882289719
+    },
+    {
+      "id": "attacker-loss-observed",
+      "ratio": 0.861,
+      "attackerLossRate": 0.014256575094787808,
+      "defenderLossRate": 0.010334083863863992
+    },
+    {
+      "id": "reciprocal-win",
+      "ratio": 1.4,
+      "attackerLossRate": 0.008181972165501776,
+      "defenderLossRate": 0.016866822493343245
+    },
+    {
+      "id": "reciprocal-loss",
+      "ratio": 0.7142857142857143,
+      "attackerLossRate": 0.016866822493343245,
+      "defenderLossRate": 0.008181972165501776
+    }
+  ],
+  "combatCases": [
+    {
+      "id": "attacker-overwhelming-cap-and-infirmary",
+      "seed": "canonical-cap-infirmary",
+      "stochastic": false,
+      "input": {
+        "attacker": {
+          "soldier": 74000,
+          "lancer": 0,
+          "archer": 0,
+          "knight": 0
+        },
+        "defender": {
+          "soldier": 40,
+          "lancer": 30,
+          "archer": 20,
+          "knight": 10
+        },
+        "attackerMorale": 1,
+        "defenderMorale": 1,
+        "attackerBonus": 1,
+        "defenderBonus": 1,
+        "weather": "clear"
+      },
+      "unitCosts": {
+        "soldier": 10,
+        "lancer": 70,
+        "archer": 70,
+        "knight": 550
+      },
+      "expected": {
+        "winner": "a",
+        "ratio": 100,
+        "attackerLossRate": 0.000039401979645698,
+        "defenderLossRate": 0.15,
+        "attackerLosses": {
+          "soldier": 3,
+          "lancer": 0,
+          "archer": 0,
+          "knight": 0
+        },
+        "defenderLosses": {
+          "soldier": 6,
+          "lancer": 5,
+          "archer": 3,
+          "knight": 2
+        },
+        "attackerInfirmaryCost": 27,
+        "defenderInfirmaryCost": 1548
+      }
+    }
   ]
 }
