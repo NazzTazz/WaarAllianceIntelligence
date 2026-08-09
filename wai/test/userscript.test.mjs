@@ -11,10 +11,10 @@ function journalHtml() {
 }
 
 const accountMenu = `
-  <nav id="menu_joueur"><a href="https://waar.me/profil/958" title="Accès à mon profil">Nazz</a></nav>`;
+  <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil">Joueur Fixture</a></nav>`;
 const allianceHtml = `${accountMenu}
-  <section class="cadre_waar" data-alliance-id="42"><h2>Fucking Rogue Ponies</h2>
-    <a href="/alliance/42">Fucking Rogue Ponies</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
+  <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
+    <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
 const armyHtml = `${accountMenu}
   <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
   <div><h6>2 173</h6><input id="nb_archers"></div><div><h6>56</h6><input id="nb_chevaliers"></div>
@@ -119,9 +119,9 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
               ]
             },
             currentPlayer: {
-              id: 958,
-              name: 'Nazz',
-              alliance: { id: 42, name: 'Fucking Rogue Ponies' },
+              id: 900001,
+              name: 'Joueur Fixture',
+              alliance: { id: 900002, name: 'Alliance Fixture' },
               knowledge: {
                 identity: { status: 'fresh', detail: "À l'instant" },
                 alliance: { status: 'fresh', detail: "À l'instant" },
@@ -171,8 +171,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 
   const panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
-  assert.equal(panel.querySelector('.wai-player-name').textContent, 'Nazz');
-  assert.equal(panel.querySelector('.wai-player-alliance').textContent, 'Fucking Rogue Ponies');
+  assert.equal(panel.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
+  assert.equal(panel.querySelector('.wai-player-alliance').textContent, 'Alliance Fixture');
   assert.equal(panel.querySelector('.wai-spy-count').textContent, '182');
   assert.equal(panel.querySelector('.wai-combat-count').textContent, '205');
   assert.equal(panel.querySelector('.wai-alliance-spy-count').textContent.replace(/\D/g, ''), '1284');
