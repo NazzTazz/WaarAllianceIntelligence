@@ -1,0 +1,114 @@
+# Architecture Waar
+
+Statut : source transverse canonique suivie par Git — 9 août 2026.
+
+## Responsabilités des composants
+
+| Composant | Responsabilité | Règles de combat |
+|---|---|---|
+| Waar | Jeu en production et source des observations | Autorité réelle |
+| WAI userscript | Collecte, enrichissement du DOM et création des liens | Ne simule pas le combat |
+| API WAI `waar-simulate` | Enrichissement des espionnages, inférence, indicateurs de rentabilité et exposition serveur de la simulation | Moteur actuel canonique |
+| `waar-sim` | Simulateur joueur du moteur actuel | Moteur actuel canonique |
+| `waar-lab` | Comparaison de variantes et futur moteur | Presets explicites, dont un preset legacy actuel |
+
+## Juridictions de travail
+
+Le projet est coordonné par un fil Chat servant de **dispatcher** et quatre fils Work spécialisés.
+
+| Fil | Label | Juridiction |
+|---|---|---|
+| Chat Waar / Dispatcher | aucun | Triage, création des Issues, dépendances et orchestration ; aucune exécution fonctionnelle |
+| WAI — Userscript & API | `owner:wai` | Userscript, ingestion, données, inférence, API WAI et implémentation/déploiement de `waar-simulate` |
+| Waar — Futur moteur | `owner:engine` | Game design, règles futures, choix de mécaniques et équilibrage conceptuel |
+| Simulateur | `owner:sim` | `waar-sim`, `waar-lab`, preset legacy, scénarios et vecteurs de test communs |
+| Transverse / Tests | `owner:x` | Parité, non-régression transverse, contrats, intégration et tests end-to-end |
+
+Le Worker Transverse / Tests vérifie les composants mais ne les corrige pas fonctionnellement. Lorsqu'il détecte une divergence, il la documente dans GitHub ; le dispatcher crée ensuite l'Issue corrective pour la juridiction compétente.
+
+Il reste gardien de la cohérence transverse, des documents d'architecture, des contrats et des tests d'intégration. Git assure mécaniquement l'historique et la concurrence ; aucun Worker ne maintient manuellement un état global dans un fichier partagé.
+
+## Frontières
+
+- `waar-sim` reproduit exclusivement le moteur actuel observé.
+- `waar-lab` permet d'expérimenter ; ses presets ne deviennent pas des règles du jeu par simple présence dans l'interface.
+- Le preset « Moteur actuel inféré » du Lab doit rester identique au modèle actuel canonique.
+- L'API WAI `waar-simulate` est une implémentation serveur du moteur actuel canonique appartenant à WAI.
+- Le Simulateur ne modifie ni ne déploie `waar-simulate`.
+- WAI ne modifie pas `waar-sim` ni `waar-lab`.
+- L'inférence d'une composition adverse par WAI est une couche de renseignement distincte du calcul de combat.
+- Les décisions de gameplay sont prises dans le chantier Futur moteur, puis enregistrées dans `TRANSVERSE-DECISIONS.md` avant implémentation canonique.
+- Le dispatcher découpe une évolution transverse en Issues métier et en une Issue `owner:x` d'intégration.
+- Une Issue métier peut être terminée sans attendre la fermeture de l'Issue transverse parente.
+
+## Modèle actuel canonique
+
+Soit `r = attaque effective / défense effective` et `g = max(r, 1/r)` :
+
+- issue déterministe : l'attaquant gagne si `r > 1` ;
+- pertes du gagnant : `k / g^1,25` ;
+- pertes du perdant : `k × g^0,90` ;
+- `k = 1,246 %` ;
+- plafond de pertes : `15 %` ;
+- variance : `±7 %` lorsque le protocole de simulation l'active ;
+- récupération d'infirmerie : `90 %` du coût des pertes.
+
+## Sources canoniques
+
+- Waar en production constitue l'autorité réelle observée.
+- La fonction Supabase active constitue la source exécutable de l'API WAI `waar-simulate`.
+- `waar-sim` constitue l'implémentation joueur du moteur actuel canonique.
+- Les vecteurs communs maintenus par le Simulateur servent de référence partagée de parité.
+- Les documents non exécutables présents sur la branche par défaut de ce repository sont les sources documentaires canoniques.
+- Les Issues GitHub sont l'unique registre partagé des tâches et de leur état.
+- Le Lab est actuellement conservé comme artefact web récupéré. La reconstruction des sources React originales reste une dette explicite.
+
+Aucune implémentation n'est conforme au seul motif qu'elle est dite « canonique » : la conformité transverse est établie par les vecteurs communs et la vérification `owner:x`.
+
+## Workflow GitHub commun
+
+Une Issue ouverte sans label d'état complémentaire représente une tâche disponible.
+
+Labels de juridiction : `owner:wai`, `owner:engine`, `owner:sim`, `owner:x`.
+
+Labels de priorité : `priority:p0`, `priority:p1`, `priority:p2`, `priority:p3`.
+
+États complémentaires :
+
+- `status:blocked` : dépendance ou décision bloquante ;
+- `status:review` : travail réalisé et en attente de validation.
+
+Une Issue contient au minimum un objectif, des critères d'acceptation et ses dépendances. Les commits et PR la référencent. Le Worker publie son résultat et son état dans GitHub, jamais uniquement dans sa conversation.
+
+Pour un changement transverse, une Issue `owner:x` sert de parent logique et référence explicitement les Issues métier. Elle n'est fermée qu'après validation de la parité et des invariants partagés.
+
+## Dépendances de simulation
+
+Une modification du moteur actuel canonique traverse au minimum :
+
+- le Simulateur pour `waar-sim`, le preset legacy et les vecteurs communs ;
+- WAI pour l'API `waar-simulate` ;
+- Transverse / Tests pour la parité et l'intégration.
+
+Si le changement provient d'une mécanique future, une Issue `owner:engine` précède normalement l'intégration canonique. Une expérimentation dans le Lab n'oblige pas WAI à changer tant qu'elle n'est pas canonisée.
+
+## Vérification transverse
+
+Toute modification du modèle actuel canonique doit être couverte par une Issue `owner:x` :
+
+1. Le Simulateur met à jour les vecteurs communs, `waar-sim` et le preset legacy, avec les cas où l'attaquant gagne et perd.
+2. WAI applique le modèle à `waar-simulate`, exécute ses tests locaux et déploie lorsque requis.
+3. Transverse / Tests exécute les mêmes vecteurs, vérifie la parité et le contrat, puis ferme l'Issue transverse uniquement si l'ensemble est cohérent.
+
+## Contrat WAI ↔ Simulateur
+
+- WAI doit pointer vers `waar-sim`, jamais vers `waar-lab`.
+- Les échanges sont définis par `WAI-SIMULATOR-CONTRACT.md`.
+- WAI transmet uniquement la météo actuelle prévue par ce contrat et ne transmet pas `forecast`.
+- Un changement d'interface, de champ ou de sémantique partagée doit être versionné conformément au contrat.
+
+## Historique
+
+- **2026-08-09** : GitHub devient la source de vérité commune ; les Issues remplacent `WAAR-TASKS.md` comme registre vivant et Git remplace les releases Library versionnées.
+- **2026-08-09 — ancienne v1.1.1** : adoption temporaire des releases Library immuables et attribution de la greffe documentaire à Transverse / Tests.
+- **2026-08-09 — ancienne v1.1.0** : création du Worker Transverse / Tests et clarification des juridictions.
