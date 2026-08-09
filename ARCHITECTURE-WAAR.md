@@ -77,11 +77,11 @@ Aucune implémentation n'est conforme au seul motif qu'elle est dite « canoniqu
 - X — Transverse / Tests est gatekeeper des PR métier : il confronte la PR à l’Issue et à ses critères d’acceptation, contrôle les tests et les effets transverses, puis approuve et merge dans `main` si la livraison est conforme.
 - Aucun Worker métier ne merge sa propre PR. En cas de non-conformité, X demande des changements, documente les écarts et retire `status:review` de l’Issue ; le Worker corrige sur la même branche et la même PR, puis redemande la review.
 - Après merge conforme, l’Issue métier est fermée et la PR constitue la trace de la validation.
-- Une PR produite par X ne peut pas être auto-validée : une PR documentaire ou CI ciblée exige la review du Worker le plus concerné ; une PR touchant plusieurs juridictions exige la review d’au moins un des Workers concernés. Une décision sensible de gameplay ou d’architecture peut être arbitrée par le dispatcher ou Tristan.
-- X peut effectuer physiquement le merge de sa propre PR uniquement après que cette validation externe a été matérialisée sur la PR.
+- La review X est organisationnelle et traçable : X inscrit dans la conversation de la PR un verdict explicite `REVIEW X — OK` ou `REVIEW X — CHANGES REQUIRED`. Une approval GitHub formelle n’est pas requise lorsque tous les Workers utilisent la même identité.
+- Pour une PR produite par X, X peut documenter son propre contrôle et merger les changements documentaires, de tests ou de CI qui ne portent pas de décision sensible. Une décision significative de gameplay, d’architecture ou de périmètre reste soumise à l’arbitrage du dispatcher ou de Tristan avant merge.
 - Une PR métier peut être mergée avant la clôture de son Issue transverse `owner:x` parente. X exécute alors la validation transverse finale sur `main` et ne ferme l’Issue parente qu’après validation de la parité et des invariants partagés.
 
-Lorsque les identités GitHub le permettent, `main` doit être protégée par un ruleset imposant le passage par PR et au moins une approval. La protection ne doit pas être activée si l’unique identité autorisée est aussi l’auteur de toutes les PR, car GitHub interdit l’auto-approbation et le dépôt serait bloqué.
+`main` doit au minimum imposer le passage par Pull Request lorsque la configuration du dépôt le permet. Les checks automatisés deviennent obligatoires au fur et à mesure de leur disponibilité ; aucune approval GitHub n’est imposée tant que les Workers partagent une même identité.
 
 ## Commande commune `sync GITHUB`
 
