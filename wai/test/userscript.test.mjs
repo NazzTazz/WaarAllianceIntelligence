@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+
+const root = path.resolve(import.meta.dirname, '..');
+const script = fs.readFileSync(path.join(root, 'waar-nazz-collector.user.js'), 'utf8');
+function journalHtml() {
+  return fs.readFileSync(path.join(root, 'test/fixtures/Journal_ref_design.html'), 'utf8');
+}
+
+const accountMenu = `
+  <nav id="menu_joueur"><a href="https://waar.me/profil/958" title="Accès à mon profil">Nazz</a></nav>`;
+const allianceHtml = `${accountMenu}
+  <section class="cadre_waar" data-alliance-id="42"><h2>Fucking Rogue Ponies</h2>
+    <a href="/alliance/42">Fucking Rogue Ponies</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
+const armyHtml = `${accountMenu}
+  <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
+  <div><h6>2 173</h6><input id="nb_archers"></div><div><h6>56</h6><input id="nb_chevaliers"></div>
+  <section class="cadre_waar"><h5>Attaque</h5><p>190 000</p></section>
+  <section class="cadre_waar"><h5>Défense</h5><p>120 000</p></section>
+  <div class="progress-bar" role="progressbar" aria-valuenow="100"></div>`;
+const mineHtml = `${accountMenu}
+  <section class="cadre_waar"><h5>Niveau actuel</h5><p>Niveau actuel : 16 Production : 2 275 / h Taxes : 0</p></section>`;
+const weatherHtml = `${accountMenu}
+  <section class="cadre_waar"><blockquote>Beau temps</blockquote></section>
+  <article class="meteo-card">21:00 Blizzard</article>`;
+
+const waitFor = async (predicate, timeout = 2000) => {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeout) throw new Error('timeout');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+};
+
+test('affiche les ACK et renseignements WAI sans doublon sur le DOM réel du Journal', async () => {
+  const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
+  const { window } = dom;
+  const store = new Map();
+  let conflictedReportId = null;
+  let statusAnomaly = false;
+  let detailPolls = 0;
+  const detailPeriods = [];
+  const chartConfigs = [];
+  window.Chart = class {
+    constructor(_canvas, config) { this.config = config; chartConfigs.push(config); }
+    destroy() {}
+  };
+  let poll = null;
+  window.setInterval = callback => (poll = callback, 0);
+  window.GM = {
+    getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
+    setValue: async (key, value) => store.set(key, value),
+    notification: () => {},
+    xmlHttpRequest(options) {
+      const payload = JSON.parse(options.data);
+      if (options.url.includes('waar-ingest')) {
+        const results = payload.events.map(event => ({
+          event_id: event.event_id,
+          status: event.kind === 'combat' && conflictedReportId === null
+            ? (conflictedReportId = event.data.report_id, 'conflict')
+            : event.kind === 'spy' ? 'already_known' : 'ingested'
+        }));
+        queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
+        return;
+      }
+      if (options.url.includes('waar-status')) {
+        if (payload.action === 'evolution_detail') {
+          detailPolls += 1;
+          detailPeriods.push(payload.period);
+          const hourly = ['24h', '48h', '7d'].includes(payload.period);
+          queueMicrotask(() => options.onload({
+            status: 200,
+            responseText: JSON.stringify({
+              ok: true,
+              detail: {
+                period: {
+                  key: payload.period,
+                  label: payload.period,
+                  granularity: hourly ? 'hour' : 'day',
+                  bucketCount: payload.period === '24h' ? 24 : payload.period === '48h' ? 48 : payload.period === '7d' ? 168 : 14,
+                  timeZone: payload.time_zone,
+                },
+                army: [{ at: '2026-08-08T12:00:00Z', offense: 221404, defense: 110961 }],
+                mining: [{ at: '2026-08-08T12:00:00Z', net: 2248 }],
+                combats: [{ bucket: hourly ? new Date().toISOString().slice(0, 13) + ':00' : new Date().toISOString().slice(0, 10), wins: 3, losses: 1 }],
+                combatEvents: [{ reportId: 123, at: '2026-08-08T12:00:00Z', result: 'victoire' }]
+              }
+            })
+          }));
+          return;
+        }
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({
+            ok: true,
+            connection: { status: 'ok', serverVersion: '2' },
+            client: { currentVersion: '3.0.0-rc.12', minimumVersion: '3.0.0-rc.10', updateRequired: false },
+            stats: {
+              player: { spyReports: 182, combatReports: 205 },
+              alliance: { spyReports: 1284, combatReports: 392 },
+              global: { spyReports: 1510, combatReports: 490 },
+              totalReports: 2000
+            },
+            evolution: {
+              army: [
+                { at: '2026-08-07T12:00:00Z', offense: 190000, defense: 120000 },
+                { at: '2026-08-08T12:00:00Z', offense: 221404, defense: 110961 }
+              ],
+              mining: [
+                { at: '2026-08-07T12:00:00Z', net: 1940 },
+                { at: '2026-08-08T12:00:00Z', net: 2248 }
+              ],
+              combats: [
+                { day: new Date(Date.now() - 86400000).toISOString().slice(0, 10), wins: 2, losses: 0 },
+                { day: new Date().toISOString().slice(0, 10), wins: 3, losses: 1 }
+              ]
+            },
+            currentPlayer: {
+              id: 958,
+              name: 'Nazz',
+              alliance: { id: 42, name: 'Fucking Rogue Ponies' },
+              knowledge: {
+                identity: { status: 'fresh', detail: "À l'instant" },
+                alliance: { status: 'fresh', detail: "À l'instant" },
+                army: statusAnomaly
+                  ? { status: 'stale', detail: 'À actualiser', reasonLabel: 'Combat postérieur', action: { path: '/armee', label: "Actualiser l'armée", icon: 'far fa-users-crown' } }
+                  : { status: 'fresh', detail: "À l'instant" }
+              }
+            }
+          })
+        }));
+        return;
+      }
+      const results = Object.fromEntries(payload.requests.map((request, index) => {
+        const key = `${request.attacker_id}:${request.target_id}:${request.viewed_report_id}`;
+        const known = index === 0;
+        return [key, {
+          report_id: request.viewed_report_id,
+          target: { id: request.target_id, name: 'Ville', population: 4598 },
+          status: 'unknown', icon: '⚪', label: 'Composition inférée',
+          inference: { composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 }, confidence: 'haute' },
+          intelligence: {
+            newer: { origin: known ? 'personal' : 'community', report_id: 999999, occurred_at: '08/08/2026 21:30:00' },
+            composition: known
+              ? { kind: 'known', valid_at: '08/08/2026 20:00:00' }
+              : { kind: 'inferred', valid_at: '08/08/2026 20:00:00', confidence: 'haute' }
+          }
+        }];
+      }));
+      queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
+    }
+  };
+  window.fetch = async input => {
+    const url = new URL(String(input), window.location.origin);
+    const html = url.pathname === '/alliance' ? allianceHtml
+      : url.pathname === '/armee' ? armyHtml
+        : url.pathname === '/mine' ? mineHtml
+          : url.pathname === '/meteo' ? weatherHtml
+            : url.pathname.includes('/plus_rm') ? ''
+              : journalHtml();
+    return { ok: true, status: 200, text: async () => html };
+  };
+
+  window.eval(script);
+  await waitFor(() => window.document.querySelector('.wai-army-inferred')
+    && window.document.querySelector('.wai-army-known')
+    && window.document.querySelector('.wai-connection-ok'));
+
+  const panel = window.document.querySelector('#wai-panel');
+  assert.ok(panel);
+  assert.equal(panel.querySelector('.wai-player-name').textContent, 'Nazz');
+  assert.equal(panel.querySelector('.wai-player-alliance').textContent, 'Fucking Rogue Ponies');
+  assert.equal(panel.querySelector('.wai-spy-count').textContent, '182');
+  assert.equal(panel.querySelector('.wai-combat-count').textContent, '205');
+  assert.equal(panel.querySelector('.wai-alliance-spy-count').textContent.replace(/\D/g, ''), '1284');
+  assert.equal(panel.querySelector('.wai-alliance-combat-count').textContent, '392');
+  assert.equal(panel.querySelector('.wai-global-report-count').textContent.replace(/\D/g, ''), '2000');
+  assert.equal(panel.querySelector('.wai-knowledge-summary').textContent.trim(), 'Compte à jour');
+  assert.equal(panel.querySelectorAll('.wai-knowledge-row').length, 0);
+  assert.equal(panel.querySelectorAll('.wai-chart-svg').length, 3);
+  assert.equal(panel.querySelectorAll('.wai-chart-line').length, 3);
+  assert.ok(panel.querySelectorAll('.wai-combat-win').length >= 2);
+  assert.ok(panel.querySelectorAll('.wai-combat-loss').length >= 1);
+  const statsNav = window.document.querySelector('.wai-stats-nav-link');
+  const nativeActive = window.document.querySelector('#menu_principal .nav-link.active');
+  const normalContent = window.document.querySelector('#flashMessages');
+  assert.ok(statsNav);
+  assert.equal(statsNav.querySelector('span').textContent, 'Stats');
+  panel.querySelector('.wai-chart-combats').click();
+  await waitFor(() => chartConfigs.length === 3);
+  assert.ok(window.document.querySelector('#wai-stats-view'));
+  assert.equal(window.document.querySelector('.wai-detail-backdrop'), null);
+  assert.ok(statsNav.classList.contains('active'));
+  assert.ok(normalContent.hidden);
+  assert.ok(!nativeActive.classList.contains('active'));
+  assert.equal(detailPolls, 1);
+  assert.deepEqual(detailPeriods, ['7d']);
+  assert.equal(window.document.querySelectorAll('.wai-range').length, 6);
+  assert.equal(chartConfigs[2].type, 'bar');
+  assert.equal(chartConfigs[2].options.plugins.title.text, 'Combats par heure');
+  assert.ok(chartConfigs[2].data.datasets[0].data.some(value => value > 0));
+  assert.ok(chartConfigs[2].data.datasets[1].data.some(value => value < 0));
+  window.document.querySelector('.wai-range[data-period="14d"]').click();
+  await waitFor(() => detailPolls === 2 && chartConfigs.length === 6);
+  assert.deepEqual(detailPeriods, ['7d', '14d']);
+  assert.equal(chartConfigs[5].options.plugins.title.text, 'Combats par jour');
+  const destroyedBeforeClose = chartConfigs.length;
+  window.document.querySelector('.wai-detail-close').click();
+  assert.equal(window.document.querySelector('#wai-stats-view'), null);
+  assert.equal(normalContent.hidden, false);
+  assert.ok(nativeActive.classList.contains('active'));
+  statsNav.click();
+  await waitFor(() => chartConfigs.length === destroyedBeforeClose + 3);
+  assert.equal(window.document.querySelectorAll('#wai-stats-view').length, 1);
+  statsNav.click();
+  assert.equal(window.document.querySelectorAll('#wai-stats-view').length, 1);
+  window.document.querySelector('.wai-detail-close').click();
+  statusAnomaly = true;
+  await poll();
+  await waitFor(() => panel.querySelectorAll('.wai-knowledge-row').length === 3);
+  assert.equal(panel.querySelector('.wai-knowledge-summary'), null);
+  assert.equal(panel.querySelectorAll('.wai-knowledge-fresh').length, 2);
+  assert.equal(panel.querySelectorAll('.wai-knowledge-stale').length, 1);
+  assert.equal(panel.querySelector('.wai-action')?.getAttribute('href'), 'https://waar.me/armee');
+  panel.querySelector('.wai-collapse').click();
+  await waitFor(() => panel.classList.contains('wai-panel-collapsed'));
+  assert.equal(store.get('waar-alliance-intel:panel-collapsed:v1'), true);
+
+  const spy = window.document.querySelector('.carte-jdb[waar-type="rm"]');
+  assert.equal(spy.querySelectorAll('.wai-ingested').length, 1);
+  assert.ok(spy.querySelector('.wai-ingested').classList.contains('fa-check-circle'));
+  assert.ok(window.document.querySelector('.wai-newer-personal').classList.contains('fa-history'));
+  assert.ok(window.document.querySelector('.wai-newer-community').classList.contains('fa-history'));
+  assert.ok(window.document.querySelector('.wai-army-known').classList.contains('fas'));
+  assert.ok(window.document.querySelector('.wai-army-inferred').classList.contains('fal'));
+  assert.match(window.document.querySelector('.wai-newer-community').title, /communautaire plus récent/i);
+  assert.match(window.document.querySelector('.wai-army-inferred').title, /confiance haute/i);
+
+  const simulationLinks = [...window.document.querySelectorAll('.waar-sim-link')];
+  assert.ok(simulationLinks.length > 0);
+  for (const link of simulationLinks) {
+    const url = new URL(link.href);
+    assert.equal(url.searchParams.get('weather'), 'clear');
+    assert.equal(url.searchParams.has('forecast'), false);
+  }
+
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(spy.querySelectorAll('[data-wai-indicator="ingested"]').length, 1);
+  assert.equal(spy.querySelectorAll('[data-wai-indicator="newer"]').length, 1);
+  assert.equal(spy.querySelectorAll('[data-wai-indicator="composition"]').length, 1);
+  const conflictCard = window.document.querySelector(`.carte-jdb[waar-type="rc"] [waar-dismiss$="/${conflictedReportId}"]`)?.closest('.carte-jdb');
+  assert.ok(conflictCard);
+  assert.equal(conflictCard.querySelector('.wai-ingested'), null);
+  assert.ok([...window.document.querySelectorAll('.carte-jdb[waar-type="rc"]')].some(card => card.querySelector('.wai-ingested')));
+  dom.window.close();
+});
