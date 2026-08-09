@@ -106,17 +106,32 @@ ExtraBall est un apport offensif conditionnel. Deux matrices de même dimension 
 - `extraBallChance[i][j]` dans `[0, 1]` ;
 - `extraBallPower[i][j]`, multiplicateur de la puissance offensive de base ajouté par succès.
 
-Pour chaque unité source individuelle de type `i`, le moteur tire au plus un ExtraBall. La probabilité agrégée contre la composition adverse est :
+Pour chaque unité source individuelle de type `i`, le moteur tire au plus un ExtraBall :
 
 ```text
-p[i] = clamp(sum_j(targetShare[j] * extraBallChance[i][j]), 0, 1)
-bonus[i] = sum_j(targetShare[j] * extraBallPower[i][j])
-successes[i] = Binomial(attacker.units[i], p[i], rng)
-extraBallContribution[i] = successes[i] * attackPower[i] * bonus[i]
-extraBallAttack = sum_i(extraBallContribution[i])
+for i in unitOrder:
+  for sourceIndex from 0 to attacker.units[i] - 1:
+    j = categoricalTarget(targetShare, rng)
+    triggered = Uniform01(rng) < extraBallChance[i][j]
+    if triggered:
+      successes[i][j] += 1
+
+extraBallContribution[i][j] =
+  successes[i][j] * attackPower[i] * extraBallPower[i][j]
+
+extraBallAttack = sum_i(sum_j(extraBallContribution[i][j]))
 ```
 
-Le tirage binomial doit être dérivé exclusivement de la graine et effectué dans l’ordre de `unitOrder`. En mode `expected`, aucun tirage n’est effectué et `successes[i] = attacker.units[i] * p[i]` reste réel.
+Le premier tirage choisit une cible représentative de la composition adverse ; le second teste la cellule ExtraBall correspondante. Cela évite de multiplier artificiellement chance et puissance moyennes. Les sources sont parcourues selon `unitOrder`, puis par indice croissant.
+
+En mode `expected`, aucun tirage n’est effectué :
+
+```text
+successes[i][j] =
+  attacker.units[i] * targetShare[j] * extraBallChance[i][j]
+```
+
+Les succès restent alors réels. Le résultat agrège `successes[i][j]` et les contributions par cellule ; il n’est pas nécessaire de sérialiser un événement par unité.
 
 ### 4.4 Moral
 
@@ -152,13 +167,16 @@ factor = 1 - a + 2 * a * Uniform01(rng)
 
 L’ordre fixe des tirages est :
 
-1. ExtraBalls par `unitOrder` ;
+1. choix de cible puis déclenchement ExtraBall, par `unitOrder` et indice d’unité ;
 2. variance du score attaquant ;
 3. variance du score défenseur ;
-4. variance des pertes du gagnant ;
-5. variance des pertes du perdant.
+4. tirage de résolution, uniquement en mode logistique ;
+5. variance des pertes du gagnant ;
+6. variance des pertes du perdant.
 
-Une amplitude nulle ne consomme aucun tirage.
+Une amplitude nulle et un mode déterministe ne consomment aucun tirage pour leur étape.
+
+Pour l’échange reproductible entre implémentations, un profil doit nommer `rng.algorithm` et `rng.seedHash`. Le premier profil d’interopérabilité utilisera `mulberry32` avec une graine texte convertie en entier non signé par `FNV-1a-32`. Toute substitution d’algorithme constitue un nouveau profil et doit produire une nouvelle série de vecteurs.
 
 ### 4.6 Résolution
 
@@ -257,7 +275,7 @@ simulate(input, profile):
   return outcome + scores + ratio + grossLosses + infirmary + auditTrace
 ```
 
-La trace contient au minimum le profil et sa version, la graine, les parts de composition, les facteurs de contres, chaque succès ExtraBall, les multiplicateurs de moral et variance, les scores, le ratio, les taux et les arrondis.
+La trace contient au minimum le profil et sa version, la graine, les parts de composition, les facteurs de contres, les succès et contributions ExtraBall agrégés par cellule, les multiplicateurs de moral et variance, le tirage logistique éventuel, les scores, le ratio, les taux et les arrondis.
 
 ## 6. Paramètres administrables et choix ouverts
 
