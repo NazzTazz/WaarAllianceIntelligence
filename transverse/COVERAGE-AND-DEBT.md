@@ -1,6 +1,6 @@
 # Couverture transverse et dette
 
-État constaté le 9 août 2026 à partir de `main` et des PR ouvertes #11, #14, #15 et #19.
+État constaté le 9 août 2026 à partir de `main`, de la PR ENGINE #14 fusionnée et des PR ouvertes #11, #15 et #19.
 
 ## Matrice de traçabilité
 
@@ -8,15 +8,17 @@
 |---|---|---|---|---|
 | Loi canonique des pertes | `ARCHITECTURE-WAAR.md`, `TRANSVERSE-DECISIONS.md` | vecteurs et tests SIM de #11 ; `wai/supabase/functions/waar-simulate/simulator.js` de #19 | six tests SIM annoncés ; constantes WAI relues | même corpus non exécuté contre les deux côtés : #20 (`owner:x`) |
 | Contrat d'URL WAI → `waar-sim` | `WAI-SIMULATOR-CONTRACT.md` | génération des liens WAI dans #19 ; snapshot `waar-sim` dans #11 | vérification manuelle des paramètres et de l'absence attendue de `forecast` | isoler les deux côtés : #9 et #18 ; smoke test : #21 |
-| Intégrité des snapshots SIM/Lab | architecture et règles d'import | `simulator/legacy/` et `simulator/SHA256SUMS` dans #11 | quinze empreintes et commande `sha256sum -c` annoncées | aucune dette X ; reconstruction maintenable : #8 et #9 (`owner:sim`) |
+| Intégrité des snapshots SIM/Lab | architecture et règles d'import | `simulator/legacy/` et `simulator/SHA256SUMS` dans #11 | contrôle X : 12 empreintes cohérentes et 3 divergentes sur les prototypes historiques ; correction demandée sur #11 | régénération des empreintes : #11 (`owner:sim`) ; reconstruction maintenable : #8 et #9 |
 | Ingestion et API WAI | architecture, contrat | trois Edge Functions et SQL partiel dans #19 | test DOM userscript synthétique ; tests serveur absents | schéma, RLS et tests serveur : #16 (`owner:wai`) |
-| Non-régression userscript | comportement RC0.12 importé par #19 | userscript monolithique et fixture synthétique | un test DOM annoncé | couverture des parcours et modularisation : #18 (`owner:wai`) ; trajet inter-composants : #21 |
+| Non-régression userscript | comportement RC0.12 importé par #19 | userscript monolithique et fixture DOM | test X : syntaxe valide et 1/1 test DOM passant ; identités réelles résiduelles à assainir sur #19 | assainissement : #19 ; couverture et modularisation : #18 (`owner:wai`) ; trajet inter-composants : #21 |
 | Futur moteur | décisions transverses après arbitrage ENGINE | aucune codebase ENGINE, constat documenté par #14 | pas de comportement exécutable à tester | spécification : #12 ; ères : #13 (`owner:engine`) ; ouvrir une Issue X lors de la promotion d'une règle |
 | Politique d'accès GitHub | architecture, PR #15 | tous les Workers | diff documentaire relu | fusion/review de #15 ; aucun test logiciel nécessaire |
 
 ## Limites actuelles
 
 - Les imports SIM et WAI sont encore des PR ouvertes : leurs commandes ne sont pas disponibles sur `main`.
+- La PR SIM #11 doit corriger trois empreintes SHA-256 avant intégration.
+- La PR WAI #19 doit remplacer les identités réelles résiduelles de son test par des valeurs synthétiques.
 - Les résultats SIM et WAI ne sont pas comparés automatiquement sur un même corpus.
 - Le contrat d'URL est documenté mais n'a pas de test de bout en bout.
 - Les tests des Edge Functions, de l'authentification, de l'isolation d'alliance et de l'idempotence n'existent pas encore.
