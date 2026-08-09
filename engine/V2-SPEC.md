@@ -232,7 +232,13 @@ raw = (opponentMetric / ownMetric) ^ exponent
 moralMultiplier = clamp(raw, min, max)
 ```
 
-`metric` vaut `unitCount`, `basePower` ou `cost`. `zeroMetricPolicy` est obligatoire, même lorsque le moral est désactivé :\n\n- si `ownMetric = 0` et `opponentMetric > 0`, `ownZero` vaut `max` (retourner `max`) ou `reject` (profil/entrée invalide) ;\n- si les deux métriques valent `0`, `bothZero` vaut `neutral` (retourner `1`) ou `reject` ;\n- sinon la formule `ratio` ci-dessus s’applique normalement.\n\nToute autre valeur de politique est invalide. Une armée vide perd avant tout calcul de ratio ; deux armées vides constituent une entrée invalide. Une armée non vide peut néanmoins avoir une métrique `cost` nulle, d’où cette politique explicite.
+`metric` vaut `unitCount`, `basePower` ou `cost`. `zeroMetricPolicy` est obligatoire, même lorsque le moral est désactivé :
+
+- si `ownMetric = 0` et `opponentMetric > 0`, `ownZero` vaut `max` (retourner `max`) ou `reject` (profil/entrée invalide) ;
+- si les deux métriques valent `0`, `bothZero` vaut `neutral` (retourner `1`) ou `reject` ;
+- sinon la formule `ratio` ci-dessus s’applique normalement.
+
+Toute autre valeur de politique est invalide. Une armée vide perd avant tout calcul de ratio ; deux armées vides constituent une entrée invalide. Une armée non vide peut néanmoins avoir une métrique `cost` nulle, d’où cette politique explicite.
 
 ### 4.5 Variance
 
