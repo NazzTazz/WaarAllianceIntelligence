@@ -54,9 +54,9 @@ Les sujets suivants ne sont pas traités comme de la dette technique et ne devie
 
 ### P1 — Spécification du moteur V2
 
-Issue #12 : formaliser un modèle paramétrique, son ordre d’évaluation, ses invariants, ses paramètres et ses exemples reproductibles.
+Issue #12 : spécification proposée dans [`V2-SPEC.md`](V2-SPEC.md), avec modèle paramétrique, ordre d’évaluation, invariants, paramètres et exemples reproductibles.
 
-Cette étape reste documentaire côté ENGINE. Une implémentation dans `waar-lab` devra faire l’objet d’une Issue `owner:sim` distincte.
+Cette étape reste documentaire côté ENGINE. Le document est une proposition expérimentale et ne canonise aucune valeur. Une implémentation dans `waar-lab` devra faire l’objet d’une Issue `owner:sim` distincte.
 
 ### P2 — Protocole des ères glissantes
 
