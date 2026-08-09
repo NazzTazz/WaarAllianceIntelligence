@@ -1,0 +1,13 @@
+{
+  "name": "waar-alliance-intelligence",
+  "version": "3.0.0-rc.12",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/userscript.test.mjs",
+    "check": "node --check waar-nazz-collector.user.js"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
