@@ -8,6 +8,15 @@ create table if not exists public.ingestion_credentials (
   constraint ingestion_credentials_hash_format check (token_hash ~ '^[0-9a-f]{64}$')
 );
 
+create table if not exists public.ingestion_credential_scopes (
+  token_hash text not null references public.ingestion_credentials(token_hash) on delete cascade,
+  source_player_id bigint not null check (source_player_id > 0),
+  alliance_key text not null check (length(btrim(alliance_key)) > 0),
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  primary key (token_hash, source_player_id, alliance_key)
+);
+
 create table if not exists public.raw_events_v2 (
   event_id text primary key,
   kind text not null check (kind in ('combat', 'spy', 'army', 'mine')),
@@ -135,6 +144,7 @@ create table if not exists public.player_knowledge_v2 (
 );
 
 create index if not exists raw_events_v2_player_observed_idx on public.raw_events_v2 (source_player_id, observed_at desc);
+create index if not exists credential_scopes_player_idx on public.ingestion_credential_scopes (source_player_id, alliance_key) where active;
 create index if not exists raw_events_v2_alliance_observed_idx on public.raw_events_v2 (alliance_key, observed_at desc);
 create index if not exists conflicts_v2_event_idx on public.observation_conflicts_v2 (event_id, received_at desc);
 create index if not exists combat_v2_alliance_observed_idx on public.combat_reports_v2 (alliance_key, observed_at desc);
@@ -145,6 +155,7 @@ create index if not exists army_v2_player_observed_idx on public.army_snapshots_
 create index if not exists mine_v2_player_observed_idx on public.mine_snapshots_v2 (source_player_id, observed_at desc);
 
 alter table public.ingestion_credentials enable row level security;
+alter table public.ingestion_credential_scopes enable row level security;
 alter table public.raw_events_v2 enable row level security;
 alter table public.observation_conflicts_v2 enable row level security;
 alter table public.combat_reports_v2 enable row level security;
@@ -154,6 +165,7 @@ alter table public.mine_snapshots_v2 enable row level security;
 alter table public.player_knowledge_v2 enable row level security;
 
 revoke all on table public.ingestion_credentials from anon, authenticated;
+revoke all on table public.ingestion_credential_scopes from anon, authenticated;
 revoke all on table public.raw_events_v2 from anon, authenticated;
 revoke all on table public.observation_conflicts_v2 from anon, authenticated;
 revoke all on table public.combat_reports_v2 from anon, authenticated;
@@ -163,5 +175,123 @@ revoke all on table public.mine_snapshots_v2 from anon, authenticated;
 revoke all on table public.player_knowledge_v2 from anon, authenticated;
 
 comment on table public.ingestion_credentials is 'SHA-256 hashes of shared WAI access tokens; raw tokens are never stored.';
+comment on table public.ingestion_credential_scopes is 'Server-side identities and alliance scopes authorized for each WAI credential.';
 comment on table public.observation_conflicts_v2 is 'Quarantine for divergent observations; conflicts never overwrite accepted events.';
 comment on table public.player_knowledge_v2 is 'Latest WAI knowledge confirmations, separate from historical snapshots.';
+
+grant usage on schema public to service_role;
+grant select, insert, update on public.ingestion_credentials to service_role;
+grant select, insert, update on public.ingestion_credential_scopes to service_role;
+grant select, insert on public.raw_events_v2 to service_role;
+grant insert on public.observation_conflicts_v2 to service_role;
+grant select, insert on public.combat_reports_v2, public.spy_reports_v2, public.army_snapshots_v2, public.mine_snapshots_v2 to service_role;
+grant select, insert, update on public.player_knowledge_v2 to service_role;
+grant usage, select on sequence public.observation_conflicts_v2_id_seq to service_role;
+
+create or replace function public.wai_ingest_v2(p_token_hash text, p_batch jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_scope public.ingestion_credential_scopes%rowtype;
+  v_raw jsonb;
+  v_projection jsonb;
+  v_prior public.raw_events_v2%rowtype;
+  v_status text;
+  v_results jsonb := '[]'::jsonb;
+  v_accepted integer := 0;
+  v_duplicates integer := 0;
+  v_conflicts integer := 0;
+begin
+  select s.* into v_scope
+  from public.ingestion_credential_scopes s
+  join public.ingestion_credentials c on c.token_hash = s.token_hash
+  where s.token_hash = p_token_hash
+    and s.source_player_id = (p_batch->'scope'->>'source_player_id')::bigint
+    and s.alliance_key = p_batch->'scope'->>'alliance_key'
+    and s.active
+    and c.active;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'unauthorized_scope');
+  end if;
+
+  for v_raw in select value from jsonb_array_elements(coalesce(p_batch->'raw', '[]'::jsonb))
+  loop
+    if (v_raw->>'source_player_id')::bigint <> v_scope.source_player_id
+       or v_raw->>'alliance_key' <> v_scope.alliance_key then
+      raise exception 'event outside credential scope' using errcode = '42501';
+    end if;
+
+    perform pg_advisory_xact_lock(hashtextextended(v_raw->>'event_id', 0));
+    select * into v_prior from public.raw_events_v2 where event_id = v_raw->>'event_id' for update;
+
+    if not found then
+      insert into public.raw_events_v2 (
+        event_id, kind, report_id, source_player_id, source_player_name,
+        source_alliance_id, source_alliance_name, alliance_key,
+        occurred_at, observed_at, payload
+      ) values (
+        v_raw->>'event_id', v_raw->>'kind', nullif(v_raw->>'report_id', '')::bigint,
+        (v_raw->>'source_player_id')::bigint, v_raw->>'source_player_name',
+        nullif(v_raw->>'source_alliance_id', '')::bigint, v_raw->>'source_alliance_name',
+        v_raw->>'alliance_key', v_raw->>'occurred_at', (v_raw->>'observed_at')::timestamptz,
+        v_raw->'payload'
+      );
+
+      if v_raw->>'kind' = 'combat' then
+        select value into v_projection from jsonb_array_elements(coalesce(p_batch->'combats', '[]'::jsonb))
+          where value->>'event_id' = v_raw->>'event_id' limit 1;
+        if v_projection is null then raise exception 'missing combat projection'; end if;
+        insert into public.combat_reports_v2 select (jsonb_populate_record(null::public.combat_reports_v2, v_projection)).*;
+      elsif v_raw->>'kind' = 'spy' then
+        select value into v_projection from jsonb_array_elements(coalesce(p_batch->'spies', '[]'::jsonb))
+          where value->>'event_id' = v_raw->>'event_id' limit 1;
+        if v_projection is null then raise exception 'missing spy projection'; end if;
+        insert into public.spy_reports_v2 select (jsonb_populate_record(null::public.spy_reports_v2, v_projection)).*;
+      elsif v_raw->>'kind' = 'army' then
+        select value into v_projection from jsonb_array_elements(coalesce(p_batch->'armies', '[]'::jsonb))
+          where value->>'event_id' = v_raw->>'event_id' limit 1;
+        if v_projection is null then raise exception 'missing army projection'; end if;
+        insert into public.army_snapshots_v2 select (jsonb_populate_record(null::public.army_snapshots_v2, v_projection)).*;
+      elsif v_raw->>'kind' = 'mine' then
+        select value into v_projection from jsonb_array_elements(coalesce(p_batch->'mines', '[]'::jsonb))
+          where value->>'event_id' = v_raw->>'event_id' limit 1;
+        if v_projection is null then raise exception 'missing mine projection'; end if;
+        insert into public.mine_snapshots_v2 select (jsonb_populate_record(null::public.mine_snapshots_v2, v_projection)).*;
+      end if;
+
+      v_status := 'ingested';
+      v_accepted := v_accepted + 1;
+    elsif v_prior.payload = v_raw->'payload' and v_prior.alliance_key = v_scope.alliance_key then
+      v_status := 'already_known';
+      v_duplicates := v_duplicates + 1;
+    else
+      insert into public.observation_conflicts_v2 (
+        event_id, source_player_id, alliance_key, existing_payload, received_payload
+      ) values (
+        v_raw->>'event_id', v_scope.source_player_id, v_scope.alliance_key,
+        v_prior.payload, v_raw->'payload'
+      );
+      v_status := 'conflict';
+      v_conflicts := v_conflicts + 1;
+    end if;
+
+    v_results := v_results || jsonb_build_array(jsonb_build_object(
+      'event_id', regexp_replace(v_raw->>'event_id', '^' || v_scope.source_player_id::text || ':', ''),
+      'status', v_status
+    ));
+  end loop;
+
+  update public.ingestion_credentials set last_used_at = now() where token_hash = p_token_hash;
+  return jsonb_build_object(
+    'ok', true, 'accepted', v_accepted, 'duplicates', v_duplicates,
+    'conflicts', v_conflicts, 'results', v_results
+  );
+end;
+$$;
+
+revoke all on function public.wai_ingest_v2(text, jsonb) from public, anon, authenticated;
+grant execute on function public.wai_ingest_v2(text, jsonb) to service_role;

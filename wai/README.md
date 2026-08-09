@@ -40,8 +40,9 @@ envoi utilise le contrat :
 }
 ```
 
-Le jeton Bearer donne accès au système ; il n'est plus lié à un compte Waar.
-L'identité et la provenance sont déclarées par chaque trame.
+Le jeton Bearer est associé côté serveur à une liste explicite de couples
+`(joueur, alliance)`. L'identité et la provenance restent déclarées par chaque
+trame, mais l'API les refuse si elles sortent du périmètre de cette clé.
 
 ## Rapports vus par les deux camps
 
@@ -154,7 +155,8 @@ cartes ajoutées par la pagination AJAX.
 
 - Le dépôt ne contient aucun jeton réel. Le placeholder du userscript doit être
   remplacé uniquement dans le livrable local/de production.
-- Le jeton distribué est une clé d'accès commune, pas une preuve d'identité.
+- Chaque jeton distribué est une clé d'accès opaque dont les identités et
+  alliances autorisées sont enregistrées exclusivement côté serveur.
 - Aucun accès direct aux tables n'est accordé au navigateur.
 - Les tables sont protégées par RLS sans politique publique.
 - Les données sont cloisonnées par alliance détectée lors de la collecte.
@@ -173,9 +175,10 @@ npm test
 Le test userscript utilise `test/fixtures/Journal_synthetic.html`, fixture
 minimale reproduisant la structure utile du DOM Waar sans donnée de joueur réel.
 Les contrats réellement importés par les trois Edge Functions sont couverts par
-des tests Node dédiés. La migration complète dispose en plus d'un test pgTAP à
-exécuter avec `supabase test db`. Voir `supabase/README.md` pour la validation et
-le déploiement par environnement.
+des tests Node dédiés. La migration complète dispose en plus d'un test pgTAP et
+les trois handlers sont exercés par des tests HTTP contre la pile Supabase locale,
+y compris concurrence, rollback atomique, conflits et isolation inter-alliance.
+Voir `supabase/README.md` pour la validation et le déploiement par environnement.
 
 ## Arborescence maintenue
 

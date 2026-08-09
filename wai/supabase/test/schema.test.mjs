@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migrationUrl = new URL("../migrations/20260809082000_wai_v2_schema.sql", import.meta.url);
 const tables = [
-  "ingestion_credentials", "raw_events_v2", "observation_conflicts_v2", "combat_reports_v2",
+  "ingestion_credentials", "ingestion_credential_scopes", "raw_events_v2", "observation_conflicts_v2", "combat_reports_v2",
   "spy_reports_v2", "army_snapshots_v2", "mine_snapshots_v2", "player_knowledge_v2",
 ];
 
@@ -17,6 +17,15 @@ test("migration defines every WAI table with RLS and no browser-role grants", as
   }
   assert.doesNotMatch(sql, /security\s+definer/i);
   assert.doesNotMatch(sql, /create\s+policy[\s\S]+using\s*\(\s*true\s*\)/i);
+});
+
+test("atomic ingest uses a transaction-scoped lock and a service-role-only RPC", async () => {
+  const sql = await readFile(migrationUrl, "utf8");
+  assert.match(sql, /create or replace function public\.wai_ingest_v2/i);
+  assert.match(sql, /pg_advisory_xact_lock/i);
+  assert.match(sql, /security invoker/i);
+  assert.match(sql, /revoke all on function public\.wai_ingest_v2\(text, jsonb\) from public, anon, authenticated/i);
+  assert.match(sql, /grant execute on function public\.wai_ingest_v2\(text, jsonb\) to service_role/i);
 });
 
 test("migration enforces event identity, alliance scope, and credential hashing", async () => {

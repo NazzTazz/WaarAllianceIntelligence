@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { simulateSpy } from "./simulator.js";
-import { bearer, validateSimulationRequests } from "../_shared/contracts.js";
+import { bearer, credentialScope, validateSimulationRequests } from "../_shared/contracts.js";
 
 const corsHeaders = {
   "access-control-allow-origin": "https://waar.me",
@@ -27,23 +27,34 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
+    const tokenHash = await sha256(token);
     const { data: credential, error: credentialError } = await supabase.from("ingestion_credentials")
-      .select("token_hash").eq("token_hash", await sha256(token)).eq("active", true).maybeSingle();
+      .select("token_hash").eq("token_hash", tokenHash).eq("active", true).maybeSingle();
     if (credentialError) throw credentialError;
     if (!credential) return json({ ok: false, error: "non autorisé" }, 401);
 
     const body = await req.json();
     const requests = validateSimulationRequests(body);
-
     const attackerIds = [...new Set(requests.map(({ attackerId }) => attackerId))];
+    if (attackerIds.length !== 1) return json({ ok: false, error: "un seul attaquant autorisé par requête" }, 400);
+    const { data: scopes, error: scopeError } = await supabase.from("ingestion_credential_scopes")
+      .select("source_player_id,alliance_key,active").eq("token_hash", tokenHash).eq("active", true);
+    if (scopeError) throw scopeError;
+    const attackerScopes = (scopes ?? []).filter((candidate) => Number(candidate.source_player_id) === attackerIds[0]);
+    if (attackerScopes.length !== 1) {
+      return json({ ok: false, error: "attaquant hors périmètre" }, 403);
+    }
+    const scope = credentialScope(scopes, attackerIds[0], attackerScopes[0].alliance_key);
+    if (!scope) return json({ ok: false, error: "attaquant hors périmètre" }, 403);
+
     const targetIds = [...new Set(requests.map(({ targetId }) => targetId))];
     const [{ data: armyRows, error: armyError }, { data: mineRows, error: mineError }, { data: playerRows, error: playerError }] = await Promise.all([
       supabase.from("army_snapshots_v2").select("source_player_id,alliance_key,observed_at,or_disponible,glwaare,soldats,lanciers,archers,chevaliers,attaque,defense,moral")
-        .in("source_player_id", attackerIds).not("alliance_key", "is", null).order("observed_at", { ascending: false }),
+        .in("source_player_id", attackerIds).eq("alliance_key", scope.alliance_key).order("observed_at", { ascending: false }),
       supabase.from("mine_snapshots_v2").select("source_player_id,alliance_key,observed_at,production_h,production_prisonniers_h")
-        .in("source_player_id", attackerIds).not("alliance_key", "is", null).order("observed_at", { ascending: false }),
+        .in("source_player_id", attackerIds).eq("alliance_key", scope.alliance_key).order("observed_at", { ascending: false }),
       supabase.from("raw_events_v2").select("source_player_id,source_player_name,observed_at")
-        .in("source_player_id", attackerIds).order("observed_at", { ascending: false }),
+        .in("source_player_id", attackerIds).eq("alliance_key", scope.alliance_key).order("observed_at", { ascending: false }),
     ]);
     if (armyError || mineError || playerError) throw armyError || mineError || playerError;
     const latestBy = (rows: any[] | null, field: string) => {
@@ -54,7 +65,7 @@ Deno.serve(async (req: Request) => {
     const armies = latestBy(armyRows, "source_player_id");
     const mines = latestBy(mineRows, "source_player_id");
     const players = latestBy(playerRows, "source_player_id");
-    const allianceKeys = [...new Set([...armies.values()].map((row) => row.alliance_key).filter(Boolean))];
+    const allianceKeys = [scope.alliance_key];
 
     let spies: any[] = [];
     let combats: any[] = [];

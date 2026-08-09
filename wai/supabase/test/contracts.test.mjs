@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   canonicalAllianceKey,
   classifyEvents,
+  credentialScope,
   normalizeEvent,
   validBearer,
   validateIngestEnvelope,
@@ -33,6 +34,13 @@ test("alliance scoping is stable and cannot fall back to a mutable alliance name
   assert.equal(canonicalAllianceKey({}, 1), "solo:1");
   assert.notEqual(canonicalAllianceKey({ id: 10 }, 1), canonicalAllianceKey({ id: 11 }, 1));
   assert.throws(() => canonicalAllianceKey({ name: "Name only" }, 1), /id requis/);
+});
+
+test("credentials authorize only their server-side player and alliance scopes", () => {
+  const scopes = [{ source_player_id: 7, alliance_key: "id:10", active: true }];
+  assert.ok(credentialScope(scopes, 7, "id:10"));
+  assert.equal(credentialScope(scopes, 8, "id:10"), null);
+  assert.equal(credentialScope(scopes, 7, "id:11"), null);
 });
 
 test("waar-ingest is idempotent for the same source event and canonical payload", () => {

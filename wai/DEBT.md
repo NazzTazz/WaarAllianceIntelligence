@@ -7,10 +7,10 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 1. **Userscript monolithique** — `waar-nazz-collector.user.js` regroupe collecte,
    parsing HTML, stockage, réseau, enrichissement DOM, panneau et graphiques sur
    1 629 lignes. Le fichier est simultanément source et livrable.
-2. **Couverture serveur encore partielle** — les contrats communs réellement
-   importés par les trois Edge Functions couvrent désormais authentification,
-   cloisonnement, déduplication/conflits et validation. Les parcours HTTP avec
-   une base Supabase locale restent à élargir au-delà des tests pgTAP du schéma.
+2. **Couverture serveur à élargir** — la pile locale couvre maintenant les trois
+   handlers, l'authentification, l'isolation inter-alliance, la concurrence,
+   l'idempotence, les conflits et le rollback. Il reste à ajouter des scénarios
+   métier plus riches pour les séries temporelles et l'inférence du simulateur.
 3. **Schéma reproductible à confronter à la production** — la migration complète,
    ses contraintes, index et protections RLS sont versionnés. Avant tout déploiement,
    un `db diff` contrôlé doit encore confirmer l'absence d'écart avec la base active.

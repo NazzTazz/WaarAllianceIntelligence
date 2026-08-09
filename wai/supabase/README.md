@@ -16,8 +16,11 @@ Variables requises par les fonctions :
 - `SUPABASE_SERVICE_ROLE_KEY`.
 
 Le jeton WAI brut n'est jamais stocké : seule son empreinte SHA-256 hexadécimale
-est insérée dans `public.ingestion_credentials`. Utilisez une valeur distincte par
-environnement et désactivez une empreinte compromise avec `active = false`.
+est insérée dans `public.ingestion_credentials`. Chaque empreinte doit aussi avoir
+au moins un couple autorisé dans `public.ingestion_credential_scopes` ; les trois
+fonctions vérifient ce périmètre avant toute lecture ou écriture. Utilisez une
+valeur distincte par environnement et désactivez une empreinte compromise avec
+`active = false`.
 
 ## Validation locale
 
@@ -29,19 +32,26 @@ supabase start
 supabase db reset
 supabase test db
 npm test
+supabase functions serve
+SUPABASE_URL=http://127.0.0.1:54321 \
+SUPABASE_SERVICE_ROLE_KEY=<service-role-locale> \
+npm run test:supabase:integration
 ```
 
 `supabase db reset` applique toutes les migrations à une base vide. Le test pgTAP
-vérifie la présence des huit tables, RLS et l'absence de privilèges directs pour
+vérifie la présence des neuf tables, RLS et l'absence de privilèges directs pour
 `anon` et `authenticated`. Les tests Node couvrent les contrats réellement importés
-par les Edge Functions : authentification, validation, cloisonnement d'alliance,
-idempotence, quarantaine des conflits et requêtes de simulation.
+par les Edge Functions. Les tests Deno appellent les handlers et la base réels :
+authentification, périmètre de clé, concurrence, idempotence, quarantaine des
+conflits, rollback d'une projection invalide et absence de fuite par
+`evolution_detail`. Le workflow GitHub `WAI Supabase` reproduit cette séquence.
 
 ## Exécution des fonctions
 
 Le fichier `config.toml` désactive volontairement la validation JWT de la gateway,
 car WAI utilise son propre Bearer opaque. Chaque fonction effectue néanmoins la
-même validation de longueur puis vérifie l'empreinte active en base.
+même validation de longueur, vérifie l'empreinte active et impose son périmètre
+`(source_player_id, alliance_key)` en base.
 
 ```bash
 supabase functions serve --env-file supabase/.env.local

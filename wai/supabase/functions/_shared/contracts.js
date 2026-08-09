@@ -31,6 +31,16 @@ export const validBearer = (request) => {
   return token && token.length <= 256 ? token : null;
 };
 
+export const credentialScope = (scopes, playerId, allianceKey) => (scopes ?? []).find((scope) =>
+  Number(scope.source_player_id) === Number(playerId) && scope.alliance_key === allianceKey && scope.active !== false
+) ?? null;
+
+export const requireCredentialScope = (scopes, playerId, allianceKey) => {
+  const scope = credentialScope(scopes, playerId, allianceKey);
+  if (!scope) throw new Error("identité hors du périmètre autorisé par ce credential");
+  return scope;
+};
+
 export const canonicalAllianceKey = (alliance, playerId) => {
   const id = integer(alliance?.id, null);
   const name = clean(alliance?.name);
