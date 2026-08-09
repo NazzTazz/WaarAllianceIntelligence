@@ -1,0 +1,32 @@
+{
+  "type": "waar-simulator-scenarios",
+  "schemaVersion": 1,
+  "version": 1,
+  "engineConfigVersion": 1,
+  "scenarios": [
+    {
+      "id": "attacker-wins-clear",
+      "attacker": { "soldier": 1000, "lancer": 0, "archer": 0, "knight": 0 },
+      "defender": { "soldier": 100, "lancer": 0, "archer": 0, "knight": 0 },
+      "weather": "clear",
+      "seed": "scenario-attacker-wins",
+      "iterations": 100,
+      "expected": {
+        "public-current": { "winnerRate": 1, "ratio": 10, "meanAttackerLosses": 1, "meanDefenderLosses": 10, "meanAttackerCost": 9, "meanDefenderCost": 90, "sampleAttackerLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 10, "lancer": 0, "archer": 0, "knight": 0 } },
+        "lab-inferred": { "winnerRate": 1, "ratio": 13.88888888888889, "meanAttackerLosses": 0, "meanDefenderLosses": 13, "meanAttackerCost": 0, "meanDefenderCost": 13, "sampleAttackerLosses": { "soldier": 0, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 13, "lancer": 0, "archer": 0, "knight": 0 } }
+      }
+    },
+    {
+      "id": "attacker-loses-clear",
+      "attacker": { "soldier": 100, "lancer": 0, "archer": 0, "knight": 0 },
+      "defender": { "soldier": 1000, "lancer": 0, "archer": 0, "knight": 0 },
+      "weather": "clear",
+      "seed": "scenario-attacker-loses",
+      "iterations": 100,
+      "expected": {
+        "public-current": { "winnerRate": 0, "ratio": 0.1, "meanAttackerLosses": 10, "meanDefenderLosses": 1, "meanAttackerCost": 90, "meanDefenderCost": 9, "sampleAttackerLosses": { "soldier": 10, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } },
+        "lab-inferred": { "winnerRate": 0, "ratio": 0.1388888888888889, "meanAttackerLosses": 7, "meanDefenderLosses": 1, "meanAttackerCost": 7, "meanDefenderCost": 1, "sampleAttackerLosses": { "soldier": 7, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } }
+      }
+    }
+  ]
+}
