@@ -172,14 +172,17 @@ npm test
 
 Le test userscript utilise `test/fixtures/Journal_synthetic.html`, fixture
 minimale reproduisant la structure utile du DOM Waar sans donnée de joueur réel.
-Les Edge Functions ne disposent pas encore de tests
-automatisés dédiés ; ce manque est suivi comme dette explicite.
+Les contrats réellement importés par les trois Edge Functions sont couverts par
+des tests Node dédiés. La migration complète dispose en plus d'un test pgTAP à
+exécuter avec `supabase test db`. Voir `supabase/README.md` pour la validation et
+le déploiement par environnement.
 
 ## Arborescence maintenue
 
 - `waar-nazz-collector.user.js` : userscript RC0.12 assaini ;
 - `supabase/functions/` : ingest, statut et simulation côté serveur ;
-- `supabase/schema-preview/` : SQL complémentaire disponible dans le snapshot ;
+- `supabase/migrations/` : schéma WAI v2 reproductible, contraintes et RLS ;
+- `supabase/tests/` et `supabase/test/` : tests pgTAP et contrats Edge Functions ;
 - `test/` : test DOM de non-régression et sa fixture ;
 - `DEBT.md` : inventaire et plan de remboursement priorisé.
 

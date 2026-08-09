@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { simulateSpy } from "./simulator.js";
+import { bearer, validateSimulationRequests } from "../_shared/contracts.js";
 
-const MAX_REQUESTS = 100;
 const corsHeaders = {
   "access-control-allow-origin": "https://waar.me",
   "access-control-allow-headers": "authorization, content-type",
@@ -14,9 +14,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-function bearer(req: Request) {
-  return req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
 }
 
 Deno.serve(async (req: Request) => {
@@ -36,25 +33,7 @@ Deno.serve(async (req: Request) => {
     if (!credential) return json({ ok: false, error: "non autorisé" }, 401);
 
     const body = await req.json();
-    const rawRequests = Array.isArray(body?.requests) ? body.requests : [];
-    if (!rawRequests.length || rawRequests.length > MAX_REQUESTS) {
-      return json({ ok: false, error: "requests doit contenir de 1 à 100 couples attaquant/cible" }, 400);
-    }
-    const requests = [...new Map(rawRequests.map((item: unknown) => {
-      const attackerId = Number((item as { attacker_id?: unknown })?.attacker_id);
-      const targetId = Number((item as { target_id?: unknown })?.target_id);
-      const rawViewedReportId = (item as { viewed_report_id?: unknown })?.viewed_report_id;
-      const viewedReportId = rawViewedReportId === null || rawViewedReportId === undefined
-        ? null
-        : Number(rawViewedReportId);
-      if (!Number.isSafeInteger(attackerId) || attackerId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return null;
-      if (viewedReportId !== null && (!Number.isSafeInteger(viewedReportId) || viewedReportId <= 0)) return null;
-      const requestKey = viewedReportId === null
-        ? `${attackerId}:${targetId}`
-        : `${attackerId}:${targetId}:${viewedReportId}`;
-      return [requestKey, { attackerId, targetId, viewedReportId, requestKey }];
-    }).filter(Boolean) as Array<[string, { attackerId: number; targetId: number; viewedReportId: number | null; requestKey: string }]>).values()];
-    if (!requests.length) return json({ ok: false, error: "couple attaquant/cible invalide" }, 400);
+    const requests = validateSimulationRequests(body);
 
     const attackerIds = [...new Set(requests.map(({ attackerId }) => attackerId))];
     const targetIds = [...new Set(requests.map(({ targetId }) => targetId))];

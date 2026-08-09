@@ -1,0 +1,155 @@
+export const MAX_EVENTS = 500;
+export const MAX_REQUESTS = 100;
+
+export const clean = (value, max = 200) => String(value ?? "").trim().slice(0, max);
+
+export const integer = (value, fallback = 0) => {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "boolean") throw new Error("booléen reçu à la place d'un entier");
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) throw new Error(`entier invalide: ${String(value).slice(0, 40)}`);
+  return parsed;
+};
+
+export const positiveId = (value, label) => {
+  const id = integer(value, null);
+  if (id === null || id <= 0) throw new Error(`${label} invalide`);
+  return id;
+};
+
+export const optionalId = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  return positiveId(value, "identifiant");
+};
+
+export const nonNegative = (value) => Math.max(0, integer(value, 0) ?? 0);
+
+export const bearer = (request) => request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
+
+export const validBearer = (request) => {
+  const token = bearer(request);
+  return token && token.length <= 256 ? token : null;
+};
+
+export const canonicalAllianceKey = (alliance, playerId) => {
+  const id = integer(alliance?.id, null);
+  const name = clean(alliance?.name);
+  if (id !== null) {
+    if (id <= 0) throw new Error("source_alliance.id invalide");
+    return `id:${id}`;
+  }
+  if (name) throw new Error("source_alliance.id requis pour un joueur membre d'une alliance");
+  return `solo:${playerId}`;
+};
+
+const stableValue = (value) => Array.isArray(value)
+  ? value.map(stableValue)
+  : value && typeof value === "object"
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableValue(value[key])]))
+    : value;
+
+export const canonicalPayload = (value) => JSON.stringify(stableValue(value));
+
+export function validateIngestEnvelope(body) {
+  if (!body || typeof body !== "object" || Number(body.schema_version) !== 2) throw new Error("schema_version 2 requis");
+  const sourcePlayer = {
+    id: positiveId(body.source_player?.id, "source_player.id"),
+    name: clean(body.source_player?.name) || `Joueur ${body.source_player?.id}`,
+  };
+  const alliance = {
+    id: integer(body.source_alliance?.id, null),
+    name: clean(body.source_alliance?.name) || null,
+  };
+  const allianceKey = canonicalAllianceKey(alliance, sourcePlayer.id);
+  if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) {
+    throw new Error("events doit être une liste de 0 à 500 éléments");
+  }
+  return { sourcePlayer, alliance, allianceKey, events: body.events };
+}
+
+export function normalizeEvent(event, sourcePlayerId, now = Date.now()) {
+  if (!event || typeof event !== "object") throw new Error("chaque événement doit être un objet");
+  const kind = clean(event.kind, 32);
+  if (!["combat", "spy", "army", "mine"].includes(kind)) throw new Error(`type inconnu: ${kind}`);
+  const clientEventId = clean(event.event_id, 180);
+  if (!clientEventId) throw new Error("event_id manquant");
+  if (!event.data || typeof event.data !== "object" || Array.isArray(event.data)) throw new Error("data doit être un objet");
+  const date = new Date(event.observed_at || now);
+  if (Number.isNaN(date.getTime())) throw new Error("observed_at invalide");
+  return {
+    clientEventId,
+    eventId: `${sourcePlayerId}:${clientEventId.replace(new RegExp(`^${sourcePlayerId}:`), "")}`,
+    kind,
+    observedAt: date.toISOString(),
+    data: event.data,
+  };
+}
+
+export function classifyEvents(events, existingRows, envelope) {
+  const existingById = new Map((existingRows ?? []).map((row) => [row.event_id, row]));
+  const accepted = [];
+  const conflicts = [];
+  const statuses = new Map();
+  let duplicates = 0;
+  for (const event of events) {
+    const prior = existingById.get(event.eventId);
+    const samePayload = prior && canonicalPayload(prior.payload) === canonicalPayload(event.data);
+    const legacyNameKey = envelope.alliance.name
+      ? `name:${envelope.alliance.name.toLocaleLowerCase("fr-FR")}`
+      : null;
+    if (!prior || prior.alliance_key === null || (samePayload && prior.alliance_key === legacyNameKey)) {
+      accepted.push(event);
+      statuses.set(event.clientEventId, "ingested");
+    } else if (samePayload) {
+      duplicates += 1;
+      statuses.set(event.clientEventId, "already_known");
+    } else {
+      statuses.set(event.clientEventId, "conflict");
+      conflicts.push({
+        event_id: event.eventId,
+        source_player_id: envelope.sourcePlayer.id,
+        alliance_key: envelope.allianceKey,
+        existing_payload: prior.payload,
+        received_payload: event.data,
+      });
+    }
+  }
+  return { accepted, conflicts, statuses, duplicates };
+}
+
+export function validateStatusRequest(body) {
+  if (!body || Number(body.schema_version) !== 1) throw new Error("schema_version 1 requis");
+  const playerId = positiveId(body.source_player?.id, "source_player.id");
+  const allianceId = optionalId(body.source_alliance?.id);
+  const allianceName = clean(body.source_alliance?.name) || null;
+  const action = clean(body.action, 40) || "status";
+  if (!["status", "evolution_detail"].includes(action)) throw new Error("action de statut invalide");
+  return {
+    playerId,
+    playerName: clean(body.source_player?.name) || `Joueur ${playerId}`,
+    allianceId,
+    allianceName,
+    allianceKey: canonicalAllianceKey(body.source_alliance, playerId),
+    clientVersion: clean(body.client?.version, 40) || "inconnue",
+    action,
+  };
+}
+
+export function validateSimulationRequests(body) {
+  const rawRequests = Array.isArray(body?.requests) ? body.requests : [];
+  if (!rawRequests.length || rawRequests.length > MAX_REQUESTS) {
+    throw new Error("requests doit contenir de 1 à 100 couples attaquant/cible");
+  }
+  const requests = [...new Map(rawRequests.map((item) => {
+    const attackerId = Number(item?.attacker_id);
+    const targetId = Number(item?.target_id);
+    const rawViewedReportId = item?.viewed_report_id;
+    const viewedReportId = rawViewedReportId === null || rawViewedReportId === undefined ? null : Number(rawViewedReportId);
+    if (!Number.isSafeInteger(attackerId) || attackerId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return null;
+    if (viewedReportId !== null && (!Number.isSafeInteger(viewedReportId) || viewedReportId <= 0)) return null;
+    const requestKey = viewedReportId === null ? `${attackerId}:${targetId}` : `${attackerId}:${targetId}:${viewedReportId}`;
+    return [requestKey, { attackerId, targetId, viewedReportId, requestKey }];
+  }).filter(Boolean)).values()];
+  if (!requests.length) throw new Error("couple attaquant/cible invalide");
+  return requests;
+}

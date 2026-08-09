@@ -1,0 +1,13 @@
+project_id = "wai-local"
+
+# WAI uses a shared opaque Bearer credential checked against a SHA-256 hash in
+# ingestion_credentials. These are not Supabase Auth JWTs, so gateway JWT
+# verification must remain disabled; each function performs its own auth check.
+[functions.waar-ingest]
+verify_jwt = false
+
+[functions.waar-status]
+verify_jwt = false
+
+[functions.waar-simulate]
+verify_jwt = false

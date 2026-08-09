@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
+import { bearer, clean, validateStatusRequest } from "../_shared/contracts.js";
 
 const SERVER_VERSION = "3";
 const MINIMUM_CLIENT_VERSION = "3.0.0-rc.10";
@@ -11,16 +12,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status,
   headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
-const clean = (value: unknown, max = 200) => String(value ?? "").trim().slice(0, max);
-const positiveId = (value: unknown, label: string) => {
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error(`${label} invalide`);
-  return parsed;
-};
-const optionalId = (value: unknown) => {
-  if (value === null || value === undefined || value === "") return null;
-  return positiveId(value, "identifiant");
-};
 const observedAt = (value: unknown) => {
   if (!value) return null;
   const date = new Date(String(value));
@@ -29,14 +20,6 @@ const observedAt = (value: unknown) => {
   if (date.getTime() > futureTolerance) throw new Error("date d'observation située dans le futur");
   return date.toISOString();
 };
-const canonicalAllianceKey = (alliance: any, playerId: number) => {
-  const id = optionalId(alliance?.id);
-  const name = clean(alliance?.name);
-  if (id) return `id:${id}`;
-  if (name) throw new Error("source_alliance.id requis pour un joueur membre d'une alliance");
-  return `solo:${playerId}`;
-};
-const bearer = (req: Request) => req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -217,15 +200,7 @@ Deno.serve(async (req: Request) => {
     if (!credential) return json({ ok: false, error: "non autorisé" }, 401);
 
     const body = await req.json();
-    if (!body || Number(body.schema_version) !== 1) throw new Error("schema_version 1 requis");
-    const playerId = positiveId(body.source_player?.id, "source_player.id");
-    const playerName = clean(body.source_player?.name) || `Joueur ${playerId}`;
-    const allianceId = optionalId(body.source_alliance?.id);
-    const allianceName = clean(body.source_alliance?.name) || null;
-    const allianceKey = canonicalAllianceKey(body.source_alliance, playerId);
-    const clientVersion = clean(body.client?.version, 40) || "inconnue";
-    const action = clean(body.action, 40) || "status";
-    if (!['status', 'evolution_detail'].includes(action)) throw new Error("action de statut invalide");
+    const { playerId, playerName, allianceId, allianceName, allianceKey, clientVersion, action } = validateStatusRequest(body);
 
     if (action === "evolution_detail") {
       const period = detailPeriod(body.period);

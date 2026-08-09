@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/userscript.test.mjs",
-    "check": "node --check waar-nazz-collector.user.js"
+    "test": "node --test test/userscript.test.mjs supabase/test/*.test.mjs",
+    "test:userscript": "node --test test/userscript.test.mjs",
+    "test:supabase": "node --test supabase/test/*.test.mjs",
+    "check": "node --check waar-nazz-collector.user.js && node --check supabase/functions/_shared/contracts.js && node --check supabase/functions/waar-simulate/simulator.js"
   },
   "devDependencies": {
     "jsdom": "26.1.0"

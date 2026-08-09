@@ -7,13 +7,13 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 1. **Userscript monolithique** — `waar-nazz-collector.user.js` regroupe collecte,
    parsing HTML, stockage, réseau, enrichissement DOM, panneau et graphiques sur
    1 629 lignes. Le fichier est simultanément source et livrable.
-2. **Couverture serveur absente** — les trois Edge Functions Supabase n'ont pas
-   de tests automatisés importés. Authentification, cloisonnement d'alliance,
-   déduplication/conflits, fraîcheur et inférence reposent sur des validations
-   manuelles.
-3. **Schéma non reproductible** — seul un fragment `schema-preview` est présent ;
-   les migrations complètes de la base et les politiques RLS ne sont pas encore
-   matérialisées dans Git.
+2. **Couverture serveur encore partielle** — les contrats communs réellement
+   importés par les trois Edge Functions couvrent désormais authentification,
+   cloisonnement, déduplication/conflits et validation. Les parcours HTTP avec
+   une base Supabase locale restent à élargir au-delà des tests pgTAP du schéma.
+3. **Schéma reproductible à confronter à la production** — la migration complète,
+   ses contraintes, index et protections RLS sont versionnés. Avant tout déploiement,
+   un `db diff` contrôlé doit encore confirmer l'absence d'écart avec la base active.
 4. **Fixture DOM fragile** — la non-régression userscript repose sur une fixture
    synthétique reproduisant le Journal et sur un unique scénario intégré.
 5. **Configuration du livrable manuelle** — la clé partagée est injectée dans la
