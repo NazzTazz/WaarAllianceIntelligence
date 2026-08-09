@@ -67,6 +67,22 @@ Aucune implémentation n'est conforme au seul motif qu'elle est dite « canoniqu
 
 ## Workflow GitHub commun
 
+## Politique d’accès GitHub
+
+**Utiliser l’adaptateur GitHub en priorité pour toute lecture ou écriture distante. Ne recourir à `gh` CLI que lorsqu’une opération nécessaire n’est pas couverte par l’adaptateur. Ne demander aucune authentification navigateur tant que le connecteur GitHub fonctionne.**
+
+## Review et intégration
+
+- WAI, SIM et ENGINE implémentent leurs Issues sur une branche dédiée, ouvrent une PR, documentent leurs tests et matérialisent la livraison avec `status:review`.
+- X — Transverse / Tests est gatekeeper des PR métier : il confronte la PR à l’Issue et à ses critères d’acceptation, contrôle les tests et les effets transverses, puis approuve et merge dans `main` si la livraison est conforme.
+- Aucun Worker métier ne merge sa propre PR. En cas de non-conformité, X demande des changements, documente les écarts et retire `status:review` de l’Issue ; le Worker corrige sur la même branche et la même PR, puis redemande la review.
+- Après merge conforme, l’Issue métier est fermée et la PR constitue la trace de la validation.
+- La review X est organisationnelle et traçable : X inscrit dans la conversation de la PR un verdict explicite `REVIEW X — OK` ou `REVIEW X — CHANGES REQUIRED`. Une approval GitHub formelle n’est pas requise lorsque tous les Workers utilisent la même identité.
+- Pour une PR produite par X, X peut documenter son propre contrôle et merger les changements documentaires, de tests ou de CI qui ne portent pas de décision sensible. Une décision significative de gameplay, d’architecture ou de périmètre reste soumise à l’arbitrage du dispatcher ou de Tristan avant merge.
+- Une PR métier peut être mergée avant la clôture de son Issue transverse `owner:x` parente. X exécute alors la validation transverse finale sur `main` et ne ferme l’Issue parente qu’après validation de la parité et des invariants partagés.
+
+`main` doit au minimum imposer le passage par Pull Request lorsque la configuration du dépôt le permet. Les checks automatisés deviennent obligatoires au fur et à mesure de leur disponibilité ; aucune approval GitHub n’est imposée tant que les Workers partagent une même identité.
+
 ## Commande commune `sync GITHUB`
 
 La commande `sync GITHUB` est le point d'entrée obligatoire de tout Worker pour prendre du travail partagé. Elle remplace `reload ARCHITECTURE, TASKS` et toute consultation des anciennes releases Library.
