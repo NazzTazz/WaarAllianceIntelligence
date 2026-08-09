@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<body>
+  <main id="contenu_connecte">
+    <nav id="menu_joueur">
+      <a href="/profil/958" title="Accès à mon profil">Joueur Test</a>
+    </nav>
+    <ul id="menu_principal">
+      <li class="nav-item"><a class="nav-link active" href="/journal_de_bord">Journal</a></li>
+    </ul>
+    <div id="flashMessages"></div>
+
+    <article class="carte-jdb" waar-type="rc">
+      <header class="toast-header">
+        <strong>Vous attaquez Cible Test A</strong>
+        <img alt="Victoire">
+        <button waar-dismiss="/journal/supprimer/1001"></button>
+        <span class="jdb-date" title="08/08/2026 20:00:00"></span>
+      </header>
+      <div class="toast-body">
+        <table class="jdb-rc-table"><tbody>
+          <tr><td><a href="/profil/958">Joueur Test</a></td><td>-1</td><td>-2</td><td>-3</td><td>-4</td></tr>
+          <tr><td><a href="/profil/956">Cible Test A</a></td><td>-5</td><td>-6</td><td>-7</td><td>-8</td></tr>
+        </tbody></table>
+        <div class="jdb-rc-row"><span><i class="fa-coins"></i> 1200</span><span><i class="laurel-wreath"></i> 1</span><span><i class="fa-skull"></i> 36</span></div>
+      </div>
+    </article>
+
+    <article class="carte-jdb" waar-type="rc">
+      <header class="toast-header">
+        <strong>Vous attaquez Cible Test B</strong>
+        <img alt="Victoire">
+        <button waar-dismiss="/journal/supprimer/1002"></button>
+        <span class="jdb-date" title="08/08/2026 20:10:00"></span>
+      </header>
+      <div class="toast-body">
+        <table class="jdb-rc-table"><tbody>
+          <tr><td><a href="/profil/958">Joueur Test</a></td><td>-1</td><td>-1</td><td>-1</td><td>-1</td></tr>
+          <tr><td><a href="/profil/957">Cible Test B</a></td><td>-2</td><td>-2</td><td>-2</td><td>-2</td></tr>
+        </tbody></table>
+        <div class="jdb-rc-row"><span><i class="fa-coins"></i> 900</span><span><i class="laurel-wreath"></i> 1</span><span><i class="fa-skull"></i> 12</span></div>
+      </div>
+    </article>
+
+    <article class="carte-jdb" waar-type="rm">
+      <header class="toast-header">
+        <strong><a href="/profil/956">Cible Test A</a></strong>
+        <button waar-dismiss="/journal/supprimer/2001"></button>
+        <span class="jdb-date" title="08/08/2026 20:20:00"></span>
+      </header>
+      <div class="toast-body">5 000 or, 4 598 pop, 40 Glwaare, Le moral de ses troupes est haut !</div>
+    </article>
+
+    <article class="carte-jdb" waar-type="rm">
+      <header class="toast-header">
+        <strong><a href="/profil/957">Cible Test B</a></strong>
+        <button waar-dismiss="/journal/supprimer/2002"></button>
+        <span class="jdb-date" title="08/08/2026 20:30:00"></span>
+      </header>
+      <div class="toast-body">6 000 or, 4 200 pop, 41 Glwaare, Le moral de ses troupes est moyen !</div>
+    </article>
+  </main>
+</body>
+</html>
