@@ -13,26 +13,29 @@ Aucun ancien harnais transverse autonome, dépôt de tests X ou jeu de vecteurs 
 - l'implémentation serveur WAI et son test userscript introduits par la PR #19 sous `wai/` ;
 - les snapshots de production SIM/Lab et leurs empreintes introduits par la PR #11.
 
-Les PR #11 et #19 restent les lieux de provenance de ces imports jusqu'à leur fusion. Le présent dossier n'en conserve aucune copie : un actif métier possède un owner et une seule source Git.
+Les PR #11 et #19 documentent la provenance de ces imports. Le présent dossier n'en conserve aucune copie : un actif métier possède un owner et une seule source Git.
 
 ## Exécution disponible
 
-Après fusion des imports :
+Le harnais transverse SIM ↔ WAI s'exécute avec une commande unique :
 
 ```sh
-cd simulator
-npm test
-
-cd ../wai
+cd transverse
 npm ci
-npm test
+npm run test:parity
 ```
 
-Ces commandes prouvent leurs composants séparément. Elles ne prouvent pas encore la parité SIM ↔ WAI ; ce chantier est suivi par #20.
+Il lit exclusivement `simulator/vectors/current-model-v1.json`, puis exécute les modules réels de SIM et WAI. Les groupes de tests indiquent directement la juridiction à saisir :
+
+- `[owner:sim]` : implémentation SIM divergente du corpus ;
+- `[owner:wai]` : implémentation WAI divergente du corpus ;
+- `[owner:x]` : incohérence de parité ou du harnais transverse.
+
+La CI `current-model-parity.yml` exécute cette commande lorsque SIM, WAI, le corpus, le contrat ou le harnais changent.
 
 Le contrat d'URL WAI → `waar-sim` reste actuellement vérifié par inspection et essais manuels. Son smoke test automatisé est suivi par #21.
 
 ## Documents
 
 - `COVERAGE-AND-DEBT.md` : matrice des preuves, trous de couverture et plan priorisé.
-- `CI-MINIMAL.md` : proposition de CI progressive, volontairement limitée.
+- `CI-MINIMAL.md` : proposition de CI progressive, dont le premier étage de parité est désormais matérialisé.
