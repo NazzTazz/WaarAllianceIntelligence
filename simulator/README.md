@@ -8,6 +8,7 @@ Ce dossier matérialise la juridiction `owner:sim` dans Git.
 - `legacy/waar-lab/production-2026-08-09/` : bundle statique du Lab corrigé servi par `waar-lab.vercel.app` ;
 - `legacy/historical/waar-replica-lab/` : trois prototypes antérieurs conservés uniquement comme références immuables ;
 - `vectors/` : vecteurs communs du modèle actuel canonique ;
+- `scenarios/` : configurations moteur séparées, scénarios reproductibles et harnais commun aux deux simulateurs ;
 - `tests/` : vérification autonome de ces vecteurs ;
 - `docs/` : provenance, limites de reconstruction et plan de remboursement de la dette.
 
@@ -29,6 +30,7 @@ cd simulator/waar-sim
 npm ci
 npm test
 npm run build
+npm run test:scenarios
 
 cd ../waar-lab
 npm ci
