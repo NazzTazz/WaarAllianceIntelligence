@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 const root = path.resolve(import.meta.dirname, '..');
 const script = fs.readFileSync(path.join(root, 'waar-nazz-collector.user.js'), 'utf8');
 function journalHtml() {
-  return fs.readFileSync(path.join(root, 'test/fixtures/Journal_ref_design.html'), 'utf8');
+  return fs.readFileSync(path.join(root, 'test/fixtures/Journal_synthetic.html'), 'utf8');
 }
 
 const accountMenu = `
@@ -35,7 +35,7 @@ const waitFor = async (predicate, timeout = 2000) => {
   }
 };
 
-test('affiche les ACK et renseignements WAI sans doublon sur le DOM réel du Journal', async () => {
+test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
   const store = new Map();
