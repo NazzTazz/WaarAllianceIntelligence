@@ -1,0 +1,34 @@
+name: WAI release
+
+on:
+  push:
+    tags:
+      - "wai-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: wai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wai/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - run: npm test
+      - name: Verify tag matches package version
+        run: test "$GITHUB_REF_NAME" = "wai-v$(node -p \"require('./package.json').version\")"
+      - name: Create sanitized GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" waar-nazz-collector.user.js --verify-tag --generate-notes --title "WAI ${GITHUB_REF_NAME#wai-v}"
