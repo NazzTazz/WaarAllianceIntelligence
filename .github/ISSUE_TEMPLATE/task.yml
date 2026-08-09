@@ -1,0 +1,53 @@
+name: Tâche Worker
+description: Créer une tâche exécutable pour un Worker Waar
+title: "[OWNER] "
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owner / juridiction
+      options:
+        - WAI — Userscript & API
+        - Waar — Futur moteur
+        - Simulateur
+        - Transverse / Tests
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priorité
+      options:
+        - P0
+        - P1
+        - P2
+        - P3
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objectif
+      description: Décrire le résultat attendu.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critères d'acceptation
+      description: Liste de résultats observables et vérifiables.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dépendances
+      description: Lier les Issues nécessaires ou écrire « Aucune ».
+    validations:
+      required: true
+  - type: textarea
+    id: documents
+    attributes:
+      label: Documents / contrats concernés
+      description: Lier les documents ou écrire « Aucun ».
