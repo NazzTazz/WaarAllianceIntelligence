@@ -1,0 +1,39 @@
+name: Current model parity
+
+on:
+  pull_request:
+    paths:
+      - 'simulator/vectors/**'
+      - 'simulator/waar-sim/src/**'
+      - 'wai/supabase/functions/waar-simulate/**'
+      - 'transverse/**'
+      - 'WAI-SIMULATOR-CONTRACT.md'
+      - '.github/workflows/current-model-parity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'simulator/vectors/**'
+      - 'simulator/waar-sim/src/**'
+      - 'wai/supabase/functions/waar-simulate/**'
+      - 'transverse/**'
+      - 'WAI-SIMULATOR-CONTRACT.md'
+      - '.github/workflows/current-model-parity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: transverse/package-lock.json
+      - run: npm ci
+        working-directory: transverse
+      - run: npm run test:parity
+        working-directory: transverse
