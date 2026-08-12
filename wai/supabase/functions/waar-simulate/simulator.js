@@ -133,7 +133,8 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   // WAI does not know the target's private combat parameters. The target
   // composition is inferred from shared reports; the fixed engine supplies
   // the remaining combat constants.
-  const currentWeather = WEATHER[weather] ?? WEATHER.clear;
+  const normalizedWeather = WEATHER[weather] ? weather : "clear";
+  const currentWeather = WEATHER[normalizedWeather];
   const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
   const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) =>
     inferred.composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
