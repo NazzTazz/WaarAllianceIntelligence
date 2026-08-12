@@ -84,7 +84,7 @@ function renderResults(rows: ReturnType<typeof runWeatherMonteCarlo>) {
       <div class="weather-row header"><span>Météo</span><span>Victoires A</span><span>Ratio moyen</span><span>Pertes A / B</span></div>
       ${[...grouped.entries()].map(([weather, values]) => {
         const winsWeather = values.filter(row => row.winner === 'a').length;
-        return `<div class="weather-row"><span>${WEATHER[weather].emoji} ${WEATHER[weather].label}</span><strong>${nf.format(winsWeather / values.length * 100)} %</strong><span>${nf.format(avg(values.map(row => row.ratio)))}</span><span>${nf.format(avg(values.map(row => totalUnits(row.attackerLosses)))} / ${nf.format(avg(values.map(row => totalUnits(row.defenderLosses))))}</span></div>`;
+        return `<div class="weather-row"><span>${WEATHER[weather].emoji} ${WEATHER[weather].label}</span><strong>${nf.format(winsWeather / values.length * 100)} %</strong><span>${nf.format(avg(values.map(row => row.ratio)))}</span><span>${nf.format(avg(values.map(row => totalUnits(row.attackerLosses))))} / ${nf.format(avg(values.map(row => totalUnits(row.defenderLosses))))}</span></div>`;
       }).join('')}
     </div></div>
     <p class="note">Chaque météo a été simulée ${ENGINE.simulationsPerWeather} fois. Les arrondis de pertes suivent le tirage du moteur.</p>`;
