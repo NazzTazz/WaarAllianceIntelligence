@@ -114,7 +114,7 @@ export function moralFactor(moral) {
   return 1;
 }
 
-export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" } }) {
+export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" }, weather = "clear" }) {
   const inferred = inferComposition(spy.population, combats, spy.cible_id);
   const base = {
     report_id: Number(spy.report_id),
@@ -133,8 +133,8 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   // WAI does not know the target's private combat parameters. The target
   // composition is inferred from shared reports; the fixed engine supplies
   // the remaining combat constants.
-  const weather = WEATHER.clear;
-  const factorFor = (unit) => weather.unit === unit ? weather.factor : 1;
+  const currentWeather = WEATHER[weather] ?? WEATHER.clear;
+  const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
   const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) =>
     inferred.composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
   )) * MODEL.defenseMoralEvent);
