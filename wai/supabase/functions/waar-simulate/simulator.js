@@ -211,7 +211,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
 
   return {
     ...base, status, icon, label,
-    inference: { ...inferred, defense: defenderDefense, moral_factor: defenderFactor },
+    inference: { ...inferred, defense: defenderDefense, moral_factor: null },
     simulation: {
       winner: ratio > 1 ? (attacker.name || "Attaquant") : spy.cible,
       ratio, attacker_attack: attackerAttack, defender_defense: defenderDefense,
@@ -220,6 +220,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       heal_cost: healCost, expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
       archers_to_win: archersToWin, ticks_to_win: ticksToWin,
       archers_to_safe_ratio: archersToSafe, ticks_to_safe_ratio: ticksToSafe,
+      weather: normalizedWeather,
     },
     model: MODEL,
   };
