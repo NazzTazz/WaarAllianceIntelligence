@@ -67,8 +67,8 @@ describe('Moteur de combat Waar', () => {
   });
 
   it('déclare l’attaquant vainqueur seulement si son attaque est strictement supérieure', () => {
-    expect(simulateCombat(input({ attacker: army({ lancer: 6 }) }), 'test').winner).toBe('a');
-    expect(simulateCombat(input({ attacker: army({ lancer: 5 }) }), 'test').winner).toBe('b');
+    expect(simulateCombat(input({ attacker: army({ lancer: 2 }) }), 'test').winner).toBe('a');
+    expect(simulateCombat(input({ attacker: army({ lancer: 1 }) }), 'test').winner).toBe('b');
   });
 
   it('retourne une victoire gratuite contre une cible vide', () => {
