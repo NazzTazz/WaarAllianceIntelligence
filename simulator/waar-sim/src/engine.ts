@@ -88,7 +88,7 @@ export function simulateCombat(input: CombatInput, seed: string): SimulationResu
   }
   const rng = createRng(hashSeed(seed));
   const attackerRate = calculateLossRate(power.defense / Math.max(power.attack, 1e-9));
-  const defenderRate = Math.min(1, calculateLossRate(power.attack / Math.max(power.defense, 1e-9)) * ENGINE.defenderLossMultiplier);
+  const defenderRate = calculateLossRate(power.attack / Math.max(power.defense, 1e-9));
   const attackerLosses = lossesFor(input.attacker, attackerRate, rng);
   const defenderLosses = lossesFor(input.defender, defenderRate, rng);
   return {
