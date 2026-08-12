@@ -777,7 +777,8 @@
       const requests = entries.map(({ targetId, reportId }) => ({
         attacker_id: sourcePlayer.id,
         target_id: targetId,
-        viewed_report_id: reportId
+        viewed_report_id: reportId,
+        weather: sourceWeather?.current || 'clear'
       }));
       const response = await requestSimulations(requests);
       for (const { card, reportId, targetId, population } of entries) renderSimulation(card, response.results?.[`${sourcePlayer.id}:${targetId}:${reportId}`] || {
@@ -801,7 +802,7 @@
     decoratingAttackRows = true;
     entries.forEach(({ row }) => { row.dataset.waarAttackSimLoading = '1'; });
     try {
-      const requests = entries.map(({ targetId }) => ({ attacker_id: sourcePlayer.id, target_id: targetId }));
+      const requests = entries.map(({ targetId }) => ({ attacker_id: sourcePlayer.id, target_id: targetId, weather: sourceWeather?.current || 'clear' }));
       const response = await requestSimulations(requests);
       for (const { row, targetId, targetName } of entries) renderAttackSimulation(
         row,

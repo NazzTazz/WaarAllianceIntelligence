@@ -7,12 +7,26 @@ export const UNIT_STATS = Object.freeze({
   chevaliers: Object.freeze({ attack: 350, defense: 250, cost: 550 }),
 });
 
+export const WEATHER = Object.freeze({
+  clear: Object.freeze({ unit: null, factor: 1 }),
+  cold: Object.freeze({ unit: "soldats", factor: 0.75 }),
+  blizzard: Object.freeze({ unit: "soldats", factor: 0.875 }),
+  heat: Object.freeze({ unit: "lanciers", factor: 0.75 }),
+  sunny: Object.freeze({ unit: "lanciers", factor: 0.875 }),
+  cloudy: Object.freeze({ unit: "archers", factor: 1 }),
+  storm: Object.freeze({ unit: "archers", factor: 0.75 }),
+  wind: Object.freeze({ unit: "archers", factor: 0.875 }),
+  rain: Object.freeze({ unit: "chevaliers", factor: 1 }),
+  downpour: Object.freeze({ unit: "chevaliers", factor: 0.875 }),
+  thunderstorm: Object.freeze({ unit: "chevaliers", factor: 0.75 }),
+});
+
 export const MODEL = Object.freeze({
-  lossRateAtParity: 0.01246,
-  winnerRatioExponent: 1.25,
-  loserRatioExponent: 0.90,
-  maxLossRate: 0.15,
-  healRate: 0.90,
+  attackMoralEvent: 3,
+  defenseMoralEvent: 2,
+  defenderLossMultiplier: 3,
+  infirmaryCostFactor: 0.90,
+  simulationsPerWeather: 500,
   expectedLootRate: 0.125,
   gloryValue: 1500,
   safeRatio: 1.05,
@@ -100,7 +114,7 @@ export function moralFactor(moral) {
   return 1;
 }
 
-export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" } }) {
+export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" }, weather = "clear" }) {
   const inferred = inferComposition(spy.population, combats, spy.cible_id);
   const base = {
     report_id: Number(spy.report_id),
@@ -116,20 +130,54 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   if (!army) return { ...base, status: "unknown", icon: "⚪", label: "Armée de l’attaquant inconnue", reason: "Aucun état d’armée collecté pour cet attaquant." };
   if (!inferred) return { ...base, status: "unknown", icon: "⚪", label: "Composition inconnue", reason: "Aucun combat exploitable contre cette cible." };
 
-  const defenderFactor = moralFactor(spy.moral);
-  const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) => inferred.composition[unit] * UNIT_STATS[unit].defense)) * defenderFactor);
-  const attackerAttack = nonNegative(army.attaque) || Math.round(sum(UNIT_KEYS.map((unit) => nonNegative(army[unit]) * UNIT_STATS[unit].attack)));
+  // WAI does not know the target's private combat parameters. The target
+  // composition is inferred from shared reports; the fixed engine supplies
+  // the remaining combat constants.
+  const normalizedWeather = WEATHER[weather] ? weather : "clear";
+  const currentWeather = WEATHER[normalizedWeather];
+  const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
+  const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) =>
+    inferred.composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
+  )) * MODEL.defenseMoralEvent);
+  const attackerMoral = moralFactor(army.moral);
+  const attackerAttack = Math.round(sum(UNIT_KEYS.map((unit) =>
+    nonNegative(army[unit]) * UNIT_STATS[unit].attack * factorFor(unit),
+  )) * attackerMoral * MODEL.attackMoralEvent);
   const ratio = defenderDefense > 0 ? attackerAttack / defenderDefense : Infinity;
-  const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
-  const winnerLossRate = defenderDefense > 0 ? clamp(MODEL.lossRateAtParity / Math.pow(powerGap, MODEL.winnerRatioExponent), 0, MODEL.maxLossRate) : 0;
-  const loserLossRate = defenderDefense > 0 ? clamp(MODEL.lossRateAtParity * Math.pow(powerGap, MODEL.loserRatioExponent), 0, MODEL.maxLossRate) : 0;
-  const attackerLossRate = ratio > 1 ? winnerLossRate : loserLossRate;
-  const defenderLossRate = ratio > 1 ? loserLossRate : winnerLossRate;
-  const attackerLosses = Object.fromEntries(UNIT_KEYS.map((unit) => [unit, Math.min(nonNegative(army[unit]), Math.round(nonNegative(army[unit]) * attackerLossRate))]));
-  const defenderLosses = Object.fromEntries(UNIT_KEYS.map((unit) => [unit, Math.min(inferred.composition[unit], Math.round(inferred.composition[unit] * defenderLossRate))]));
-  const healCost = Math.round(sum(UNIT_KEYS.map((unit) => attackerLosses[unit] * UNIT_STATS[unit].cost)) * MODEL.healRate);
+  const calculateLossRate = (powerRatio) => {
+    const raw = powerRatio <= 1
+      ? powerRatio * 0.022
+      : -1 / (powerRatio + 7) + 0.022 + 1 / 8;
+    return Math.min(raw, 0.07) / 1.7;
+  };
+  const attackerLossRate = defenderDefense > 0
+    ? calculateLossRate(defenderDefense / Math.max(attackerAttack, 1e-9))
+    : 0;
+  const defenderLossRate = defenderDefense > 0
+    ? calculateLossRate(attackerAttack / Math.max(defenderDefense, 1e-9))
+    : 0;
+  const roundedLosses = (composition, rate, defender = false) => Object.fromEntries(
+    UNIT_KEYS.map((unit) => {
+      const rounded = Math.floor(composition[unit] * rate)
+        + (composition[unit] * rate % 1 > 0.5 ? 1 : 0);
+      return [unit, Math.min(composition[unit], defender
+        ? rounded * MODEL.defenderLossMultiplier
+        : rounded)];
+    }),
+  );
+  const attackerLosses = roundedLosses({
+    soldats: nonNegative(army.soldats),
+    lanciers: nonNegative(army.lanciers),
+    archers: nonNegative(army.archers),
+    chevaliers: nonNegative(army.chevaliers),
+  }, attackerLossRate);
+  const defenderLosses = roundedLosses(inferred.composition, defenderLossRate, true);
+  const healCost = Math.round(sum(UNIT_KEYS.map((unit) =>
+    attackerLosses[unit] * UNIT_STATS[unit].cost,
+  )) * MODEL.infirmaryCostFactor);
   const expectedLoot = Math.round(nonNegative(spy.or_cible) * MODEL.expectedLootRate);
   const expectedNet = expectedLoot - healCost - MODEL.gloryValue;
+  const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
   const winAttackGap = Math.max(0, defenderDefense * 1.001 - attackerAttack);
   const safeAttackGap = Math.max(0, defenderDefense * MODEL.safeRatio - attackerAttack);
   const attackerMultiplier = attackerAttack > 0
@@ -165,7 +213,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
 
   return {
     ...base, status, icon, label,
-    inference: { ...inferred, defense: defenderDefense, moral_factor: defenderFactor },
+    inference: { ...inferred, defense: defenderDefense, moral_factor: null },
     simulation: {
       winner: ratio > 1 ? (attacker.name || "Attaquant") : spy.cible,
       ratio, attacker_attack: attackerAttack, defender_defense: defenderDefense,
@@ -174,6 +222,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       heal_cost: healCost, expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
       archers_to_win: archersToWin, ticks_to_win: ticksToWin,
       archers_to_safe_ratio: archersToSafe, ticks_to_safe_ratio: ticksToSafe,
+      weather: normalizedWeather,
     },
     model: MODEL,
   };

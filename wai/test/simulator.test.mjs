@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { inferComposition, simulateSpy } from "../supabase/functions/waar-simulate/simulator.js";
+
+const spy = {
+  report_id: 42,
+  cible_id: 9001,
+  cible: "Bourg",
+  population: 100,
+  or_cible: 10000,
+  moral: "haut",
+};
+
+const army = {
+  soldats: 0,
+  lanciers: 10,
+  archers: 0,
+  chevaliers: 0,
+  moral: "normal",
+  or_disponible: 0,
+  attaque: 0,
+  observed_at: "2026-08-12T00:00:00Z",
+};
+
+const combat = {
+  report_id: 7,
+  defenseur_id: 9001,
+  attaquant_id: 123,
+  pertes_defenseur_soldats: 60,
+  pertes_defenseur_lanciers: 30,
+  pertes_defenseur_archers: 0,
+  pertes_defenseur_chevaliers: 10,
+  source_player_id: 123,
+};
+
+test("l'inférence conserve la population et les proportions observées", () => {
+  const result = inferComposition(100, [combat], 9001);
+  assert.deepEqual(result.composition, {
+    soldats: 60,
+    lanciers: 30,
+    archers: 0,
+    chevaliers: 10,
+  });
+  assert.equal(result.evidence.total_losses, 100);
+});
+
+test("l'API expose les constantes du moteur fixe", () => {
+  const result = simulateSpy({
+    spy,
+    army,
+    combats: [combat],
+    attacker: { id: 123, name: "Nazz" },
+  });
+
+  assert.equal(result.simulation.weather, "clear");
+  assert.equal(result.model.attackMoralEvent, 3);
+  assert.equal(result.model.defenseMoralEvent, 2);
+  assert.equal(result.model.defenderLossMultiplier, 3);
+  assert.equal(result.model.infirmaryCostFactor, 0.9);
+  assert.equal(result.model.winnerRatioExponent, undefined);
+  assert.equal(result.model.loserRatioExponent, undefined);
+  assert.equal(result.simulation.attacker_attack, 600);
+  assert.equal(result.simulation.defender_defense, 8720);
+  assert.equal(result.inference.composition.soldats, 60);
+});
+
+test("l'API applique la météo actuelle transmise par WAI", () => {
+  const result = simulateSpy({
+    spy,
+    army,
+    combats: [combat],
+    attacker: { id: 123, name: "Nazz" },
+    weather: "heat",
+  });
+
+  assert.equal(result.simulation.weather, "heat");
+  assert.equal(result.simulation.attacker_attack, 450);
+  assert.equal(result.simulation.defender_defense, 7970);
+});
+
+test("l'API reste explicite quand aucun combat ne permet l'inférence", () => {
+  const result = simulateSpy({
+    spy,
+    army,
+    combats: [],
+    attacker: { id: 123, name: "Nazz" },
+  });
+
+  assert.equal(result.status, "unknown");
+  assert.equal(result.inference, undefined);
+});

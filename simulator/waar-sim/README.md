@@ -1,6 +1,8 @@
 # Waar Sim
 
-Source maintenable du simulateur public du moteur actuel, destiné à `https://waar-sim.vercel.app/`.
+Simulateur public du moteur de combat actuel de Waar.
+
+Le moteur est volontairement fermé : les constantes de jeu ne sont pas éditables dans l’interface. Les seuls paramètres de scénario sont les armées des camps, la composition PNJ éventuelle, ainsi que le moral, le boost et la caserne connus du camp attaquant.
 
 ## Commandes
 
@@ -10,6 +12,4 @@ npm test
 npm run build
 ```
 
-Le calcul pur se trouve dans `src/engine.ts`. L’adaptateur d’interface est dans `src/main.ts` et l’hydratation du contrat WAI 1.0.0 dans `src/url.ts`.
-
-Les tests consomment directement `../vectors/current-model-v1.json`. Le snapshot historique sous `../legacy/waar-sim/production-2026-08-07/` reste la référence immuable de comparaison.
+Le calcul pur se trouve dans `src/engine.ts`. L’interface est dans `src/main.ts`. Les simulations Monte-Carlo parcourent toutes les météos définies par le moteur.

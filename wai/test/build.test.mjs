@@ -6,19 +6,16 @@ import test from 'node:test';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
-const runtime = source => source.slice(source.indexOf('\n\n(async function ()'));
+const generated = () => {
+  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'ui.js', 'application.js'];
+  const source = fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
+  return read('src/userscript.meta.js').trimEnd() + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
+};
 
-test('le build reproduit le livrable et préserve le runtime de l’oracle RC0.12', () => {
-  const check = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--check'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
+test('le userscript distribué correspond aux sources modulaires', () => {
+  const check = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr);
-  const current = read('waar-nazz-collector.user.js');
-  const legacy = read('legacy/RC0.12.user.js');
-  assert.equal(runtime(current), runtime(legacy));
-  assert.match(current, /@require .*#sha384-/);
-  assert.doesNotMatch(legacy, /@require .*#sha384-/);
+  assert.equal(read('waar-nazz-collector.user.js'), generated());
 });
 
 test('les responsabilités du runtime sont matérialisées et le secret reste hors Git', () => {
@@ -31,8 +28,8 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['application.js', 'async function collect'],
   ]);
   for (const [file, marker] of expectations) {
-    const source = read(`src/runtime/${file}`);
-    assert.match(source, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const source = read('src/runtime/' + file);
+    assert.ok(source.includes(marker), file + ' missing ' + marker);
     assert.doesNotMatch(source, /BEGIN (?:RSA|OPENSSH) PRIVATE KEY|eyJ[a-zA-Z0-9_-]{20,}\./);
   }
   assert.match(read('src/userscript.meta.js'), /==UserScript==/);
