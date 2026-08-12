@@ -1,18 +1,7 @@
-name: Tâche Worker
-description: Créer une tâche exécutable pour un Worker Waar
-title: "[OWNER] "
+name: Tâche Waar / WAI
+description: Décrire une tâche exécutable du projet
+title: ""
 body:
-  - type: dropdown
-    id: owner
-    attributes:
-      label: Owner / juridiction
-      options:
-        - WAI — Userscript & API
-        - Waar — Futur moteur
-        - Simulateur
-        - Transverse / Tests
-    validations:
-      required: true
   - type: dropdown
     id: priority
     attributes:

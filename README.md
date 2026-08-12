@@ -1,14 +1,14 @@
 # Waar
 
-Sources communes et coordination du projet Waar.
+Sources communes du projet Waar et de son outillage WAI.
 
-## Sources de vérité
+## Organisation actuelle
 
-- Les [Issues GitHub](../../issues) portent les tâches, leur owner, leur priorité, leurs dépendances et leur état partagé.
-- `ARCHITECTURE-WAAR.md` définit les responsabilités et frontières.
-- `TRANSVERSE-DECISIONS.md` conserve les décisions stabilisées.
-- `WAI-SIMULATOR-CONTRACT.md` définit le contrat WAI ↔ simulateur.
-- `WAAR-TASKS.md` est uniquement une notice de migration historique ; il ne porte plus d'état vivant.
-- `transverse/` documente la couverture d'intégration, la dette X et la proposition minimale de CI.
+- wai/ est le produit WAI : userscript, collecte, API Supabase et intégration du simulateur.
+- simulator/waar-sim/ est le sous-projet public WAI du simulateur de combat, déployé sur Vercel.
+- WAI-SIMULATOR-CONTRACT.md définit l'interface entre WAI, l'API Supabase et le simulateur.
+- ARCHITECTURE-WAI.md décrit les responsabilités et les frontières actuelles.
+- TRANSVERSE-DECISIONS.md conserve les décisions stabilisées.
+- Les Issues GitHub suivent le travail ; aucun fichier de tâches parallèle n'est maintenu.
 
-Le Chat Waar reste le dispatcher. GitHub est la source de vérité commune entre Workers.
+Le moteur de combat réellement utilisé par Waar est la référence métier. Le simulateur ne rend pas ses constantes configurables : l'utilisateur fournit les armées, le cas PNJ éventuel et les seuls paramètres connus du camp A.

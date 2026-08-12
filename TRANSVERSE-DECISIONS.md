@@ -1,53 +1,54 @@
-# Décisions transversales Waar
+# Décisions transversales Waar / WAI
 
-## 2026-08-09 — GitHub comme source de vérité du travail
-
-Statut : décidé.
-
-- Les Issues GitHub constituent l'unique registre vivant des tâches et de leur état partagé.
-- Les documents canoniques sont suivis sans suffixe semver dans le repository ; Git porte leur historique.
-- `WAAR-TASKS.md` ne conserve plus d'état vivant.
-- Un Worker matérialise ses changements d'état et ses résultats sur GitHub, pas uniquement dans sa conversation.
-
-## 2026-08-09 — Séparation des simulateurs
+## 2026-08-13 — WAI devient le parent du simulateur
 
 Statut : décidé.
 
-- `waar-sim` reproduit le moteur de production actuel.
-- `waar-lab` expérimente les variantes et le futur moteur.
-- WAI génère ses liens vers `waar-sim`, jamais vers le Lab.
+- Le simulateur public est un sous-projet de WAI.
+- L'interface web est déployée sur Vercel.
+- Les fonctions publiques côté serveur sont déployées sur Supabase.
+- Le userscript WAI transmet la météo actuelle observée en JSON.
+- Le simulateur réalise ses simulations parallèles pour les météos et expose un bouton de simulation.
+- Les paramètres de combat ne sont pas éditables par l'utilisateur.
 
-## 2026-08-09 — Loi canonique du moteur actuel
+## 2026-08-13 — Paramètres exposés
+
+Le simulateur conserve :
+
+- l'armée du camp A ;
+- l'armée du camp B lorsqu'elle est connue ;
+- la répartition PNJ automatique lorsqu'une population est fournie ;
+- la caserne, le boost et le moral du camp A ;
+- la météo actuelle transmise par WAI.
+
+Le camp B est une cible : ses paramètres privés, sa caserne, son boost et son moral ne sont pas inventés.
+
+## 2026-08-09 — Loi du moteur de combat actuel
 
 Statut : décidé et confirmé par les données WAI.
 
-- `g = max(r, 1/r)`.
-- Gagnant : `k / g^1,25`.
-- Perdant : `k × g^0,90`.
-- `k = 1,246 %`.
-- Le modèle cubique du preset legacy du Lab est rejeté.
-- Le modèle linéaire de l'ancienne archive API `v1.0.0` est obsolète.
+- g = max(r, 1/r) ;
+- pertes du gagnant : k / g^1,25 ;
+- pertes du perdant : k × g^0,90 ;
+- k = 1,246 % ;
+- plafond de pertes : 15 % ;
+- récupération d'infirmerie : 90 % du coût des pertes.
 
-Implémentation :
-
-- `waar-sim` : conforme avant cette décision documentaire ;
-- API `waar-simulate` : v6 déjà conforme ; source récupérée, fonction de taux isolée et redéployée en v7 après tests ;
-- preset legacy du Lab : corrigé le 9 août 2026 avec deux exposants distincts et attribution gagnant/perdant.
+Les mêmes règles sont appliquées par simulator/waar-sim et par wai/supabase/functions/waar-simulate.
 
 ## 2026-08-09 — Contrat météo
 
 Statut : décidé.
 
 - WAI transmet la météo actuelle lorsqu'elle est connue.
-- WAI ne transmet pas les prévisions et ne génère pas `forecast`.
-- Le simulateur détermine seul les météos favorables.
-- La recherche temporelle du climat reste à la charge du joueur.
+- WAI ne transmet pas les prévisions.
+- Le simulateur peut comparer les météos via ses simulations parallèles.
+- La recherche d'un créneau favorable reste à la charge du joueur.
 
-## 2026-08-09 — Sources et reproductibilité
+## 2026-08-13 — Dépôt et collaboration
 
-Statut : partiellement réalisé.
+Statut : décidé.
 
-- La source active de l'API est récupérée avec des tests de loi communs.
-- L'artefact publié du Lab est récupéré et redéployable.
-- Les sources React originales du Lab restent à restaurer ou reconstruire proprement.
-- Le snapshot JSON complet et versionné du Lab reste à implémenter ; l'export actuel transporte seulement la configuration moteur.
+- GitHub est la source de vérité du code et de la documentation.
+- Les branches et les PR suivent le workflow GitHub habituel.
+- Les anciennes répartitions par workers, juridictions et labels d'appartenance ne font plus partie du modèle du projet.
