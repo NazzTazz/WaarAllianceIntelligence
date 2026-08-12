@@ -1,7 +1,7 @@
 export const UNIT_TYPES = ['soldier', 'lancer', 'archer', 'knight'] as const;
 export type UnitType = (typeof UNIT_TYPES)[number];
 export type Army = Record<UnitType, number>;
-export type WeatherId = 'clear' | 'cloudy' | 'sunny' | 'rain' | 'downpour' | 'wind' | 'blizzard';
+export type WeatherId = 'clear' | 'cold' | 'blizzard' | 'heat' | 'sunny' | 'cloudy' | 'storm' | 'wind' | 'rain' | 'downpour' | 'thunderstorm';
 
 export const LABELS: Record<UnitType, string> = {
   soldier: 'Soldat',
@@ -19,12 +19,16 @@ export const DEFAULT_STATS: Record<UnitType, { attack: number; defense: number; 
 
 export const WEATHER: Record<WeatherId, { label: string; emoji: string; unit: UnitType | null; factor: number }> = {
   clear: { label: 'Beau temps', emoji: '☀️', unit: null, factor: 1 },
-  cloudy: { label: 'Nuageux', emoji: '🌤️', unit: null, factor: 1 },
-  sunny: { label: 'Ensoleillé', emoji: '🌞', unit: 'lancer', factor: 0.65 },
-  rain: { label: 'Pluies éparses', emoji: '🌦️', unit: 'knight', factor: 0.8 },
-  downpour: { label: 'Pluies diluviennes', emoji: '🌧️', unit: 'knight', factor: 0.55 },
-  wind: { label: 'Vents violents', emoji: '🌬️', unit: 'archer', factor: 0.55 },
-  blizzard: { label: 'Blizzard', emoji: '❄️', unit: 'soldier', factor: 0.55 },
+  cold: { label: 'Froid mordant', emoji: '🧊', unit: 'soldier', factor: 0.75 },
+  blizzard: { label: 'Blizzard', emoji: '❄️', unit: 'soldier', factor: 0.875 },
+  heat: { label: 'Canicule', emoji: '🔥', unit: 'lancer', factor: 0.75 },
+  sunny: { label: 'Ensoleillé', emoji: '🌞', unit: 'lancer', factor: 0.875 },
+  cloudy: { label: 'Nuageux', emoji: '🌤️', unit: 'archer', factor: 1 },
+  storm: { label: 'Tempête', emoji: '🌪️', unit: 'archer', factor: 0.75 },
+  wind: { label: 'Vents violents', emoji: '🌬️', unit: 'archer', factor: 0.875 },
+  rain: { label: 'Pluies éparses', emoji: '🌦️', unit: 'knight', factor: 1 },
+  downpour: { label: 'Pluies diluviennes', emoji: '🌧️', unit: 'knight', factor: 0.875 },
+  thunderstorm: { label: 'Orages', emoji: '⛈️', unit: 'knight', factor: 0.75 },
 };
 
 export const ENGINE = Object.freeze({
