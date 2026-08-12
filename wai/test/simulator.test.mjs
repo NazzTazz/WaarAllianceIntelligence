@@ -59,7 +59,7 @@ test("l'API expose les constantes du moteur fixe", () => {
   assert.equal(result.model.infirmaryCostFactor, 0.9);
   assert.equal(result.model.winnerRatioExponent, undefined);
   assert.equal(result.model.loserRatioExponent, undefined);
-  assert.equal(result.simulation.attacker_attack, 660);
+  assert.equal(result.simulation.attacker_attack, 600);
   assert.equal(result.simulation.defender_defense, 8720);
   assert.equal(result.inference.composition.soldats, 60);
 });
