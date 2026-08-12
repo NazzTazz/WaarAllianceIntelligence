@@ -9,7 +9,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const generated = () => {
   const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'ui.js', 'application.js'];
   const source = fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
-  return read('src/userscript.meta.js') + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
+  return read('src/userscript.meta.js').trimEnd() + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
 };
 
 test('le userscript distribué correspond aux sources modulaires', () => {
