@@ -1,0 +1,53 @@
+name: WAI Supabase
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "wai/supabase/**"
+      - "wai/package*.json"
+      - ".github/workflows/wai-supabase.yml"
+
+jobs:
+  local-stack:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wai/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: supabase start
+      - run: supabase db reset
+      - run: supabase test db
+      - name: Export local credentials
+        run: supabase status -o env >> "$GITHUB_ENV"
+      - name: Serve WAI functions
+        run: |
+          supabase functions serve > /tmp/wai-functions.log 2>&1 &
+          for attempt in {1..30}; do
+            curl --silent --fail http://127.0.0.1:54321/functions/v1/waar-ingest -X OPTIONS && exit 0
+            sleep 2
+          done
+          cat /tmp/wai-functions.log
+          exit 1
+      - name: Run HTTP and database integration tests
+        env:
+          SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+          WAI_TEST_TOKEN: fixture-integration-token
+        run: npm run test:supabase:integration
