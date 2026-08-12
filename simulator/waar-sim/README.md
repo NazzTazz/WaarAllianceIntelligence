@@ -6,10 +6,10 @@ Le moteur est volontairement fermé : les constantes de jeu ne sont pas éditabl
 
 ## Commandes
 
-\`\`\`sh
+```sh
 npm ci
 npm test
 npm run build
-\`\`\`
+```
 
-Le calcul pur se trouve dans \`src/engine.ts\`. L’interface est dans \`src/main.ts\`. Les simulations Monte-Carlo parcourent toutes les météos définies par le moteur.
+Le calcul pur se trouve dans `src/engine.ts`. L’interface est dans `src/main.ts`. Les simulations Monte-Carlo parcourent toutes les météos définies par le moteur.
