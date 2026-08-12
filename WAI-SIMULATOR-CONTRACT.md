@@ -15,7 +15,8 @@ WAI peut transmettre :
 - la cible et son dernier rapport d’espionnage ;
 - les combats partagés servant à inférer la composition de la cible ;
 - la population de la cible ;
-- les données économiques nécessaires à l’estimation de rentabilité.
+- les données économiques nécessaires à l’estimation de rentabilité ;
+- la météo actuelle observée par l’userscript WAI (`weather`).
 
 Les paramètres de moteur ne sont pas transmis par WAI et ne sont pas configurables :
 
@@ -28,11 +29,11 @@ Les paramètres de moteur ne sont pas transmis par WAI et ne sont pas configurab
 
 ## Moteur API
 
-L’API utilise une météo neutre pour sa résolution ponctuelle actuelle. Elle renvoie la météo utilisée dans `simulation.weather`.
+L’API reçoit la météo actuelle observée par WAI dans chaque requête. Elle applique ce climat à l’attaque et à la défense, puis renvoie la valeur retenue dans `simulation.weather`. Si le champ est absent ou inconnu, elle utilise `clear` par défaut.
 
 La composition du camp B reste une inférence à partir des rapports de combat. Ses paramètres privés ne sont pas inventés ; les constantes fixes du moteur s’appliquent de façon identique au simulateur public.
 
-La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id? }` et renvoie une entrée par clé de requête. Elle conserve l’authentification par jeton de collecteur.
+La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id?, weather? }` et renvoie une entrée par clé de requête. Elle conserve l’authentification par jeton de collecteur.
 
 ## Compatibilité
 
