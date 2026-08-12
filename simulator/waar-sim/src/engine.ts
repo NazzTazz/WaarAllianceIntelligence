@@ -1,9 +1,9 @@
-import { CURRENT_MODEL, DEFAULT_STATS, UNIT_TYPES, WEATHER, type Army, type CombatInput, type ModelConfig, type SimulationResult, type UnitType } from './model';
+import { DEFAULT_STATS, ENGINE, WEATHER, UNIT_TYPES, type Army, type CombatInput, type SimulationResult, type UnitType, type WeatherId } from './model';
 
 export const emptyArmy = (): Army => ({ soldier: 0, lancer: 0, archer: 0, knight: 0 });
-const clamp = (value: number, minimum: number, maximum: number) => Math.min(maximum, Math.max(minimum, value));
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const safeInteger = (value: number) => Math.max(0, Math.floor(Number(value) || 0));
-export const totalUnits = (army: Army) => UNIT_TYPES.reduce((total, type) => total + army[type], 0);
+export const totalUnits = (army: Army) => UNIT_TYPES.reduce((sum, type) => sum + army[type], 0);
 
 export function npcComposition(population: number): Army {
   const total = safeInteger(population);
@@ -39,49 +39,79 @@ export function createRng(seed: number): () => number {
   };
 }
 
-export function lossRates(ratio: number, config: Pick<ModelConfig, 'lossRateAtParity' | 'winnerExponent' | 'loserExponent' | 'lossCap'> = CURRENT_MODEL) {
-  const gap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
-  const winnerRate = clamp(config.lossRateAtParity / Math.pow(gap, config.winnerExponent), 0, config.lossCap);
-  const loserRate = clamp(config.lossRateAtParity * Math.pow(gap, config.loserExponent), 0, config.lossCap);
-  return ratio > 1
-    ? { attackerLossRate: winnerRate, defenderLossRate: loserRate }
-    : { attackerLossRate: loserRate, defenderLossRate: winnerRate };
-}
+const weatherFactor = (weather: WeatherId, type: UnitType) => {
+  const selected = WEATHER[weather] ?? WEATHER.clear;
+  return selected.unit === type ? selected.factor : 1;
+};
 
 export function combatPower(input: CombatInput) {
-  const stats = input.stats ?? DEFAULT_STATS;
-  const weather = WEATHER[input.weather] ?? WEATHER.clear;
-  const factor = (type: UnitType) => weather.unit === type ? weather.factor : 1;
-  const attackerAttack = UNIT_TYPES.reduce((sum, type) => sum + input.attacker[type] * stats[type].attack * factor(type), 0) * input.attackerMorale * input.attackerBonus;
-  const attackerDefense = UNIT_TYPES.reduce((sum, type) => sum + input.attacker[type] * stats[type].defense * factor(type), 0) * input.attackerMorale;
-  const defenderAttack = UNIT_TYPES.reduce((sum, type) => sum + input.defender[type] * stats[type].attack * factor(type), 0) * input.defenderMorale;
-  const defenderDefense = UNIT_TYPES.reduce((sum, type) => sum + input.defender[type] * stats[type].defense * factor(type), 0) * input.defenderMorale * input.defenderBonus;
-  return { attackerAttack, attackerDefense, defenderAttack, defenderDefense, ratio: defenderDefense > 0 ? attackerAttack / defenderDefense : Infinity };
+  const weather = input.weather;
+  const attack = UNIT_TYPES.reduce((sum, type) =>
+    sum + input.attacker[type] * DEFAULT_STATS[type].attack * weatherFactor(weather, type), 0)
+    * input.attackerMoral * ENGINE.attackMoralEvent * input.attackerBonus * (input.attackerBoosted ? 2 : 1);
+  const defense = UNIT_TYPES.reduce((sum, type) =>
+    sum + input.defender[type] * DEFAULT_STATS[type].defense * weatherFactor(weather, type), 0)
+    * ENGINE.defenseMoralEvent;
+  return { attack, defense, ratio: defense > 0 ? attack / defense : Infinity };
 }
 
-export function simulateCombat(input: CombatInput, seed: string, overrides: Partial<ModelConfig> = {}): SimulationResult {
-  const config: ModelConfig = { ...CURRENT_MODEL, stochastic: true, ...overrides };
-  const stats = input.stats ?? DEFAULT_STATS;
+export function calculateLossRate(ratio: number): number {
+  const value = ratio <= 1
+    ? ratio * 0.022
+    : -1 / (ratio + 7) + 0.022 + 1 / 8;
+  return Math.min(value, 0.07) / 1.7;
+}
+
+function roundedUnitLoss(value: number, rng: () => number): number {
+  const floorValue = Math.floor(value);
+  return floorValue + (rng() < value - floorValue ? 1 : 0);
+}
+
+function lossesFor(army: Army, rate: number, rng: () => number): Army {
+  return Object.fromEntries(UNIT_TYPES.map(type => [
+    type,
+    Math.min(army[type], Math.max(0, roundedUnitLoss(army[type] * rate, rng))),
+  ])) as Army;
+}
+
+const armyCost = (army: Army) => UNIT_TYPES.reduce((sum, type) => sum + army[type] * DEFAULT_STATS[type].cost, 0);
+
+export function simulateCombat(input: CombatInput, seed: string): SimulationResult {
   const power = combatPower(input);
-  if (totalUnits(input.defender) === 0 || power.defenderDefense <= 0) {
-    return { winner: 'a', ratio: Infinity, attackerLossRate: 0, defenderLossRate: 0, attackerLosses: emptyArmy(), defenderLosses: emptyArmy(), attackerInfirmaryCost: 0, defenderInfirmaryCost: 0, free: true };
+  if (totalUnits(input.defender) === 0 || power.defense <= 0) {
+    return {
+      winner: 'a', ratio: Infinity, attackerAttack: power.attack, defenderDefense: power.defense,
+      attackerLossRate: 0, defenderLossRate: 0, attackerLosses: emptyArmy(), defenderLosses: emptyArmy(),
+      attackerInfirmaryCost: 0, defenderInfirmaryCost: 0, weather: input.weather, free: true,
+    };
   }
-  const winner = power.ratio > 1 ? 'a' : 'b';
-  let { attackerLossRate, defenderLossRate } = lossRates(power.ratio, config);
-  if (config.stochastic) {
-    const rng = createRng(hashSeed(seed));
-    attackerLossRate = clamp(attackerLossRate * (1 + (rng() * 2 - 1) * config.variance), 0, config.lossCap);
-    defenderLossRate = clamp(defenderLossRate * (1 + (rng() * 2 - 1) * config.variance), 0, config.lossCap);
-  }
-  const losses = (army: Army, rate: number): Army => Object.fromEntries(UNIT_TYPES.map(type => [type, Math.min(army[type], Math.max(0, Math.round(army[type] * rate)))])) as Army;
-  const attackerLosses = losses(input.attacker, attackerLossRate);
-  const defenderLosses = losses(input.defender, defenderLossRate);
-  const infirmary = (army: Army) => UNIT_TYPES.reduce((sum, type) => sum + army[type] * stats[type].cost * config.infirmaryRate, 0);
-  return { winner, ratio: power.ratio, attackerLossRate, defenderLossRate, attackerLosses, defenderLosses, attackerInfirmaryCost: infirmary(attackerLosses), defenderInfirmaryCost: infirmary(defenderLosses), free: false };
+  const rng = createRng(hashSeed(seed));
+  const attackerRate = calculateLossRate(power.defense / Math.max(power.attack, 1e-9));
+  const defenderRate = Math.min(1, calculateLossRate(power.attack / Math.max(power.defense, 1e-9)) * ENGINE.defenderLossMultiplier);
+  const attackerLosses = lossesFor(input.attacker, attackerRate, rng);
+  const defenderLosses = lossesFor(input.defender, defenderRate, rng);
+  return {
+    winner: power.attack > power.defense ? 'a' : 'b',
+    ratio: power.ratio,
+    attackerAttack: power.attack,
+    defenderDefense: power.defense,
+    attackerLossRate: attackerRate,
+    defenderLossRate: defenderRate,
+    attackerLosses,
+    defenderLosses,
+    attackerInfirmaryCost: armyCost(attackerLosses) * ENGINE.infirmaryCostFactor,
+    defenderInfirmaryCost: armyCost(defenderLosses) * ENGINE.infirmaryCostFactor,
+    weather: input.weather,
+    free: false,
+  };
 }
 
-export function runMonteCarlo(input: CombatInput, seed: string, iterations: number, overrides: Partial<ModelConfig> = {}) {
-  const count = clamp(safeInteger(iterations), 100, 20_000);
-  const results = Array.from({ length: count }, (_, index) => simulateCombat(input, `${seed}#${index}`, overrides));
-  return { count, results };
+export function runWeatherMonteCarlo(input: Omit<CombatInput, 'weather'>, seed: string) {
+  const rows: SimulationResult[] = [];
+  for (const weather of Object.keys(WEATHER) as WeatherId[]) {
+    for (let index = 0; index < ENGINE.simulationsPerWeather; index++) {
+      rows.push(simulateCombat({ ...input, weather }, `${seed}:${weather}:${index}`));
+    }
+  }
+  return rows;
 }
