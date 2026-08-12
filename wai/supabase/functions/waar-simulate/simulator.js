@@ -191,6 +191,8 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const ticksFor = (archers) => production > 0
     ? Math.ceil(Math.max(0, archers * UNIT_STATS.archers.cost - availableGold) / production)
     : null;
+  const ticksToWin = ticksFor(archersToWin);
+  const ticksToSafe = ticksFor(archersToSafe);
 
   let status;
   let icon;
