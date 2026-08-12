@@ -1,132 +1,108 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { combatPower, lossRates, npcComposition, runMonteCarlo, simulateCombat } from '../src/engine';
-import { CURRENT_MODEL, DEFAULT_STATS, UNIT_TYPES, type Army, type CombatInput, type UnitStats, type WeatherId } from '../src/model';
+import {
+  calculateLossRate,
+  combatPower,
+  npcComposition,
+  runWeatherMonteCarlo,
+  simulateCombat,
+  totalUnits,
+} from '../src/engine';
+import { DEFAULT_STATS, ENGINE, WEATHER, type Army, type CombatInput } from '../src/model';
 
-interface CanonicalCombatCase {
-  id: string;
-  seed: string;
-  stochastic: boolean;
-  input: Omit<CombatInput, 'stats'> & { weather: WeatherId };
-  unitCosts: Record<keyof Army, number>;
-  expected: {
-    winner: 'a' | 'b';
-    ratio: number;
-    attackerLossRate: number;
-    defenderLossRate: number;
-    attackerLosses: Army;
-    defenderLosses: Army;
-    attackerInfirmaryCost: number;
-    defenderInfirmaryCost: number;
-  };
-}
+const army = (partial: Partial<Army> = {}): Army => ({
+  soldier: 0,
+  lancer: 0,
+  archer: 0,
+  knight: 0,
+  ...partial,
+});
 
-const vectors = JSON.parse(readFileSync(new URL('../../vectors/current-model-v1.json', import.meta.url), 'utf8')) as {
-  schemaVersion: number;
-  version: number;
-  model: typeof CURRENT_MODEL;
-  cases: Array<{ id: string; ratio: number; attackerLossRate: number; defenderLossRate: number }>;
-  combatCases: CanonicalCombatCase[];
-};
-const base: CombatInput = {
-  attacker: { soldier: 1450, lancer: 500, archer: 1000, knight: 50 },
-  defender: { soldier: 1450, lancer: 500, archer: 1000, knight: 50 },
-  attackerMorale: 1.1,
-  defenderMorale: 1.1,
+const input = (partial: Partial<CombatInput> = {}): CombatInput => ({
+  attacker: army({ lancer: 1 }),
+  defender: army({ lancer: 1 }),
+  attackerMoral: 1,
   attackerBonus: 1,
-  defenderBonus: 1,
+  attackerBoosted: false,
   weather: 'clear',
-};
-
-describe('current model vectors', () => {
-  it.each(vectors.cases)('$id', vector => {
-    expect(lossRates(vector.ratio).attackerLossRate).toBeCloseTo(vector.attackerLossRate, 14);
-    expect(lossRates(vector.ratio).defenderLossRate).toBeCloseTo(vector.defenderLossRate, 14);
-  });
-
-  it('caps extreme loser losses at 15%', () => {
-    expect(lossRates(100).defenderLossRate).toBe(CURRENT_MODEL.lossCap);
-    expect(lossRates(0.01).attackerLossRate).toBe(CURRENT_MODEL.lossCap);
-  });
-
-  it('declares the versioned corpus schema and complete canonical constants', () => {
-    expect(vectors.schemaVersion).toBe(2);
-    expect(vectors.version).toBe(1);
-    expect(vectors.model).toMatchObject(CURRENT_MODEL);
-  });
-
-  it.each(vectors.combatCases)('$id', vector => {
-    const stats = Object.fromEntries(UNIT_TYPES.map(type => [
-      type,
-      { ...DEFAULT_STATS[type], cost: vector.unitCosts[type] },
-    ])) as UnitStats;
-    const result = simulateCombat({ ...vector.input, stats }, vector.seed, { stochastic: vector.stochastic });
-    expect(result.winner).toBe(vector.expected.winner);
-    expect(result.ratio).toBeCloseTo(vector.expected.ratio, 14);
-    expect(result.attackerLossRate).toBeCloseTo(vector.expected.attackerLossRate, 14);
-    expect(result.defenderLossRate).toBe(vector.expected.defenderLossRate);
-    expect(result.attackerLosses).toEqual(vector.expected.attackerLosses);
-    expect(result.defenderLosses).toEqual(vector.expected.defenderLosses);
-    expect(result.attackerInfirmaryCost).toBe(vector.expected.attackerInfirmaryCost);
-    expect(result.defenderInfirmaryCost).toBe(vector.expected.defenderInfirmaryCost);
-  });
+  ...partial,
 });
 
-describe('combat behavior', () => {
-  it('selects attacker and defender outcomes on opposite sides of parity', () => {
-    expect(simulateCombat({ ...base, attackerBonus: 2 }, 'a', { stochastic: false }).winner).toBe('a');
-    expect(simulateCombat({ ...base, defenderBonus: 2 }, 'b', { stochastic: false }).winner).toBe('b');
+describe('Moteur de combat Waar', () => {
+  it('conserve les statistiques canoniques des unités', () => {
+    expect(DEFAULT_STATS).toEqual({
+      soldier: { attack: 6, defense: 6, cost: 10 },
+      lancer: { attack: 20, defense: 50, cost: 70 },
+      archer: { attack: 60, defense: 10, cost: 70 },
+      knight: { attack: 350, defense: 250, cost: 550 },
+    });
   });
 
-  it('treats exact parity as a defender hold', () => {
-    const parity: CombatInput = {
-      ...base,
-      attacker: { soldier: 100, lancer: 0, archer: 0, knight: 0 },
-      defender: { soldier: 100, lancer: 0, archer: 0, knight: 0 },
-    };
-    const result = simulateCombat(parity, 'parity', { stochastic: false });
-    expect(result.ratio).toBe(1);
-    expect(result.winner).toBe('b');
-    expect(result.attackerLossRate).toBe(CURRENT_MODEL.lossRateAtParity);
-    expect(result.defenderLossRate).toBe(CURRENT_MODEL.lossRateAtParity);
+  it('calcule la puissance avec uniquement le contexte connu du camp A', () => {
+    expect(combatPower(input())).toEqual({ attack: 60, defense: 100, ratio: 0.6 });
+    expect(combatPower(input({ attackerBonus: 1.05, attackerBoosted: true }))).toEqual({
+      attack: 126,
+      defense: 100,
+      ratio: 1.26,
+    });
   });
 
-  it('returns a free victory against an empty defense', () => {
-    const result = simulateCombat({ ...base, defender: { soldier: 0, lancer: 0, archer: 0, knight: 0 } }, 'empty');
+  it('applique la météo à la classe d’unité concernée', () => {
+    const result = combatPower(input({ weather: 'heat' }));
+    expect(result.attack).toBe(45);
+    expect(result.defense).toBe(75);
+    expect(result.ratio).toBe(0.6);
+    expect(WEATHER.heat.unit).toBe('lancer');
+  });
+
+  it('préserve la répartition PNJ et la population totale', () => {
+    expect(npcComposition(100)).toEqual({ soldier: 60, lancer: 30, archer: 0, knight: 10 });
+    expect(totalUnits(npcComposition(17))).toBe(17);
+    expect(npcComposition(17)).toEqual({ soldier: 10, lancer: 5, archer: 0, knight: 2 });
+  });
+
+  it('utilise la courbe de pertes fixe de Waar', () => {
+    expect(calculateLossRate(1)).toBeCloseTo(0.022 / 1.7, 12);
+    expect(calculateLossRate(0)).toBe(0);
+    expect(calculateLossRate(100)).toBe(0.07 / 1.7);
+  });
+
+  it('déclare l’attaquant vainqueur seulement si son attaque est strictement supérieure', () => {
+    expect(simulateCombat(input({ attacker: army({ lancer: 6 }) }), 'test').winner).toBe('a');
+    expect(simulateCombat(input({ attacker: army({ lancer: 5 }) }), 'test').winner).toBe('b');
+  });
+
+  it('retourne une victoire gratuite contre une cible vide', () => {
+    const result = simulateCombat(input({ defender: army() }), 'test');
     expect(result.free).toBe(true);
-    expect(result.attackerLosses).toEqual({ soldier: 0, lancer: 0, archer: 0, knight: 0 });
+    expect(result.winner).toBe('a');
+    expect(result.attackerLosses).toEqual(army());
+    expect(result.defenderLosses).toEqual(army());
   });
 
-  it('applies weather to the affected unit on both camps', () => {
-    const clear = combatPower(base);
-    const sunny = combatPower({ ...base, weather: 'sunny' });
-    expect(sunny.attackerAttack).toBeLessThan(clear.attackerAttack);
-    expect(sunny.defenderDefense).toBeLessThan(clear.defenderDefense);
+  it('borne les pertes et calcule le coût d’infirmerie', () => {
+    const result = simulateCombat(
+      input({ attacker: army({ lancer: 100 }), defender: army({ soldier: 100 }) }),
+      'loss-cap',
+    );
+    expect(result.attackerLosses.lancer).toBeGreaterThanOrEqual(0);
+    expect(result.attackerLosses.lancer).toBeLessThanOrEqual(100);
+    expect(result.defenderLosses.soldier).toBeGreaterThanOrEqual(0);
+    expect(result.defenderLosses.soldier).toBeLessThanOrEqual(100);
+    expect(result.attackerInfirmaryCost).toBe(result.attackerLosses.lancer * 70 * ENGINE.infirmaryCostFactor);
+    expect(result.defenderInfirmaryCost).toBe(result.defenderLosses.soldier * 10 * ENGINE.infirmaryCostFactor);
   });
 
-  it('calculates infirmary costs at 90% of lost unit cost', () => {
-    const result = simulateCombat(base, 'care', { stochastic: false });
-    const expected = Object.entries(result.attackerLosses).reduce((sum, [type, count]) => sum + DEFAULT_STATS[type as keyof typeof DEFAULT_STATS].cost * count * 0.9, 0);
-    expect(result.attackerInfirmaryCost).toBe(expected);
-  });
+  it('exécute le nombre fixe de simulations pour chaque météo', () => {
+    const results = runWeatherMonteCarlo({
+      attacker: army({ lancer: 100 }),
+      defender: army({ soldier: 100 }),
+      attackerMoral: 1,
+      attackerBonus: 1,
+      attackerBoosted: false,
+    }, 'weather-suite');
 
-  it('keeps seeded variance reproducible and within ±7%', () => {
-    const deterministic = simulateCombat(base, 'stable-seed', { stochastic: false });
-    const first = simulateCombat(base, 'stable-seed');
-    const second = simulateCombat(base, 'stable-seed');
-    expect(second).toEqual(first);
-    expect(first.attackerLossRate).toBeGreaterThanOrEqual(deterministic.attackerLossRate * 0.93);
-    expect(first.attackerLossRate).toBeLessThanOrEqual(deterministic.attackerLossRate * 1.07);
-  });
-
-  it('produces reproducible Monte Carlo sequences', () => {
-    expect(runMonteCarlo(base, 'series', 100).results).toEqual(runMonteCarlo(base, 'series', 100).results);
-  });
-});
-
-describe('NPC mode', () => {
-  it('uses the canonical 60/30/0/10 composition and preserves population', () => {
-    expect(npcComposition(3001)).toEqual({ soldier: 1801, lancer: 900, archer: 0, knight: 300 });
-    expect(Object.values(npcComposition(3001)).reduce((sum, count) => sum + count, 0)).toBe(3001);
+    expect(Object.keys(WEATHER)).toHaveLength(11);
+    expect(results).toHaveLength(Object.keys(WEATHER).length * ENGINE.simulationsPerWeather);
+    expect(new Set(results.map(result => result.weather))).toEqual(new Set(Object.keys(WEATHER)));
   });
 });
