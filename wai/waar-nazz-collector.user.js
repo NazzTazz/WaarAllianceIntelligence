@@ -13,7 +13,6 @@
 // @run-at       document-idle
 // ==/UserScript==
 
-
 (async function () {
   'use strict';
 
