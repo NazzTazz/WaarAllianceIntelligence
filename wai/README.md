@@ -12,10 +12,9 @@ du Journal de référence ; elle n'avait pas encore été déployée au moment d
 l'import GitHub. La RC0.11 est le dernier livrable antérieur conservé hors Git
 dans les archives de travail.
 
-Le fichier `waar-nazz-collector.user.js` est désormais un livrable généré par
-`npm run build`. Les sources maintenues sont découpées par responsabilité sous
-`src/`; `legacy/RC0.12.user.js` conserve l'oracle importé, immuable. Le premier
-build modulaire est volontairement identique octet pour octet à cet oracle.
+Le fichier `waar-nazz-collector.user.js` est encore la source maintenue et le
+livrable userscript. Ce couplage est une dette recensée dans `DEBT.md`, pas un
+modèle d'architecture à reproduire.
 
 ## Fonctionnement
 
@@ -41,8 +40,9 @@ envoi utilise le contrat :
 }
 ```
 
-Le jeton Bearer donne accès au système ; il n'est plus lié à un compte Waar.
-L'identité et la provenance sont déclarées par chaque trame.
+Le jeton Bearer est associé côté serveur à une liste explicite de couples
+`(joueur, alliance)`. L'identité et la provenance restent déclarées par chaque
+trame, mais l'API les refuse si elles sortent du périmètre de cette clé.
 
 ## Rapports vus par les deux camps
 
@@ -155,7 +155,8 @@ cartes ajoutées par la pagination AJAX.
 
 - Le dépôt ne contient aucun jeton réel. Le placeholder du userscript doit être
   remplacé uniquement dans le livrable local/de production.
-- Le jeton distribué est une clé d'accès commune, pas une preuve d'identité.
+- Chaque jeton distribué est une clé d'accès opaque dont les identités et
+  alliances autorisées sont enregistrées exclusivement côté serveur.
 - Aucun accès direct aux tables n'est accordé au navigateur.
 - Les tables sont protégées par RLS sans politique publique.
 - Les données sont cloisonnées par alliance détectée lors de la collecte.
@@ -168,24 +169,23 @@ cartes ajoutées par la pagination AJAX.
 
 ```bash
 npm install
-npm run build
-npm run check
 npm test
 ```
 
 Le test userscript utilise `test/fixtures/Journal_synthetic.html`, fixture
 minimale reproduisant la structure utile du DOM Waar sans donnée de joueur réel.
-Les Edge Functions ne disposent pas encore de tests
-automatisés dédiés ; ce manque est suivi comme dette explicite.
+Les contrats réellement importés par les trois Edge Functions sont couverts par
+des tests Node dédiés. La migration complète dispose en plus d'un test pgTAP et
+les trois handlers sont exercés par des tests HTTP contre la pile Supabase locale,
+y compris concurrence, rollback atomique, conflits et isolation inter-alliance.
+Voir `supabase/README.md` pour la validation et le déploiement par environnement.
 
 ## Arborescence maintenue
 
-- `src/` : sources userscript séparées par responsabilité ;
-- `tools/build-userscript.mjs` : build reproductible sans injection de secret ;
-- `waar-nazz-collector.user.js` : livrable RC0.12 généré ;
-- `legacy/RC0.12.user.js` : oracle historique immuable ;
+- `waar-nazz-collector.user.js` : userscript RC0.12 assaini ;
 - `supabase/functions/` : ingest, statut et simulation côté serveur ;
-- `supabase/schema-preview/` : SQL complémentaire disponible dans le snapshot ;
+- `supabase/migrations/` : schéma WAI v2 reproductible, contraintes et RLS ;
+- `supabase/tests/` et `supabase/test/` : tests pgTAP et contrats Edge Functions ;
 - `test/` : test DOM de non-régression et sa fixture ;
 - `DEBT.md` : inventaire et plan de remboursement priorisé.
 
