@@ -44,6 +44,9 @@ Deno.serve(async (req: Request) => {
       const attackerId = Number((item as { attacker_id?: unknown })?.attacker_id);
       const targetId = Number((item as { target_id?: unknown })?.target_id);
       const rawViewedReportId = (item as { viewed_report_id?: unknown })?.viewed_report_id;
+      const weather = typeof (item as { weather?: unknown })?.weather === "string"
+        ? (item as { weather?: string }).weather
+        : "clear";
       const viewedReportId = rawViewedReportId === null || rawViewedReportId === undefined
         ? null
         : Number(rawViewedReportId);
@@ -52,8 +55,8 @@ Deno.serve(async (req: Request) => {
       const requestKey = viewedReportId === null
         ? `${attackerId}:${targetId}`
         : `${attackerId}:${targetId}:${viewedReportId}`;
-      return [requestKey, { attackerId, targetId, viewedReportId, requestKey }];
-    }).filter(Boolean) as Array<[string, { attackerId: number; targetId: number; viewedReportId: number | null; requestKey: string }]>).values()];
+      return [requestKey, { attackerId, targetId, viewedReportId, weather, requestKey }];
+    }).filter(Boolean) as Array<[string, { attackerId: number; targetId: number; viewedReportId: number | null; weather: string; requestKey: string }]>).values()];
     if (!requests.length) return json({ ok: false, error: "couple attaquant/cible invalide" }, 400);
 
     const attackerIds = [...new Set(requests.map(({ attackerId }) => attackerId))];
@@ -92,7 +95,7 @@ Deno.serve(async (req: Request) => {
       combats = combatRows ?? [];
     }
 
-    const results = Object.fromEntries(requests.map(({ attackerId, targetId, viewedReportId, requestKey }) => {
+    const results = Object.fromEntries(requests.map(({ attackerId, targetId, viewedReportId, weather, requestKey }) => {
       const key = requestKey;
       const army = armies.get(attackerId);
       if (!army) return [key, { attacker_id: attackerId, target_id: targetId, status: "unknown", icon: "⚪", label: "Armée de l’attaquant inconnue" }];
@@ -108,6 +111,7 @@ Deno.serve(async (req: Request) => {
         mine: mines.get(attackerId) ?? null,
         combats: targetCombats,
         attacker: { id: attackerId, name: player?.source_player_name || `Joueur ${attackerId}` },
+        weather,
       });
       const safeAttacker = simulation.attacker ? {
         id: simulation.attacker.id,
