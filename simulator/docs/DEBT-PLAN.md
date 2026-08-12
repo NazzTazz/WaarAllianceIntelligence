@@ -1,27 +1,11 @@
-# Plan priorisé de remboursement de la dette
+# Dette du simulateur WAI
 
-## P1 — Restaurer une source maintenable du Lab
+## Priorités
 
-Reconstruire les composants React/TypeScript à partir du comportement observable et du bundle archivé, sans modifier les règles. Comparer systématiquement le résultat au snapshot legacy et couvrir presets, matrices, ExtraBall, Monte-Carlo, comparaison A/B et import/export.
+1. Maintenir la parité entre simulator/waar-sim et wai/supabase/functions/waar-simulate.
+2. Couvrir par des tests le contrat JSON, la météo actuelle et la répartition PNJ.
+3. Conserver un build Vercel reproductible et lié à un commit.
+4. Garder les snapshots du laboratoire uniquement comme références historiques.
+5. Retirer progressivement les anciens déploiements qui ne sont plus des surfaces publiques.
 
-Livrables attendus : projet reproductible, dépendances verrouillées, tests unitaires et parcours de non-régression, procédure de build, rattachement du déploiement à un commit.
-
-## P1 — Extraire le moteur actuel de `waar-sim`
-
-Séparer le modèle pur de l'interface HTML tout en conservant strictement les URL WAI, les résultats, le mode PNJ, la météo et Monte-Carlo. Utiliser les vecteurs versionnés comme garde-fou et comparer l'application reconstruite au snapshot de production.
-
-Livrables attendus : module de calcul testable, interface construite de manière reproductible, tests du contrat d'URL et traçabilité déploiement ↔ commit.
-
-## P2 — Formaliser les scénarios reproductibles
-
-Versionner un schéma de snapshot complet comprenant moteur, armées, météo, graine, itérations et résultat attendu. Ajouter validation et migration explicites ; ne pas confondre configuration moteur et scénario.
-
-## P2 — Automatiser la comparaison au legacy
-
-Ajouter un harnais exécutant les mêmes vecteurs contre le module reconstruit et, lorsque possible, contre les deux interfaces. L'intégration end-to-end et la conclusion de parité restent sous `owner:x`.
-
-## P3 — Retirer les vestiges de production
-
-Après reconstruction validée et traçable, archiver ou retirer les déploiements obsolètes, notamment `waar-replica-lab`, sans supprimer les snapshots Git immuables.
-
-Les chantiers P1/P2 non triviaux sont suivis par des Issues SIM dédiées liées à l'Issue d'import.
+Le moteur réel de Waar est la référence métier. Les valeurs de combat ne doivent pas redevenir des paramètres configurables.
