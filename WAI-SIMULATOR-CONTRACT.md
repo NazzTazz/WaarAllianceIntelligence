@@ -1,47 +1,41 @@
 # Contrat WAI ↔ Simulateur
 
-Statut : contrat versionné `1.0.0` — 9 août 2026.
+Statut : contrat versionné 1.1.0 — moteur Waar fixe.
 
 ## Cible
 
-WAI ouvre le simulateur du moteur actuel à l'adresse `https://waar-sim.vercel.app/`. Il ne pointe pas vers `waar-lab`.
+WAI ouvre le simulateur public à l’adresse https://waar-sim.vercel.app/.
+L’API Supabase `waar-simulate` applique les mêmes règles de combat que cette interface.
 
-## Paramètres d'URL reconnus
+## Paramètres transmis
 
-| Paramètre | Type | Sens |
-|---|---|---|
-| `auto` | `0 \| 1` | Lance une simulation unique après hydratation |
-| `target` | chaîne | Nom affiché de la cible |
-| `report` | entier positif | Identifiant du rapport, utilisé notamment pour la graine |
-| `a-soldier`, `a-lancer`, `a-archer`, `a-knight` | entier ≥ 0 | Armée attaquante |
-| `b-soldier`, `b-lancer`, `b-archer`, `b-knight` | entier ≥ 0 | Armée défenseuse |
-| `a-morale`, `b-morale` | nombre positif | Multiplicateurs de moral |
-| `a-bonus`, `b-bonus` | nombre positif | Multiplicateurs de combat |
-| `a-barracks-level` | entier ≥ 0 | Niveau connu de caserne, informatif |
-| `b-npc` | `0 \| 1` | Active la composition automatique PNJ |
-| `b-population` | entier ≥ 0 | Population servant au calcul PNJ |
-| `weather` | identifiant météo | Météo actuelle pour une simulation immédiate |
+WAI peut transmettre :
 
-Les paramètres inconnus sont ignorés pour préserver la compatibilité ascendante.
+- l’armée connue du camp A ;
+- la cible et son dernier rapport d’espionnage ;
+- les combats partagés servant à inférer la composition de la cible ;
+- la population de la cible ;
+- les données économiques nécessaires à l’estimation de rentabilité.
 
-## Météo
+Les paramètres de moteur ne sont pas transmis par WAI et ne sont pas configurables :
 
-- WAI transmet uniquement la météo actuelle.
-- WAI ne transmet aucune prévision.
-- Le paramètre historique `forecast` est retiré du contrat et ne doit pas être généré.
-- Le simulateur connaît les effets des climats et peut indiquer les climats favorables ; le joueur recherche lui-même leur prochain créneau.
+- statistiques des unités ;
+- moral fixe des événements ;
+- courbe de pertes ;
+- multiplicateur de pertes du défenseur ;
+- coût d’infirmerie ;
+- facteurs météo.
 
-## API `waar-simulate`
+## Moteur API
 
-La fonction accepte jusqu'à cent requêtes `{ attacker_id, target_id, viewed_report_id? }` et renvoie une entrée par clé de requête. Elle applique une authentification par jeton de collecteur dans le corps de la fonction ; `verify_jwt` demeure donc désactivé.
+L’API utilise une météo neutre pour sa résolution ponctuelle actuelle. Elle renvoie la météo utilisée dans `simulation.weather`.
 
-Le champ `model` de chaque simulation expose les constantes appliquées. Les exposants canoniques sont :
+La composition du camp B reste une inférence à partir des rapports de combat. Ses paramètres privés ne sont pas inventés ; les constantes fixes du moteur s’appliquent de façon identique au simulateur public.
 
-- `winnerRatioExponent: 1.25` ;
-- `loserRatioExponent: 0.90`.
+La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id? }` et renvoie une entrée par clé de requête. Elle conserve l’authentification par jeton de collecteur.
 
-## Évolution
+## Compatibilité
 
-- Les changements additifs sont autorisés en `1.x`.
-- La suppression ou le changement de sens d'un champ exige une nouvelle version majeure.
-- Les anciennes URL valides doivent continuer à s'hydrater autant que raisonnablement possible.
+Les champs d’intelligence, d’inférence, de rentabilité et de notification de rapport restent disponibles. Les anciens champs décrivant des exposants ou des paramètres configurables ne font plus partie du modèle renvoyé.
+
+Les changements de contrat sont additifs ou documentés par cette version 1.1.0.
