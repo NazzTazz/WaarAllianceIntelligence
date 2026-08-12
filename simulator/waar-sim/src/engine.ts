@@ -67,11 +67,12 @@ function roundedUnitLoss(value: number, rng: () => number): number {
   return floorValue + (rng() < value - floorValue ? 1 : 0);
 }
 
-function lossesFor(army: Army, rate: number, rng: () => number): Army {
-  return Object.fromEntries(UNIT_TYPES.map(type => [
-    type,
-    Math.min(army[type], Math.max(0, roundedUnitLoss(army[type] * rate, rng))),
-  ])) as Army;
+function lossesFor(army: Army, rate: number, rng: () => number, defender: boolean): Army {
+  return Object.fromEntries(UNIT_TYPES.map(type => {
+    const rounded = Math.max(0, roundedUnitLoss(army[type] * rate, rng));
+    const multiplied = defender ? rounded * ENGINE.defenderLossMultiplier : rounded;
+    return [type, Math.min(army[type], multiplied)];
+  })) as Army;
 }
 
 const armyCost = (army: Army) => UNIT_TYPES.reduce((sum, type) => sum + army[type] * DEFAULT_STATS[type].cost, 0);
