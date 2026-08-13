@@ -114,6 +114,13 @@ Deno.serve(async (req: Request) => {
           report_id: Number(spy.report_id),
           occurred_at: spy.occurred_at || null,
           observed_at: spy.observed_at || null,
+          target: {
+            id: spy.cible_id == null ? null : Number(spy.cible_id),
+            name: spy.cible || null,
+            population: spy.population == null ? null : Number(spy.population),
+            gold: spy.or_cible == null ? null : Number(spy.or_cible),
+            moral: spy.moral || null,
+          },
         }
         : null;
       const composition = simulation.inference
