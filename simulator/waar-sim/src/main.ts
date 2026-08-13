@@ -72,9 +72,12 @@ function renderResults(rows: ReturnType<typeof runWeatherMonteCarlo>) {
   const wins = rows.filter(row => row.winner === 'a').length;
   const aLosses = rows.map(row => totalUnits(row.attackerLosses));
   const bLosses = rows.map(row => totalUnits(row.defenderLosses));
+  const power = combatPower(combatInput());
   element('result-badge').textContent = `${nf.format(rows.length)} combats`;
   element('result').innerHTML = `
     <div class="metrics">
+      <div class="metric"><span>Attaque A</span><strong class="a-text">${nf.format(power.attack)}</strong></div>
+      <div class="metric"><span>Défense B</span><strong>${nf.format(power.defense)}</strong></div>
       <div class="metric"><span>Victoires A</span><strong class="a-text">${nf.format(wins / rows.length * 100)} %</strong></div>
       <div class="metric"><span>Pertes moyennes A</span><strong>${nf.format(avg(aLosses))}</strong></div>
       <div class="metric"><span>Pertes moyennes B</span><strong>${nf.format(avg(bLosses))}</strong></div>
