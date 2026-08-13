@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inferComposition, simulateSpy } from "../supabase/functions/waar-simulate/simulator.js";
+import { inferComposition, prisonerCaptureRange, simulateSpy } from "../supabase/functions/waar-simulate/simulator.js";
 
 const spy = {
   report_id: 42,
@@ -44,6 +44,21 @@ test("l'inférence conserve la population et les proportions observées", () => 
   assert.equal(result.evidence.total_losses, 100);
 });
 
+test("les prisonniers suivent la formule du moteur Waar", () => {
+  const result = prisonerCaptureRange({
+    soldats: 60,
+    lanciers: 30,
+    archers: 0,
+    chevaliers: 10,
+  });
+
+  assert.equal(result.losses, 100);
+  assert.deepEqual(result.distribution.map(row => row.prisoners), [16, 36, 56, 76, 96]);
+  assert.equal(result.minimum, 16);
+  assert.equal(result.maximum, 96);
+  assert.equal(result.expected, 56);
+});
+
 test("l'API expose les constantes du moteur fixe", () => {
   const result = simulateSpy({
     spy,
@@ -62,6 +77,9 @@ test("l'API expose les constantes du moteur fixe", () => {
   assert.equal(result.simulation.attacker_attack, 600);
   assert.equal(result.simulation.defender_defense, 8720);
   assert.equal(result.inference.composition.soldats, 60);
+  assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [16, 36, 56, 76, 96]);
+  assert.equal(result.simulation.prisoners_won.minimum, 16);
+  assert.equal(result.simulation.prisoners_won.maximum, 96);
 });
 
 test("l'API applique la météo actuelle transmise par WAI", () => {
