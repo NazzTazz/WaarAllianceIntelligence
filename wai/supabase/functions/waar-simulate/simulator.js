@@ -70,6 +70,34 @@ export function targetLosses(combat, targetId) {
   return Object.fromEntries(UNIT_KEYS.map((unit) => [unit, nonNegative(combat[`${prefix}${unit}`])]));
 }
 
+export const COMPOSITION_TEMPLATES = Object.freeze([
+  Object.freeze({ label: "Équilibrée", shares: Object.freeze({ soldats: 0.25, lanciers: 0.25, archers: 0.25, chevaliers: 0.25 }) }),
+  Object.freeze({ label: "Infanterie dominante", shares: Object.freeze({ soldats: 0.55, lanciers: 0.20, archers: 0.15, chevaliers: 0.10 }) }),
+  Object.freeze({ label: "Lanciers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.55, archers: 0.15, chevaliers: 0.10 }) }),
+  Object.freeze({ label: "Archers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.15, archers: 0.55, chevaliers: 0.10 }) }),
+  Object.freeze({ label: "Chevaliers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.15, archers: 0.10, chevaliers: 0.55 }) }),
+]);
+
+function compositionFromShares(total, shares) {
+  const exact = UNIT_KEYS.map((unit) => ({ unit, value: nonNegative(total) * shares[unit] }));
+  const composition = Object.fromEntries(exact.map(({ unit, value }) => [unit, Math.floor(value)]));
+  let remainder = nonNegative(total) - sum(Object.values(composition));
+  for (const { unit } of [...exact].sort((a, b) => (b.value % 1) - (a.value % 1))) {
+    if (remainder-- <= 0) break;
+    composition[unit] += 1;
+  }
+  return composition;
+}
+
+function templateHypotheses(total) {
+  return COMPOSITION_TEMPLATES.map((template) => ({
+    label: template.label,
+    source: "population_only",
+    composition: compositionFromShares(total, template.shares),
+    proportions: template.shares,
+  }));
+}
+
 export function inferComposition(population, combats, targetId, maxCombats = 5) {
   const observationsByReport = new Map();
   for (const combat of combats) {
@@ -92,7 +120,25 @@ export function inferComposition(population, combats, targetId, maxCombats = 5) 
     }
   }
   const evidence = [...observationsByReport.values()].slice(0, maxCombats);
-  if (!evidence.length) return null;
+  if (!evidence.length) {
+    const hypotheses = templateHypotheses(population);
+    return {
+      kind: "hypotheses",
+      origin: "population_only",
+      composition: hypotheses[0].composition,
+      hypotheses,
+      confidence: "faible",
+      proportions: hypotheses[0].proportions,
+      proportions_snapped: false,
+      evidence: {
+        combats: 0,
+        observations: 0,
+        total_losses: 0,
+        report_ids: [],
+        source_player_ids: [],
+      },
+    };
+  }
 
   const totals = Object.fromEntries(UNIT_KEYS.map((unit) => [unit, sum(evidence.map((row) => row.losses[unit]))]));
   const sample = sum(Object.values(totals));
@@ -101,21 +147,17 @@ export function inferComposition(population, combats, targetId, maxCombats = 5) 
   const useSnapped = Math.abs(sum(Object.values(snappedShares)) - 1) < 1e-9
     && UNIT_KEYS.every((unit) => Math.abs(snappedShares[unit] - rawShares[unit]) <= 0.015);
   const shares = useSnapped ? snappedShares : rawShares;
-  const exact = UNIT_KEYS.map((unit) => ({ unit, value: nonNegative(population) * shares[unit] }));
-  const composition = Object.fromEntries(exact.map(({ unit, value }) => [unit, Math.floor(value)]));
-  let remainder = nonNegative(population) - sum(Object.values(composition));
-  for (const { unit } of [...exact].sort((a, b) => (b.value % 1) - (a.value % 1))) {
-    if (remainder-- <= 0) break;
-    composition[unit] += 1;
-  }
-
-  const confidence = sample >= 120 && evidence.length >= 2
-    ? "haute"
-    : sample >= 40
-      ? "moyenne"
-      : "faible";
+  const composition = compositionFromShares(population, shares);
   return {
+    kind: "inferred",
+    origin: "combat_reports",
     composition,
+    hypotheses: [{
+      label: "Reconstruction des combats",
+      source: "combat_reports",
+      composition,
+      proportions: shares,
+    }],
     evidence: {
       combats: evidence.length,
       observations: sum(evidence.map((row) => row.observations)),
@@ -123,7 +165,11 @@ export function inferComposition(population, combats, targetId, maxCombats = 5) 
       report_ids: evidence.map((row) => row.report_id),
       source_player_ids: [...new Set(evidence.flatMap((row) => row.source_player_ids))],
     },
-    confidence,
+    confidence: sample >= 120 && evidence.length >= 2
+      ? "haute"
+      : sample >= 40
+        ? "moyenne"
+        : "faible",
     proportions: shares,
     proportions_snapped: useSnapped,
   };
@@ -150,7 +196,6 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   };
 
   if (!army) return { ...base, status: "unknown", icon: "⚪", label: "Armée de l’attaquant inconnue", reason: "Aucun état d’armée collecté pour cet attaquant." };
-  if (!inferred) return { ...base, status: "unknown", icon: "⚪", label: "Composition inconnue", reason: "Aucun combat exploitable contre cette cible." };
 
   // WAI does not know the target's private combat parameters. The target
   // composition is inferred from shared reports; the fixed engine supplies
@@ -158,8 +203,9 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const normalizedWeather = WEATHER[weather] ? weather : "clear";
   const currentWeather = WEATHER[normalizedWeather];
   const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
-  const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) =>
-    inferred.composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
+  const defenderDefense = compositionDefense(inferred.composition);
+  const compositionDefense = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
+    composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
   )) * MODEL.defenseMoralEvent);
   // L'attaque du camp A est déjà calculée par Waar et inclut ses paramètres
   // connus (notamment la caserne). La recalculer ici produisait un score
@@ -201,6 +247,16 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const expectedNet = expectedLoot - healCost - MODEL.gloryValue;
   const prisonerLosses = ratio > 1 ? defenderLosses : attackerLosses;
   const prisonersWon = prisonerCaptureRange(prisonerLosses);
+  const compositionHypotheses = inferred.hypotheses.map((hypothesis) => {
+    const defense = compositionDefense(hypothesis.composition);
+    return {
+      label: hypothesis.label,
+      source: hypothesis.source,
+      composition: hypothesis.composition,
+      defense,
+      ratio: defense > 0 ? attackerAttack / defense : Infinity,
+    };
+  });
   const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
   const winAttackGap = Math.max(0, defenderDefense * 1.001 - attackerAttack);
   const safeAttackGap = Math.max(0, defenderDefense * MODEL.safeRatio - attackerAttack);
@@ -244,6 +300,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       attacker_loss_rate: attackerLossRate, defender_loss_rate: defenderLossRate,
       attacker_losses: attackerLosses, defender_losses: defenderLosses,
       prisoners_won: prisonersWon,
+      composition_hypotheses: compositionHypotheses,
       heal_cost: healCost, expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
       archers_to_win: archersToWin, ticks_to_win: ticksToWin,
       archers_to_safe_ratio: archersToSafe, ticks_to_safe_ratio: ticksToSafe,
