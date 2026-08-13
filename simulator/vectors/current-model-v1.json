@@ -3,43 +3,46 @@
   "schemaVersion": 2,
   "version": 1,
   "model": {
-    "lossRateAtParity": 0.01246,
-    "winnerExponent": 1.25,
-    "loserExponent": 0.9,
-    "lossCap": 0.15,
-    "variance": 0.07,
-    "infirmaryRate": 0.9
+    "source": "Symfony CombatService::calculateLossesRatio",
+    "lossRateAtParity": 0.012941176470588235,
+    "rate": 0.022,
+    "slope": 7,
+    "rawLossCap": 0.07,
+    "coefficient": 1.7,
+    "lossCap": 0.0411764705882353,
+    "variance": 0,
+    "infirmaryDiscountDivisor": 1.1
   },
   "cases": [
     {
       "id": "parity",
       "ratio": 1,
-      "attackerLossRate": 0.01246,
-      "defenderLossRate": 0.01246
+      "attackerLossRate": 0.012941176470588235,
+      "defenderLossRate": 0.012941176470588235
     },
     {
       "id": "attacker-win",
       "ratio": 1.2,
-      "attackerLossRate": 0.009920680992388676,
-      "defenderLossRate": 0.014681862882289719
+      "attackerLossRate": 0.010784313725490196,
+      "defenderLossRate": 0.01473457675753228
     },
     {
       "id": "attacker-loss-observed",
       "ratio": 0.861,
-      "attackerLossRate": 0.014256575094787808,
-      "defenderLossRate": 0.010334083863863992
+      "attackerLossRate": 0.014395650390510538,
+      "defenderLossRate": 0.01114235294117647
     },
     {
       "id": "reciprocal-win",
       "ratio": 1.4,
-      "attackerLossRate": 0.008181972165501776,
-      "defenderLossRate": 0.016866822493343245
+      "attackerLossRate": 0.009243697478991597,
+      "defenderLossRate": 0.016442577030812325
     },
     {
       "id": "reciprocal-loss",
       "ratio": 0.7142857142857143,
-      "attackerLossRate": 0.016866822493343245,
-      "defenderLossRate": 0.008181972165501776
+      "attackerLossRate": 0.016442577030812325,
+      "defenderLossRate": 0.009243697478991597
     }
   ],
   "combatCases": [
@@ -75,22 +78,22 @@
       "expected": {
         "winner": "a",
         "ratio": 100,
-        "attackerLossRate": 0.000039401979645698,
-        "defenderLossRate": 0.15,
+        "attackerLossRate": 0.00012941176470588234,
+        "defenderLossRate": 0.0411764705882353,
         "attackerLosses": {
-          "soldier": 3,
+          "soldier": 9,
           "lancer": 0,
           "archer": 0,
           "knight": 0
         },
         "defenderLosses": {
-          "soldier": 6,
-          "lancer": 5,
-          "archer": 3,
-          "knight": 2
+          "soldier": 1,
+          "lancer": 2,
+          "archer": 1,
+          "knight": 1
         },
-        "attackerInfirmaryCost": 27,
-        "defenderInfirmaryCost": 1548
+        "attackerInfirmaryCost": 81,
+        "defenderInfirmaryCost": 700
       }
     }
   ]

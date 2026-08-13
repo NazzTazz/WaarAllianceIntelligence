@@ -32,10 +32,10 @@ export const WEATHER: Record<WeatherId, { label: string; emoji: string; unit: Un
 };
 
 export const ENGINE = Object.freeze({
-  attackMoralEvent: 3,
-  defenseMoralEvent: 2,
-  defenderLossMultiplier: 3,
-  infirmaryCostFactor: 0.9,
+  attackMoralEvent: 1,
+  defenseMoralEvent: 1,
+  defenderLossMultiplier: 1,
+  infirmaryDiscountDivisor: 1.1,
   simulationsPerWeather: 500,
 });
 
@@ -45,10 +45,9 @@ export interface CombatInput {
   attackerMoral: number;
   attackerBonus: number;
   attackerBoosted: boolean;
-  /** Optional score supplied by Waar for a snapshot observed at referenceWeather. */
-  attackerPowerOverride?: number;
-  defenderPowerOverride?: number;
-  referenceWeather?: WeatherId;
+  defenderMoral?: number;
+  defenderBonus?: number;
+  defenderBoosted?: boolean;
   weather: WeatherId;
 }
 

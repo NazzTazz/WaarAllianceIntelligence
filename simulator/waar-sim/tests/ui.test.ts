@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 beforeAll(async () => {
+  history.replaceState({}, '', '?a-bonus=1.08&a-barracks-level=10&a-boost=1&a-morale=1.1');
   const html = readFileSync('index.html', 'utf8');
   document.open();
   document.write(html);
@@ -28,6 +29,12 @@ describe('test d’interface du simulateur public', () => {
     for (const id of ['a-soldier', 'a-lancer', 'a-archer', 'a-knight', 'b-soldier', 'b-lancer', 'b-archer', 'b-knight']) {
       expect((document.getElementById(id) as HTMLInputElement).value).toBe('0');
     }
+  });
+
+  it('honore le multiplicateur exact, le moral et le boost transmis par WAI', () => {
+    expect((document.getElementById('a-morale') as HTMLInputElement).value).toBe('1.1');
+    expect((document.getElementById('a-boost') as HTMLInputElement).checked).toBe(true);
+    expect(document.getElementById('context-note')?.textContent).toContain('caserne A ×1.080');
   });
 
   it('recalcule la composition PNJ à partir de la population', () => {

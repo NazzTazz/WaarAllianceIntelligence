@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migrationUrl = new URL("../migrations/20260809082000_wai_v2_schema.sql", import.meta.url);
+const combatModifiersMigrationUrl = new URL("../migrations/20260814090000_army_combat_modifiers.sql", import.meta.url);
 const tables = [
   "ingestion_credentials", "ingestion_credential_scopes", "raw_events_v2", "observation_conflicts_v2", "combat_reports_v2",
   "spy_reports_v2", "army_snapshots_v2", "mine_snapshots_v2", "player_knowledge_v2",
@@ -34,4 +35,12 @@ test("migration enforces event identity, alliance scope, and credential hashing"
   assert.match(sql, /primary key \(source_player_id, report_id\)/i);
   assert.match(sql, /alliance_key text not null check/i);
   assert.match(sql, /token_hash ~ '\^\[0-9a-f\]\{64\}\$'/i);
+});
+
+test("army combat modifiers are persisted with unambiguous morale semantics", async () => {
+  const sql = await readFile(combatModifiersMigrationUrl, "utf8");
+  assert.match(sql, /add column if not exists boosted boolean not null default false/i);
+  assert.match(sql, /add column if not exists barracks_level bigint/i);
+  assert.match(sql, /add column if not exists barracks_multiplier numeric\(8, 4\) not null default 1/i);
+  assert.match(sql, /update public\.army_snapshots_v2 set moral = null/i);
 });

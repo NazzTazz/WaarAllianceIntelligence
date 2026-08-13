@@ -53,10 +53,10 @@ test("les prisonniers suivent la formule du moteur Waar", () => {
   });
 
   assert.equal(result.losses, 100);
-  assert.deepEqual(result.distribution.map(row => row.prisoners), [16, 36, 56, 76, 96]);
-  assert.equal(result.minimum, 16);
-  assert.equal(result.maximum, 96);
-  assert.equal(result.expected, 56);
+  assert.deepEqual(result.distribution.map(row => row.prisoners), [8, 18, 28, 38, 48]);
+  assert.equal(result.minimum, 8);
+  assert.equal(result.maximum, 48);
+  assert.equal(result.expected, 28);
 });
 
 test("l'API expose les constantes du moteur fixe", () => {
@@ -68,14 +68,14 @@ test("l'API expose les constantes du moteur fixe", () => {
   });
 
   assert.equal(result.simulation.weather, "clear");
-  assert.equal(result.model.attackMoralEvent, 3);
-  assert.equal(result.model.defenseMoralEvent, 2);
-  assert.equal(result.model.defenderLossMultiplier, 3);
-  assert.equal(result.model.infirmaryCostFactor, 0.9);
+  assert.equal(result.model.attackMoralEvent, 1);
+  assert.equal(result.model.defenseMoralEvent, 1);
+  assert.equal(result.model.defenderLossMultiplier, 1);
+  assert.equal(result.model.infirmaryDiscountDivisor, 1.1);
   assert.equal(result.model.winnerRatioExponent, undefined);
   assert.equal(result.model.loserRatioExponent, undefined);
-  assert.equal(result.simulation.attacker_attack, 600);
-  assert.equal(result.simulation.defender_defense, 8720);
+  assert.equal(result.simulation.attacker_attack, 200);
+  assert.equal(result.simulation.defender_defense, 4796);
   assert.deepEqual(result.attacker, {
     id: 123,
     name: "Nazz",
@@ -83,14 +83,14 @@ test("l'API expose les constantes du moteur fixe", () => {
     lanciers: 10,
     archers: 0,
     chevaliers: 0,
-    attack: 0,
+    attack: 200,
     observed_at: "2026-08-12T00:00:00Z",
   });
   assert.ok(result.simulation.heal_cost >= 0);
   assert.equal(result.inference.composition.soldats, 60);
-  assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [16, 36, 56, 76, 96]);
-  assert.equal(result.simulation.prisoners_won.minimum, 16);
-  assert.equal(result.simulation.prisoners_won.maximum, 96);
+  assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [8, 18, 28, 38, 48]);
+  assert.equal(result.simulation.prisoners_won.minimum, 8);
+  assert.equal(result.simulation.prisoners_won.maximum, 48);
 });
 
 test("l'API applique la météo actuelle transmise par WAI", () => {
@@ -103,8 +103,8 @@ test("l'API applique la météo actuelle transmise par WAI", () => {
   });
 
   assert.equal(result.simulation.weather, "heat");
-  assert.equal(result.simulation.attacker_attack, 450);
-  assert.equal(result.simulation.defender_defense, 7970);
+  assert.equal(result.simulation.attacker_attack, 150);
+  assert.equal(result.simulation.defender_defense, 4383);
 });
 
 test("l'API propose des compositions-types quand aucun combat n'est disponible", () => {

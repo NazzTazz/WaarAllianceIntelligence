@@ -12,7 +12,7 @@ WAI est le produit qui relie les informations observées dans le jeu, l'API serv
 | wai/supabase/functions/ | API WAI : ingestion, statut et simulation | Supabase Edge Functions |
 | simulator/waar-sim/ | Interface publique du simulateur | Vercel |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
-| simulator/waar-lab/ et legacy/ | Comparaison historique et expérimentation non publique | Archives de référence |
+| simulator/waar-lab/ et legacy/ | Reproduction du moteur courant et expérimentation non publique | Laboratoire de référence |
 
 ## Simulateur public
 
@@ -47,7 +47,7 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - wai/supabase/functions/waar-simulate/ est l'implémentation serveur.
 - simulator/waar-sim/ est l'implémentation publique côté navigateur.
 - Les vecteurs de simulator/ et les tests associés protègent leur cohérence.
-- Les snapshots du laboratoire sont historiques et ne sont pas des sources actives.
+- Le preset « Moteur actuel Symfony » du laboratoire reproduit la courbe vérifiée ; les autres presets restent expérimentaux et ne sont pas des sources métier.
 - GitHub, ses Issues et ses PR portent l'état partagé du code et de la documentation.
 
 ## Frontières actuelles

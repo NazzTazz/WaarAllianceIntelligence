@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
 
     const targetIds = [...new Set(requests.map(({ targetId }) => targetId))];
     const [{ data: armyRows, error: armyError }, { data: mineRows, error: mineError }, { data: playerRows, error: playerError }] = await Promise.all([
-      supabase.from("army_snapshots_v2").select("source_player_id,alliance_key,observed_at,or_disponible,glwaare,soldats,lanciers,archers,chevaliers,attaque,defense,moral")
+      supabase.from("army_snapshots_v2").select("source_player_id,alliance_key,observed_at,or_disponible,glwaare,soldats,lanciers,archers,chevaliers,attaque,defense,moral,boosted,barracks_level,barracks_multiplier")
         .in("source_player_id", attackerIds).eq("alliance_key", scope.alliance_key).order("observed_at", { ascending: false }),
       supabase.from("mine_snapshots_v2").select("source_player_id,alliance_key,observed_at,production_h,production_prisonniers_h")
         .in("source_player_id", attackerIds).eq("alliance_key", scope.alliance_key).order("observed_at", { ascending: false }),

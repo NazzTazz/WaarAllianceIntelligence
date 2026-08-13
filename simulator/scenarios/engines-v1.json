@@ -4,6 +4,6 @@
   "version": 1,
   "engines": [
     { "id": "public-current", "adapter": "waar-sim", "model": "current-model-v1", "overrides": { "stochastic": false } },
-    { "id": "lab-inferred", "adapter": "waar-lab", "preset": "inferred", "overrides": { "variance": 0 } }
+    { "id": "lab-current", "adapter": "waar-lab", "preset": "inferred", "overrides": { "variance": 0 } }
   ]
 }

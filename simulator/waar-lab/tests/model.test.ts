@@ -1,23 +1,18 @@
 import { describe, expect, it } from "vitest";
 import vectors from "../../vectors/current-model-v1.json";
-import { attackPower, defensePower, normalizeConfig, simulate } from "../src/model";
+import { attackPower, currentLossRate, defensePower, normalizeConfig, simulate } from "../src/model";
 import { inferredPreset, initialAttacker, initialDefender, tacticalPreset } from "../src/presets";
 
-describe("preset moteur actuel inféré", () => {
+describe("preset moteur actuel Symfony", () => {
   it("reprend les constantes canoniques", () => {
     expect(inferredPreset.parityLoss / 100).toBe(vectors.model.lossRateAtParity);
-    expect(inferredPreset.winnerExponent).toBe(vectors.model.winnerExponent);
-    expect(inferredPreset.loserExponent).toBe(vectors.model.loserExponent);
-    expect(inferredPreset.lossCap / 100).toBe(vectors.model.lossCap);
+    expect(inferredPreset.lossModel).toBe("symfony-current");
+    expect(inferredPreset.lossCap / 100).toBeCloseTo(vectors.model.lossCap, 15);
   });
 
   it.each(vectors.cases)("reproduit le vecteur $id", ({ ratio, attackerLossRate, defenderLossRate }) => {
-    const gap = Math.max(ratio, 1 / ratio);
-    const attackerWins = ratio > 1;
-    const winner = vectors.model.lossRateAtParity / gap ** vectors.model.winnerExponent;
-    const loser = Math.min(vectors.model.lossCap, vectors.model.lossRateAtParity * gap ** vectors.model.loserExponent);
-    expect(attackerWins ? winner : loser).toBeCloseTo(attackerLossRate, 12);
-    expect(attackerWins ? loser : winner).toBeCloseTo(defenderLossRate, 12);
+    expect(currentLossRate(1 / ratio)).toBeCloseTo(attackerLossRate, 12);
+    expect(currentLossRate(ratio)).toBeCloseTo(defenderLossRate, 12);
   });
 });
 
@@ -28,9 +23,9 @@ describe("simulation reproductible", () => {
     expect(second).toEqual(first);
   });
 
-  it("conserve les puissances attendues du preset legacy", () => {
-    expect(attackPower(initialAttacker, initialDefender, inferredPreset).total).toBeCloseTo(227177.5, 6);
-    expect(defensePower(initialDefender, inferredPreset)).toBeCloseTo(185927.4, 6);
+  it("conserve les puissances unitaires du moteur Symfony", () => {
+    expect(attackPower(initialAttacker, initialDefender, inferredPreset).total).toBeCloseTo(181742, 6);
+    expect(defensePower(initialDefender, inferredPreset)).toBeCloseTo(206586, 6);
   });
 });
 

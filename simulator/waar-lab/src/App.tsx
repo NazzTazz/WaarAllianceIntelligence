@@ -271,9 +271,12 @@ export default function App() {
       <div className="hero">
         <div><h1>Waar Engine Lab</h1></div>
         <div className="formula-card">
-          <span>RÉSOLUTION ACTIVE</span><code>g = max(r, 1 / r)</code>
+          <span>RÉSOLUTION ACTIVE</span>{config.lossModel === "symfony-current" ? <>
+          <code>p(r≤1) = r × 0,022 / 1,7</code>
+          <code>p(r&gt;1) = min(−1/(r+7)+0,147; 0,07) / 1,7</code>
+          </> : <><code>g = max(r, 1 / r)</code>
           <code>pertes gagnant = k / g<sup>{config.winnerExponent}</sup></code>
-          <code>pertes perdant = k × g<sup>{config.loserExponent}</sup></code>
+          <code>pertes perdant = k × g<sup>{config.loserExponent}</sup></code></>}
           <small>{config.logisticOutcome ? "Issue probabiliste (courbe logistique)" : "Issue déterministe au seuil r > 1"}</small>
         </div>
       </div>
@@ -305,7 +308,7 @@ export default function App() {
         <section className="settings-card">
           <div className="section-title"><div><h2>Preset et identité</h2><p>Le preset courant reste entièrement éditable.</p></div></div>
           <label>Preset<select defaultValue="inferred" onChange={(event) => { const next = presets[event.target.value as keyof typeof presets]; setConfig(structuredClone(next)); setResult(null); setStatus(`Preset « ${next.name} » chargé`); }}>
-            <option value="inferred">Moteur actuel inféré</option><option value="neutral">Bac à sable neutre</option><option value="tactical">Prototype tactique V2</option>
+            <option value="inferred">Moteur actuel Symfony</option><option value="neutral">Bac à sable neutre</option><option value="tactical">Prototype tactique V2</option>
           </select></label>
           <label>Nom de la variante<input value={config.name} onChange={(event) => updateConfig({ name: event.target.value })} /></label>
           <button className="ghost" onClick={() => { setBaselineConfig(structuredClone(config)); setStatus("Référence A/B mise à jour"); }}>Définir comme référence A/B</button>
@@ -317,19 +320,19 @@ export default function App() {
           <label>Puissance d’une ExtraBall<NumberField value={config.extraBallPower} suffix="%" onChange={(value) => updateConfig({ extraBallPower: value })} /></label>
         </section>
         <section className="settings-card">
-          <div className="section-title"><div><h2>Pertes</h2><p>Loi réciproque centrée sur la parité.</p></div></div>
+          <div className="section-title"><div><h2>Pertes</h2><p>{config.lossModel === "symfony-current" ? "Courbe exacte du CombatService Symfony." : "Loi expérimentale réciproque centrée sur la parité."}</p></div></div>
           <label>Taux à parité<NumberField value={config.parityLoss} step={0.001} suffix="%" onChange={(value) => updateConfig({ parityLoss: value })} /></label>
           <label>Exposant gagnant<NumberField value={config.winnerExponent} step={0.05} onChange={(value) => updateConfig({ winnerExponent: value })} /></label>
           <label>Exposant perdant<NumberField value={config.loserExponent} step={0.05} onChange={(value) => updateConfig({ loserExponent: value })} /></label>
           <label>Plafond de pertes<NumberField value={config.lossCap} step={0.5} suffix="%" onChange={(value) => updateConfig({ lossCap: value })} /></label>
           <label>Variance<NumberField value={config.variance} step={0.5} suffix="± %" onChange={(value) => updateConfig({ variance: value })} /></label>
-          <label>Récupération infirmerie<NumberField value={config.infirmary} suffix="%" onChange={(value) => updateConfig({ infirmary: clamp(value, 0, 100) })} /></label>
+          <label>Part du coût de soin<NumberField value={config.infirmary} suffix="%" onChange={(value) => updateConfig({ infirmary: clamp(value, 0, 100) })} /></label>
         </section>
         <section className="settings-card">
           <div className="section-title"><div><h2>Issue du combat</h2><p>Seuil strict actuel ou frontière probabiliste.</p></div></div>
           <label className="switch"><input type="checkbox" checked={config.logisticOutcome} onChange={(event) => updateConfig({ logisticOutcome: event.target.checked })} /><span /><div><strong>Courbe logistique</strong><small>Permet les surprises près de la parité</small></div></label>
           <label className={config.logisticOutcome ? "" : "muted"}>Raideur de la frontière<NumberField value={config.logisticSteepness} onChange={(value) => updateConfig({ logisticSteepness: value })} /></label>
-          <div className="callout"><strong>Preset inféré</strong><p>Loi asymétrique canonique : gagnant k / g^1,25, perdant k × g^0,90, victoire au seuil strict. Les contres et ExtraBall sont neutres.</p></div>
+          <div className="callout"><strong>Preset Symfony</strong><p>Courbe de pertes issue du CombatService : taux 0,022, pente 7, plafond 0,07 et coefficient 1,7. Victoire au seuil strict ; contres et ExtraBall neutres.</p></div>
         </section>
       </div>}
 

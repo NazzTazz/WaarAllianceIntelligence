@@ -3,6 +3,8 @@ import {
   calculateLossRate,
   combatPower,
   npcComposition,
+  simulateCombat,
+  totalUnits,
 } from '../waar-sim/src/engine';
 import { DEFAULT_STATS, WEATHER, UNIT_TYPES } from '../waar-sim/src/model';
 // The WAI function is plain JavaScript by design (it also runs in Supabase Edge Functions).
@@ -15,6 +17,11 @@ import {
   UNIT_STATS,
   WEATHER as WAI_WEATHER,
 } from '../../wai/supabase/functions/waar-simulate/simulator.js';
+import engineCatalog from './engines-v1.json';
+import scenarioCatalog from './scenarios-v1.json';
+import { validateCatalogs } from './schema';
+import { simulate } from '../waar-lab/src/model';
+import { inferredPreset } from '../waar-lab/src/presets';
 
 const PUBLIC_TO_WAI = {
   soldier: 'soldats',
@@ -126,6 +133,54 @@ describe('waar-sim / WAI parity', () => {
         calculateLossRate(publicResult.attack / publicResult.defense),
         12,
       );
+    }
+  });
+});
+
+describe('catalogue de non-régression du moteur courant', () => {
+  it('valide le schéma et les deux issues avec waar-sim et le Lab', () => {
+    validateCatalogs(engineCatalog, scenarioCatalog);
+    const average = (values) => values.reduce((total, value) => total + value, 0) / values.length;
+
+    for (const scenario of scenarioCatalog.scenarios) {
+      const rows = Array.from({ length: scenario.iterations }, (_, index) => simulateCombat({
+        attacker: scenario.attacker,
+        defender: scenario.defender,
+        attackerMoral: 1,
+        attackerBonus: 1,
+        attackerBoosted: false,
+        weather: scenario.weather,
+      }, `${scenario.seed}:${index}`));
+      const publicActual = {
+        winnerRate: average(rows.map((row) => Number(row.winner === 'a'))),
+        ratio: rows[0].ratio,
+        meanAttackerLosses: average(rows.map((row) => totalUnits(row.attackerLosses))),
+        meanDefenderLosses: average(rows.map((row) => totalUnits(row.defenderLosses))),
+        meanAttackerCost: average(rows.map((row) => row.attackerInfirmaryCost)),
+        meanDefenderCost: average(rows.map((row) => row.defenderInfirmaryCost)),
+        sampleAttackerLosses: rows[0].attackerLosses,
+        sampleDefenderLosses: rows[0].defenderLosses,
+      };
+      const labResult = simulate(scenario.attacker, scenario.defender, inferredPreset, scenario.iterations, scenario.seed);
+      const labActual = {
+        winnerRate: labResult.wins,
+        ratio: labResult.ratio,
+        meanAttackerLosses: labResult.meanA,
+        meanDefenderLosses: labResult.meanB,
+        meanAttackerCost: labResult.costA,
+        meanDefenderCost: labResult.costB,
+        sampleAttackerLosses: labResult.sampleA,
+        sampleDefenderLosses: labResult.sampleB,
+      };
+
+      for (const [engine, actual] of [['public-current', publicActual], ['lab-current', labActual]]) {
+        const expected = scenario.expected[engine];
+        for (const key of ['winnerRate', 'ratio', 'meanAttackerLosses', 'meanDefenderLosses', 'meanAttackerCost', 'meanDefenderCost']) {
+          expect(actual[key]).toBeCloseTo(expected[key], 12);
+        }
+        expect(actual.sampleAttackerLosses).toEqual(expected.sampleAttackerLosses);
+        expect(actual.sampleDefenderLosses).toEqual(expected.sampleDefenderLosses);
+      }
     }
   });
 });

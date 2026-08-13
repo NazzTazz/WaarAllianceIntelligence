@@ -130,7 +130,8 @@
     return { id, name: alliance.name, key: id ? `id:${id}` : null };
   }
 
-  const BARRACKS_ATTACK_PER_LEVEL = 0.0075;
+  const BARRACKS_BASE_ATTACK = 1.03;
+  const BARRACKS_ATTACK_PER_LEVEL = 0.005;
 
   function allianceBarracksFrom(doc) {
     const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong')]
@@ -146,28 +147,15 @@
       return { level, multiplier: 1 + percent / 100, percent, source: 'alliance' };
     }
     if (level !== null) {
+      const multiplier = BARRACKS_BASE_ATTACK + level * BARRACKS_ATTACK_PER_LEVEL;
       return {
         level,
-        multiplier: 1 + level * BARRACKS_ATTACK_PER_LEVEL,
-        percent: level * BARRACKS_ATTACK_PER_LEVEL * 100,
+        multiplier,
+        percent: (multiplier - 1) * 100,
         source: 'alliance'
       };
     }
     return null;
-  }
-
-  function barracksFromArmy(army) {
-    if (!army?.attaque) return null;
-    const powers = { soldats: 6, lanciers: 20, archers: 60, chevaliers: 350 };
-    const baseAttack = Object.entries(powers)
-      .reduce((total, [unit, power]) => total + (army[unit] ?? 0) * power, 0);
-    const moraleFactor = 1 + Math.max(0, army.moral ?? 0) / 1000;
-    if (!baseAttack || !moraleFactor) return null;
-    const measured = army.attaque / baseAttack / moraleFactor;
-    const level = Math.max(0, Math.round((measured - 1) / BARRACKS_ATTACK_PER_LEVEL));
-    const multiplier = 1 + level * BARRACKS_ATTACK_PER_LEVEL;
-    if (Math.abs(measured - multiplier) > 0.001) return null;
-    return { level, multiplier, percent: level * BARRACKS_ATTACK_PER_LEVEL * 100, source: 'army' };
   }
 
   function storageKey(prefix, playerId) {
@@ -203,9 +191,11 @@
   }
 
   const WEATHER_IDS = new Map([
-    ['beau temps', 'clear'], ['nuageux', 'cloudy'], ['ensoleillé', 'sunny'],
+    ['beau temps', 'clear'], ['froid mordant', 'cold'], ['blizzard', 'blizzard'],
+    ['canicule', 'heat'], ['ensoleillé', 'sunny'], ['nuageux', 'cloudy'],
+    ['tempête', 'storm'], ['vents violents', 'wind'],
     ['pluies éparses', 'rain'], ['pluies diluviennes', 'downpour'],
-    ['vents violents', 'wind'], ['blizzard', 'blizzard']
+    ['orages', 'thunderstorm']
   ]);
 
   function weatherId(label) {
@@ -381,7 +371,15 @@
     };
     data.attaque = stat('attaque');
     data.defense = stat('défense');
-    data.moral = number(doc.querySelector('.progress-bar[role="progressbar"]')?.getAttribute('aria-valuenow'));
+    const moralBar = doc.querySelector('.progress-bar[role="progressbar"]');
+    const moralProgress = number(moralBar?.getAttribute('aria-valuenow'));
+    const moralMinimum = number(moralBar?.getAttribute('aria-valuemin'));
+    const moralRange = number(moralBar?.getAttribute('aria-valuemax'));
+    data.moral_progress = moralProgress;
+    data.moral = moralProgress !== null && moralMinimum !== null && moralRange !== null
+      ? moralMinimum + moralProgress * moralRange / 100
+      : null;
+    data.boosted = Boolean(doc.querySelector('.fond_boost'));
     if (UNITS.some(unit => data[unit] === null)) throw new Error('Structure de la page Armée non reconnue');
     return data;
   }
@@ -549,14 +547,12 @@
       params.set(`a-${key}`, String(sourceArmy?.[unit] ?? 0));
       params.set(`b-${key}`, String(result.inference?.composition?.[unit] ?? 0));
     }
-    if (result.attacker?.attack !== null && result.attacker?.attack !== undefined) {
-      params.set('a-attack', String(result.attacker.attack));
-    }
     if (result.simulation?.defender_defense !== null && result.simulation?.defender_defense !== undefined) {
       params.set('b-defense', String(result.simulation.defender_defense));
     }
-    params.set('a-morale', String(1 + Math.max(0, sourceArmy?.moral ?? 0) / 1000));
+    params.set('a-morale', String(Math.max(0, Number(sourceArmy?.moral) || 100) / 100));
     params.set('a-bonus', String(sourceBarracks?.multiplier ?? 1));
+    params.set('a-boost', sourceArmy?.boosted ? '1' : '0');
     if (sourceBarracks?.level !== null && sourceBarracks?.level !== undefined) {
       params.set('a-barracks-level', String(sourceBarracks.level));
     }
@@ -1905,7 +1901,7 @@
       }
       const allianceDoc = await fetchDocument('/alliance', current.id);
       sourceAlliance = allianceFrom(allianceDoc, current);
-      sourceBarracks = allianceBarracksFrom(allianceDoc) || state.lastBarracks || null;
+      sourceBarracks = allianceBarracksFrom(allianceDoc);
       if (sourceAlliance.name && !sourceAlliance.id) {
         try {
           const rankingDoc = await fetchDocument('/classement/alliances', current.id);
@@ -1919,6 +1915,9 @@
           }
         }
         if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
+      }
+      if (!sourceBarracks && state.lastAlliance?.key === sourceAlliance.key && state.lastBarracks?.source === 'alliance') {
+        sourceBarracks = state.lastBarracks;
       }
       state.lastAlliance = sourceAlliance;
       sourcePlayer = current;
@@ -1934,8 +1933,12 @@
       state.journalBackfillComplete = journalResult.backfillComplete;
       const armyData = parseArmyData(army);
       sourceArmy = armyData;
-      sourceBarracks = sourceBarracks || barracksFromArmy(armyData);
+      if (!sourceBarracks && !sourceAlliance.id) {
+        sourceBarracks = { level: null, multiplier: 1, percent: 0, source: 'solo' };
+      }
       if (sourceBarracks) state.lastBarracks = sourceBarracks;
+      armyData.barracks_level = sourceBarracks?.level ?? null;
+      armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
       sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
       if (sourceWeather) state.lastWeather = sourceWeather;
       state.lastArmyData = armyData;

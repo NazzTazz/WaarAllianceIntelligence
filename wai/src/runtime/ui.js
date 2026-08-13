@@ -6,14 +6,12 @@
       params.set(`a-${key}`, String(sourceArmy?.[unit] ?? 0));
       params.set(`b-${key}`, String(result.inference?.composition?.[unit] ?? 0));
     }
-    if (result.attacker?.attack !== null && result.attacker?.attack !== undefined) {
-      params.set('a-attack', String(result.attacker.attack));
-    }
     if (result.simulation?.defender_defense !== null && result.simulation?.defender_defense !== undefined) {
       params.set('b-defense', String(result.simulation.defender_defense));
     }
-    params.set('a-morale', String(1 + Math.max(0, sourceArmy?.moral ?? 0) / 1000));
+    params.set('a-morale', String(Math.max(0, Number(sourceArmy?.moral) || 100) / 100));
     params.set('a-bonus', String(sourceBarracks?.multiplier ?? 1));
+    params.set('a-boost', sourceArmy?.boosted ? '1' : '0');
     if (sourceBarracks?.level !== null && sourceBarracks?.level !== undefined) {
       params.set('a-barracks-level', String(sourceBarracks.level));
     }

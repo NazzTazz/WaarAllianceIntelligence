@@ -23,16 +23,20 @@ Le simulateur conserve :
 
 Le camp B est une cible : ses paramètres privés, sa caserne, son boost et son moral ne sont pas inventés.
 
-## 2026-08-09 — Loi du moteur de combat actuel
+## 2026-08-14 — Loi du moteur de combat actuel
 
-Statut : décidé et confirmé par les données WAI.
+Statut : confirmé dans `ArmeeService`, `CombatService`, `AllianceService` et les paramètres SQL du moteur Symfony.
 
-- g = max(r, 1/r) ;
-- pertes du gagnant : k / g^1,25 ;
-- pertes du perdant : k × g^0,90 ;
-- k = 1,246 % ;
-- plafond de pertes : 15 % ;
-- récupération d'infirmerie : 90 % du coût des pertes.
+- attaque : somme des attaques unitaires × météo × moral × caserne × boost ;
+- défense : somme des défenses unitaires × météo × moral × boost ;
+- caserne : `1,03 + niveau × 0,005` (ou `1` sans alliance) ;
+- ratio de pertes `r ≤ 1` : `r × 0,022 / 1,7` ;
+- ratio de pertes `r > 1` : `min(-1/(r+7) + 0,147 ; 0,07) / 1,7` ;
+- plafond effectif de pertes : `0,07 / 1,7`, soit environ 4,118 % ;
+- arrondi unitaire : tirage entier entre le plancher et le plafond de `perte × 1000`, puis choix du plancher ou plafond de la perte comme dans `calculateUnitLoss` ;
+- soin d'infirmerie : coût d'achat divisé par `1,1`, puis tronqué (remise de 10 % dans `InfirmerieService`).
+
+Les multiplicateurs d'événement attaque, défense et pertes du défenseur valent actuellement `1` dans le dump SQL de production. Ils ne sont pas assimilés à des constantes historiques.
 
 Les mêmes règles sont appliquées par simulator/waar-sim et par wai/supabase/functions/waar-simulate.
 
@@ -43,6 +47,7 @@ Statut : décidé.
 - WAI transmet la météo actuelle lorsqu'elle est connue.
 - WAI ne transmet pas les prévisions.
 - Le simulateur peut comparer les météos via ses simulations parallèles.
+- Le libellé météo public ne révèle pas le taux d'impact exact stocké côté serveur. Les facteurs par catégorie restent donc une estimation documentée (0,75 pour une météo sévère, 0,875 pour une météo modérée).
 - La recherche d'un créneau favorable reste à la charge du joueur.
 
 ## 2026-08-13 — Dépôt et collaboration

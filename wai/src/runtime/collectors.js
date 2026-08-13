@@ -27,9 +27,11 @@
   }
 
   const WEATHER_IDS = new Map([
-    ['beau temps', 'clear'], ['nuageux', 'cloudy'], ['ensoleillé', 'sunny'],
+    ['beau temps', 'clear'], ['froid mordant', 'cold'], ['blizzard', 'blizzard'],
+    ['canicule', 'heat'], ['ensoleillé', 'sunny'], ['nuageux', 'cloudy'],
+    ['tempête', 'storm'], ['vents violents', 'wind'],
     ['pluies éparses', 'rain'], ['pluies diluviennes', 'downpour'],
-    ['vents violents', 'wind'], ['blizzard', 'blizzard']
+    ['orages', 'thunderstorm']
   ]);
 
   function weatherId(label) {
@@ -205,7 +207,15 @@
     };
     data.attaque = stat('attaque');
     data.defense = stat('défense');
-    data.moral = number(doc.querySelector('.progress-bar[role="progressbar"]')?.getAttribute('aria-valuenow'));
+    const moralBar = doc.querySelector('.progress-bar[role="progressbar"]');
+    const moralProgress = number(moralBar?.getAttribute('aria-valuenow'));
+    const moralMinimum = number(moralBar?.getAttribute('aria-valuemin'));
+    const moralRange = number(moralBar?.getAttribute('aria-valuemax'));
+    data.moral_progress = moralProgress;
+    data.moral = moralProgress !== null && moralMinimum !== null && moralRange !== null
+      ? moralMinimum + moralProgress * moralRange / 100
+      : null;
+    data.boosted = Boolean(doc.querySelector('.fond_boost'));
     if (UNITS.some(unit => data[unit] === null)) throw new Error('Structure de la page Armée non reconnue');
     return data;
   }

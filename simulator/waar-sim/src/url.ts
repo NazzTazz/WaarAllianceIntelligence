@@ -10,9 +10,9 @@ export interface HydratedQuery {
   defenderMorale?: number;
   attackerBonus?: number;
   defenderBonus?: number;
+  attackerBoosted: boolean;
+  defenderBoosted: boolean;
   attackerBarracksLevel?: number;
-  attackerPower?: number;
-  defenderPower?: number;
   defenderNpc: boolean;
   defenderPopulation?: number;
   weather?: WeatherId;
@@ -39,9 +39,9 @@ export function parseSimulatorQuery(search: string): HydratedQuery {
     ...(positiveNumber(query.get('b-morale')) !== undefined ? { defenderMorale: positiveNumber(query.get('b-morale')) } : {}),
     ...(positiveNumber(query.get('a-bonus')) !== undefined ? { attackerBonus: positiveNumber(query.get('a-bonus')) } : {}),
     ...(positiveNumber(query.get('b-bonus')) !== undefined ? { defenderBonus: positiveNumber(query.get('b-bonus')) } : {}),
+    attackerBoosted: query.get('a-boost') === '1',
+    defenderBoosted: query.get('b-boost') === '1',
     ...(nonNegativeInteger(query.get('a-barracks-level')) !== undefined ? { attackerBarracksLevel: nonNegativeInteger(query.get('a-barracks-level')) } : {}),
-    ...(nonNegativeInteger(query.get('a-attack')) !== undefined ? { attackerPower: nonNegativeInteger(query.get('a-attack')) } : {}),
-    ...(nonNegativeInteger(query.get('b-defense')) !== undefined ? { defenderPower: nonNegativeInteger(query.get('b-defense')) } : {}),
     defenderNpc: query.get('b-npc') === '1',
     ...(nonNegativeInteger(query.get('b-population')) !== undefined ? { defenderPopulation: nonNegativeInteger(query.get('b-population')) } : {}),
     ...(weather && weather in WEATHER ? { weather: weather as WeatherId } : {}),

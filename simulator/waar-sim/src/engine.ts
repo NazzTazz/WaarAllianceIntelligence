@@ -45,37 +45,32 @@ const weatherFactor = (weather: WeatherId, type: UnitType) => {
 };
 
 function rawCombatPower(input: CombatInput, weather: WeatherId) {
-  const attack = UNIT_TYPES.reduce((sum, type) =>
+  const defenderMoral = input.defenderMoral ?? 1;
+  const defenderBoost = input.defenderBoosted ? 2 : 1;
+  const attack = Math.trunc(UNIT_TYPES.reduce((sum, type) =>
     sum + input.attacker[type] * DEFAULT_STATS[type].attack * weatherFactor(weather, type), 0)
-    * input.attackerMoral * ENGINE.attackMoralEvent * input.attackerBonus * (input.attackerBoosted ? 2 : 1);
-  const defense = UNIT_TYPES.reduce((sum, type) =>
+    * input.attackerMoral * ENGINE.attackMoralEvent * input.attackerBonus * (input.attackerBoosted ? 2 : 1));
+  const defense = Math.trunc(UNIT_TYPES.reduce((sum, type) =>
     sum + input.defender[type] * DEFAULT_STATS[type].defense * weatherFactor(weather, type), 0)
-    * ENGINE.defenseMoralEvent;
+    * defenderMoral * ENGINE.defenseMoralEvent * defenderBoost);
   return { attack, defense };
 }
 
 export function combatPowers(input: CombatInput) {
   const raw = rawCombatPower(input, input.weather);
-  const referenceWeather = input.referenceWeather ?? input.weather;
-  const reference = rawCombatPower(input, referenceWeather);
-  const attack = input.attackerPowerOverride !== undefined && reference.attack > 0
-    ? input.attackerPowerOverride * raw.attack / reference.attack
-    : raw.attack;
-  const defense = input.defenderPowerOverride !== undefined && reference.defense > 0
-    ? input.defenderPowerOverride * raw.defense / reference.defense
-    : raw.defense;
   const attackerDefense = UNIT_TYPES.reduce((sum, type) =>
     sum + input.attacker[type] * DEFAULT_STATS[type].defense * weatherFactor(input.weather, type), 0)
-    * ENGINE.defenseMoralEvent;
+    * input.attackerMoral * ENGINE.defenseMoralEvent * (input.attackerBoosted ? 2 : 1);
   const defenderAttack = UNIT_TYPES.reduce((sum, type) =>
     sum + input.defender[type] * DEFAULT_STATS[type].attack * weatherFactor(input.weather, type), 0)
-    * ENGINE.attackMoralEvent;
+    * (input.defenderMoral ?? 1) * ENGINE.attackMoralEvent * (input.defenderBonus ?? 1)
+    * (input.defenderBoosted ? 2 : 1);
   return {
-    attackerAttack: attack,
+    attackerAttack: raw.attack,
     attackerDefense,
     defenderAttack,
-    defenderDefense: defense,
-    ratio: defense > 0 ? attack / defense : Infinity,
+    defenderDefense: raw.defense,
+    ratio: raw.defense > 0 ? raw.attack / raw.defense : Infinity,
   };
 }
 
@@ -92,8 +87,11 @@ export function calculateLossRate(ratio: number): number {
 }
 
 function roundedUnitLoss(value: number, rng: () => number): number {
-  const floorValue = Math.floor(value);
-  return floorValue + (rng() < value - floorValue ? 1 : 0);
+  const scaled = value * 1000;
+  const lower = Math.floor(scaled);
+  const upper = Math.ceil(scaled);
+  const draw = lower + Math.floor(rng() * (upper - lower + 1));
+  return draw < scaled ? Math.ceil(value) : Math.floor(value);
 }
 
 function lossesFor(army: Army, rate: number, rng: () => number, defender: boolean): Army {
@@ -129,8 +127,8 @@ export function simulateCombat(input: CombatInput, seed: string): SimulationResu
     defenderLossRate: defenderRate,
     attackerLosses,
     defenderLosses,
-    attackerInfirmaryCost: armyCost(attackerLosses) * ENGINE.infirmaryCostFactor,
-    defenderInfirmaryCost: armyCost(defenderLosses) * ENGINE.infirmaryCostFactor,
+    attackerInfirmaryCost: Math.trunc(armyCost(attackerLosses) / ENGINE.infirmaryDiscountDivisor),
+    defenderInfirmaryCost: Math.trunc(armyCost(defenderLosses) / ENGINE.infirmaryDiscountDivisor),
     weather: input.weather,
     free: false,
   };

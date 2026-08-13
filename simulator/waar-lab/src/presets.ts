@@ -12,7 +12,8 @@ export const neutralMatrix = (): Matrix =>
   ) as Matrix;
 
 export const inferredPreset: EngineConfig = {
-  name: "Moteur actuel inféré",
+  name: "Moteur actuel Symfony",
+  lossModel: "symfony-current",
   units: {
     soldier: { name: "Soldat", attack: 6, defense: 6, cost: 10, exposure: 1 },
     lancer: { name: "Lancier", attack: 20, defense: 50, cost: 70, exposure: 1 },
@@ -21,14 +22,14 @@ export const inferredPreset: EngineConfig = {
   },
   counter: neutralMatrix(),
   extraBall: zeroMatrix(),
-  attackerFactor: 1.25,
-  defenderFactor: 0.9,
-  parityLoss: 1.246,
-  winnerExponent: 1.25,
-  loserExponent: 0.9,
-  lossCap: 15,
-  variance: 7,
-  infirmary: 90,
+  attackerFactor: 1,
+  defenderFactor: 1,
+  parityLoss: 1.2941176470588236,
+  winnerExponent: 1,
+  loserExponent: 1,
+  lossCap: 4.117647058823529,
+  variance: 0,
+  infirmary: 100 / 1.1,
   extraBallPower: 100,
   logisticOutcome: false,
   logisticSteepness: 12,
@@ -37,6 +38,7 @@ export const inferredPreset: EngineConfig = {
 export const tacticalPreset: EngineConfig = {
   ...structuredClone(inferredPreset),
   name: "Prototype tactique V2",
+  lossModel: "power",
   counter: {
     soldier: { soldier: 1, lancer: 0.85, archer: 1.18, knight: 0.72 },
     lancer: { soldier: 1.12, lancer: 1, archer: 0.78, knight: 1.35 },
@@ -61,6 +63,7 @@ export const presets = {
   neutral: {
     ...structuredClone(inferredPreset),
     name: "Bac à sable neutre",
+    lossModel: "power",
     attackerFactor: 1,
     defenderFactor: 1,
     winnerExponent: 1,

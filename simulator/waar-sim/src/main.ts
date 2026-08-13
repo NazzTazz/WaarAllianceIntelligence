@@ -4,7 +4,6 @@ import { parseSimulatorQuery } from './url';
 
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const emptyArmy = (): Army => ({ soldier: 0, lancer: 0, archer: 0, knight: 0 });
-let authoritativePower: { attack: number; defense: number; weather: WeatherId } | null = null;
 const element = <T extends HTMLElement>(id: string) => {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Élément #${id} introuvable`);
@@ -13,6 +12,10 @@ const element = <T extends HTMLElement>(id: string) => {
 const input = (id: string) => element<HTMLInputElement>(id);
 const numberValue = (id: string) => Number(input(id).value) || 0;
 const integerValue = (id: string) => Math.max(0, Math.floor(numberValue(id)));
+let exactAttackerBonus: number | null = null;
+let defenderMoral = 1;
+let defenderBonus = 1;
+let defenderBoosted = false;
 
 function readArmy(side: 'a' | 'b'): Army {
   return Object.fromEntries(UNIT_TYPES.map(type => [type, integerValue(`${side}-${type}`) ])) as Army;
@@ -23,19 +26,19 @@ function writeArmy(side: 'a' | 'b', army: Army) {
 }
 
 function attackerBonus() {
-  return 1.03 + integerValue('a-barracks') * 0.005;
+  return exactAttackerBonus ?? 1.03 + integerValue('a-barracks') * 0.005;
 }
 
-function combatInput(weather: WeatherId = authoritativePower?.weather ?? 'clear') {
+function combatInput(weather: WeatherId = 'clear') {
   return {
     attacker: readArmy('a'),
     defender: readArmy('b'),
     attackerMoral: Math.max(0, numberValue('a-morale')),
     attackerBonus: attackerBonus(),
     attackerBoosted: input('a-boost').checked,
-    attackerPowerOverride: authoritativePower?.attack,
-    defenderPowerOverride: authoritativePower?.defense,
-    referenceWeather: authoritativePower?.weather,
+    defenderMoral,
+    defenderBonus,
+    defenderBoosted,
     weather,
   };
 }
@@ -122,11 +125,13 @@ function hydrate() {
     if (query.attacker[type] !== undefined) input(`a-${type}`).value = String(query.attacker[type]);
     if (query.defender[type] !== undefined) input(`b-${type}`).value = String(query.defender[type]);
   }
-  authoritativePower = query.attackerPower !== undefined && query.defenderPower !== undefined
-    ? { attack: query.attackerPower, defense: query.defenderPower, weather: query.weather ?? 'clear' }
-    : null;
   if (query.attackerMorale !== undefined) input('a-morale').value = String(query.attackerMorale);
   if (query.attackerBarracksLevel !== undefined) input('a-barracks').value = String(query.attackerBarracksLevel);
+  exactAttackerBonus = query.attackerBonus ?? null;
+  input('a-boost').checked = query.attackerBoosted;
+  defenderMoral = query.defenderMorale ?? 1;
+  defenderBonus = query.defenderBonus ?? 1;
+  defenderBoosted = query.defenderBoosted;
   if (query.defenderNpc && query.defenderPopulation !== undefined) {
     input('b-npc').checked = true;
     input('b-population').value = String(query.defenderPopulation);
@@ -136,12 +141,15 @@ function hydrate() {
 }
 
 function reset() {
-  authoritativePower = null;
   writeArmy('a', emptyArmy());
   writeArmy('b', emptyArmy());
   input('a-morale').value = '1';
   input('a-barracks').value = '0';
   input('a-boost').checked = false;
+  exactAttackerBonus = null;
+  defenderMoral = 1;
+  defenderBonus = 1;
+  defenderBoosted = false;
   input('b-npc').checked = false;
   input('b-population').value = '0';
   setNpcMode(false);
@@ -152,7 +160,7 @@ function reset() {
 
 for (const control of document.querySelectorAll<HTMLInputElement>('input')) {
   control.addEventListener('input', () => {
-    authoritativePower = null;
+    if (control.id === 'a-barracks') exactAttackerBonus = null;
     if (control.id !== 'b-population' || input('b-npc').checked) {
       if (control.id === 'b-population') applyNpc();
       renderPower();

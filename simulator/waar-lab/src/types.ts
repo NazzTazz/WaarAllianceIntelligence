@@ -14,6 +14,7 @@ export interface UnitStats {
 
 export interface EngineConfig {
   name: string;
+  lossModel: "power" | "symfony-current";
   units: Record<UnitKey, UnitStats>;
   counter: Matrix;
   extraBall: Matrix;
