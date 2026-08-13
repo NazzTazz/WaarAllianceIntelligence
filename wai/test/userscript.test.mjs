@@ -240,7 +240,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   await waitFor(() => panel.classList.contains('wai-panel-collapsed'));
   assert.equal(store.get('waar-alliance-intel:panel-collapsed:v1'), true);
 
-  const spy = window.document.querySelector('.carte-jdb[waar-type="rm"]');
+  const spy = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
   assert.equal(spy.querySelectorAll('.wai-ingested').length, 1);
   assert.ok(spy.querySelector('.wai-ingested').classList.contains('fa-check-circle'));
   assert.ok(window.document.querySelector('.wai-newer-personal').classList.contains('fa-history'));
