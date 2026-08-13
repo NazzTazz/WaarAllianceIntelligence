@@ -1,7 +1,6 @@
 import { assertEquals, assertMatch } from "jsr:@std/assert@1.0.14";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("API_URL") ?? "http://127.0.0.1:54321";
-const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY") ?? "";
 const token = Deno.env.get("WAI_TEST_TOKEN") ?? "fixture-integration-token";
 const playerId = 900001;
 const allianceId = 900100;
@@ -21,37 +20,12 @@ const call = (name: string, body: unknown, bearer = token) => fetch(endpoint(nam
 const eventId = (prefix: string) => `${prefix}:${crypto.randomUUID()}`;
 const reportId = () => Number.parseInt(crypto.randomUUID().replaceAll("-", "").slice(0, 12), 16);
 
-async function adminUpsert(table: string, row: Record<string, unknown>) {
-  const response = await fetch(`${supabaseUrl}/rest/v1/${table}`, {
-    method: "POST",
-    headers: {
-      apikey: serviceRoleKey,
-      authorization: `Bearer ${serviceRoleKey}`,
-      "content-type": "application/json",
-      prefer: "resolution=merge-duplicates,return=minimal",
-    },
-    body: JSON.stringify(row),
-  });
-  if (!response.ok) throw new Error(`admin upsert ${table}: ${response.status} ${await response.text()}`);
-}
-
-async function provisionScope() {
-  if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY or SERVICE_ROLE_KEY is required");
-  const tokenHash = await hash(token);
-  await adminUpsert("ingestion_credentials", { token_hash: tokenHash, active: true });
-  await adminUpsert("ingestion_credential_scopes", {
-    token_hash: tokenHash, source_player_id: playerId, alliance_key: allianceKey, active: true,
-  });
-}
-
 const envelope = (events: unknown[], sourcePlayerId = playerId, sourceAllianceId = allianceId) => ({
   schema_version: 2,
   source_player: { id: sourcePlayerId, name: "Joueur Fixture" },
   source_alliance: { id: sourceAllianceId, name: "Alliance Fixture" },
   events,
 });
-
-await provisionScope();
 
 Deno.test("all handlers reject missing credentials", async () => {
   for (const [name, body] of [
