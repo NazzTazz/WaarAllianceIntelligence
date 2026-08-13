@@ -1,25 +1,131 @@
 import { describe, expect, it } from 'vitest';
-import engines from './engines-v1.json';
-import scenarios from './scenarios-v1.json';
-import { validateCatalogs } from './schema';
-import { runMonteCarlo, totalUnits } from '../waar-sim/src/engine';
-import type { Army as PublicArmy, CombatInput } from '../waar-sim/src/model';
-import { simulate } from '../waar-lab/src/model';
-import { inferredPreset } from '../waar-lab/src/presets';
-import type { Army as LabArmy } from '../waar-lab/src/types';
+import {
+  calculateLossRate,
+  combatPower,
+  npcComposition,
+} from '../waar-sim/src/engine';
+import { DEFAULT_STATS, WEATHER, UNIT_TYPES } from '../waar-sim/src/model';
+// The WAI function is plain JavaScript by design (it also runs in Supabase Edge Functions).
+// @ts-expect-error No declaration file is needed for this executable parity fixture.
+import {
+  inferComposition,
+  moralFactor,
+  simulateSpy,
+  UNIT_KEYS,
+  UNIT_STATS,
+  WEATHER as WAI_WEATHER,
+} from '../../wai/supabase/functions/waar-simulate/simulator.js';
 
-type Summary = { winnerRate:number; ratio:number; meanAttackerLosses:number; meanDefenderLosses:number; meanAttackerCost:number; meanDefenderCost:number; sampleAttackerLosses:PublicArmy; sampleDefenderLosses:PublicArmy };
-const average=(values:number[])=>values.reduce((sum,value)=>sum+value,0)/values.length;
+const PUBLIC_TO_WAI = {
+  soldier: 'soldats',
+  lancer: 'lanciers',
+  archer: 'archers',
+  knight: 'chevaliers',
+};
 
-function runPublic(scenario:any, engine:any):Summary {
-  const input:CombatInput={attacker:scenario.attacker,defender:scenario.defender,attackerMorale:1,defenderMorale:1,attackerBonus:1,defenderBonus:1,weather:scenario.weather};
-  const run=runMonteCarlo(input,scenario.seed,scenario.iterations,engine.overrides);
-  return {winnerRate:average(run.results.map(result=>Number(result.winner==='a'))),ratio:average(run.results.map(result=>result.ratio)),meanAttackerLosses:average(run.results.map(result=>totalUnits(result.attackerLosses))),meanDefenderLosses:average(run.results.map(result=>totalUnits(result.defenderLosses))),meanAttackerCost:average(run.results.map(result=>result.attackerInfirmaryCost)),meanDefenderCost:average(run.results.map(result=>result.defenderInfirmaryCost)),sampleAttackerLosses:run.results[0].attackerLosses,sampleDefenderLosses:run.results[0].defenderLosses};
+const WAI_TO_PUBLIC = Object.fromEntries(
+  Object.entries(PUBLIC_TO_WAI).map(([publicKey, waiKey]) => [waiKey, publicKey]),
+);
+
+const toWaiArmy = (army) => Object.fromEntries(
+  UNIT_TYPES.map((unit) => [PUBLIC_TO_WAI[unit], army[unit]]),
+);
+
+const toPublicArmy = (army) => Object.fromEntries(
+  UNIT_KEYS.map((unit) => [WAI_TO_PUBLIC[unit], army[unit]]),
+);
+
+const targetPopulation = 1000;
+const targetArmy = { soldier: 600, lancer: 300, archer: 0, knight: 100 };
+const attackerArmy = { soldier: 250, lancer: 100, archer: 25, knight: 5 };
+const combatEvidence = [{
+  report_id: 101,
+  defenseur_id: 42,
+  pertes_defenseur_soldats: 60,
+  pertes_defenseur_lanciers: 30,
+  pertes_defenseur_archers: 0,
+  pertes_defenseur_chevaliers: 10,
+}];
+
+const spy = {
+  report_id: 7,
+  cible_id: 42,
+  cible: 'Cible',
+  population: targetPopulation,
+  or_cible: 10000,
+  moral: 'moyen',
+};
+
+function runWai(weather) {
+  return simulateSpy({
+    spy,
+    army: {
+      ...toWaiArmy(attackerArmy),
+      moral: 'moyen',
+      attaque: 0,
+    },
+    combats: combatEvidence,
+    attacker: { id: 1, name: 'Camp A' },
+    weather,
+  });
 }
-function runLab(scenario:any,engine:any):Summary {if(scenario.weather!=='clear')throw new Error('Le Lab reconstruit ne modélise pas encore la météo');const config={...structuredClone(inferredPreset),...engine.overrides};const result=simulate(scenario.attacker as LabArmy,scenario.defender as LabArmy,config,scenario.iterations,scenario.seed);return{winnerRate:result.wins,ratio:result.ratio,meanAttackerLosses:result.meanA,meanDefenderLosses:result.meanB,meanAttackerCost:result.costA,meanDefenderCost:result.costB,sampleAttackerLosses:result.sampleA,sampleDefenderLosses:result.sampleB};}
-function expectSummary(actual:Summary,expected:any){for(const key of ['winnerRate','ratio','meanAttackerLosses','meanDefenderLosses','meanAttackerCost','meanDefenderCost']as const)expect(actual[key]).toBeCloseTo(expected[key],12);expect(actual.sampleAttackerLosses).toEqual(expected.sampleAttackerLosses);expect(actual.sampleDefenderLosses).toEqual(expected.sampleDefenderLosses);}
 
-describe('versioned reproducible scenarios',()=>{
-  it('validates the catalog structure',()=>expect(()=>validateCatalogs(engines,scenarios)).not.toThrow());
-  for(const scenario of scenarios.scenarios)for(const engine of engines.engines)it(`${scenario.id} / ${engine.id}`,()=>{const actual=engine.adapter==='waar-sim'?runPublic(scenario,engine):runLab(scenario,engine);expectSummary(actual,scenario.expected[engine.id as keyof typeof scenario.expected]);});
+describe('waar-sim / WAI parity', () => {
+  it('keeps unit stats and weather modifiers identical', () => {
+    for (const unit of UNIT_TYPES) {
+      const waiUnit = PUBLIC_TO_WAI[unit];
+      expect(UNIT_STATS[waiUnit]).toEqual(DEFAULT_STATS[unit]);
+    }
+
+    for (const weather of Object.keys(WEATHER)) {
+      const publicWeather = WEATHER[weather];
+      const waiWeather = WAI_WEATHER[weather];
+      expect(waiWeather).toEqual({
+        unit: publicWeather.unit === null ? null : PUBLIC_TO_WAI[publicWeather.unit],
+        factor: publicWeather.factor,
+      });
+    }
+  });
+
+  it('keeps the fixed NPC composition compatible with WAI inference', () => {
+    const publicComposition = npcComposition(targetPopulation);
+    const inferred = inferComposition(
+      targetPopulation,
+      combatEvidence,
+      spy.cible_id,
+    );
+
+    expect(publicComposition).toEqual(targetArmy);
+    expect(toPublicArmy(inferred.composition)).toEqual(publicComposition);
+  });
+
+  it('matches combat power and loss rates for every supported weather', () => {
+    for (const weather of Object.keys(WEATHER)) {
+      const publicResult = combatPower({
+        attacker: attackerArmy,
+        defender: targetArmy,
+        attackerMoral: 1,
+        defenderMoral: 1,
+        attackerBonus: 1,
+        defenderBonus: 1,
+        attackerBoosted: false,
+        weather,
+      });
+      const waiResult = runWai(weather);
+
+      expect(moralFactor('moyen')).toBe(1);
+      expect(waiResult.simulation.weather).toBe(weather);
+      expect(waiResult.simulation.attacker_attack).toBeCloseTo(publicResult.attack, 10);
+      expect(waiResult.simulation.defender_defense).toBeCloseTo(publicResult.defense, 10);
+      expect(waiResult.simulation.ratio).toBeCloseTo(publicResult.ratio, 10);
+      expect(waiResult.simulation.attacker_loss_rate).toBeCloseTo(
+        calculateLossRate(publicResult.defense / publicResult.attack),
+        12,
+      );
+      expect(waiResult.simulation.defender_loss_rate).toBeCloseTo(
+        calculateLossRate(publicResult.attack / publicResult.defense),
+        12,
+      );
+    }
+  });
 });
