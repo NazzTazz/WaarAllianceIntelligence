@@ -56,14 +56,6 @@ function rawCombatPower(input: CombatInput, weather: WeatherId) {
 
 export function combatPowers(input: CombatInput) {
   const raw = rawCombatPower(input, input.weather);
-  const referenceWeather = input.referenceWeather ?? input.weather;
-  const reference = rawCombatPower(input, referenceWeather);
-  const attack = input.attackerPowerOverride !== undefined && reference.attack > 0
-    ? input.attackerPowerOverride * raw.attack / reference.attack
-    : raw.attack;
-  const defense = input.defenderPowerOverride !== undefined && reference.defense > 0
-    ? input.defenderPowerOverride * raw.defense / reference.defense
-    : raw.defense;
   const attackerDefense = UNIT_TYPES.reduce((sum, type) =>
     sum + input.attacker[type] * DEFAULT_STATS[type].defense * weatherFactor(input.weather, type), 0)
     * ENGINE.defenseMoralEvent;
@@ -71,11 +63,11 @@ export function combatPowers(input: CombatInput) {
     sum + input.defender[type] * DEFAULT_STATS[type].attack * weatherFactor(input.weather, type), 0)
     * ENGINE.attackMoralEvent;
   return {
-    attackerAttack: attack,
+    attackerAttack: raw.attack,
     attackerDefense,
     defenderAttack,
-    defenderDefense: defense,
-    ratio: defense > 0 ? attack / defense : Infinity,
+    defenderDefense: raw.defense,
+    ratio: raw.defense > 0 ? raw.attack / raw.defense : Infinity,
   };
 }
 
