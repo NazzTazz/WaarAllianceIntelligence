@@ -46,6 +46,23 @@ describe('Moteur de combat Waar', () => {
     });
   });
 
+  it('recalibre les météos autour des scores canoniques fournis par Waar', () => {
+    const current = combatPower(input({
+      attackerPowerOverride: 1000,
+      defenderPowerOverride: 500,
+      referenceWeather: 'clear',
+    }));
+    expect(current).toEqual({ attack: 1000, defense: 500, ratio: 2 });
+    const heat = combatPower(input({
+      weather: 'heat',
+      attackerPowerOverride: 1000,
+      defenderPowerOverride: 500,
+      referenceWeather: 'clear',
+    }));
+    expect(heat.attack).toBe(750);
+    expect(heat.defense).toBe(375);
+  });
+
   it('applique la météo à la classe d’unité concernée', () => {
     const result = combatPower(input({ weather: 'heat' }));
     expect(result.attack).toBe(45);
