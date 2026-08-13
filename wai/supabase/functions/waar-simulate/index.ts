@@ -129,8 +129,8 @@ Deno.serve(async (req: Request) => {
         : null;
       const composition = simulation.inference
         ? {
-          kind: "inferred",
-          origin: "combat_reports",
+          kind: simulation.inference.kind || "inferred",
+          origin: simulation.inference.origin || "combat_reports",
           valid_at: latestEvidence?.occurred_at || latestEvidence?.observed_at || null,
           confidence: simulation.inference.confidence || null,
         }

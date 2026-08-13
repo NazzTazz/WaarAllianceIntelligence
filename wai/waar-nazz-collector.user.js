@@ -814,18 +814,39 @@
     const baseDefense = Number(sim.defender_defense) || 0;
     const attacker = result?.attacker || {};
     const defender = result?.inference?.composition || {};
-    const make = (kind, multiplier) => {
-      const defense = Math.max(0, Math.round(baseDefense * multiplier));
-      const ratio = defense > 0 ? attack / defense : Infinity;
-      const attackerRate = defense > 0 ? simulationLossRate(defense / Math.max(attack, 1e-9)) : 0;
-      const defenderRate = defense > 0 ? simulationLossRate(attack / Math.max(defense, 1e-9)) : 0;
+
+    const make = (kind, defense, composition, label = null) => {
+      const safeDefense = Math.max(0, Math.round(defense));
+      const ratio = safeDefense > 0 ? attack / safeDefense : Infinity;
+      const attackerRate = safeDefense > 0 ? simulationLossRate(safeDefense / Math.max(attack, 1e-9)) : 0;
+      const defenderRate = safeDefense > 0 ? simulationLossRate(attack / Math.max(safeDefense, 1e-9)) : 0;
       return {
-        kind, attack, defense, ratio, attackerRate, defenderRate,
+        kind, label, attack, defense: safeDefense, ratio, defender: composition,
+        attackerRate, defenderRate,
         attackerLosses: simulationLosses(attacker, attackerRate),
-        defenderLosses: simulationLosses(defender, defenderRate, true)
+        defenderLosses: simulationLosses(composition, defenderRate, true)
       };
     };
-    return { unfavorable: make('unfavorable', 1 + uncertainty), favorable: make('favorable', 1 - uncertainty) };
+
+    const hypotheses = Array.isArray(sim.composition_hypotheses) ? sim.composition_hypotheses : [];
+    if (hypotheses.length > 1) {
+      const candidates = hypotheses.map(candidate =>
+        make('hypothesis', candidate.defense, candidate.composition, candidate.label)
+      );
+      return {
+        unfavorable: candidates.reduce((worst, candidate) =>
+          candidate.defense > worst.defense ? candidate : worst
+        ),
+        favorable: candidates.reduce((best, candidate) =>
+          candidate.defense < best.defense ? candidate : best
+        ),
+      };
+    }
+
+    return {
+      unfavorable: make('unfavorable', baseDefense * (1 + uncertainty), defender),
+      favorable: make('favorable', baseDefense * (1 - uncertainty), defender),
+    };
   }
 
   function unitRows(army, losses = null, inferred = false) {
@@ -865,7 +886,7 @@
         '<div class="wai-combat-ratio"><strong>' + ratio + '</strong><span>ratio</span></div>' +
         '<section class="wai-combat-side wai-combat-side-b"><h4><i class="fas fa-crosshairs"></i> ' + htmlEscape(targetName) + '</h4>' +
           '<div class="wai-combat-score"><span>Défense estimée</span><strong>' + compactNumber(scenario.defense) + '</strong></div>' +
-          '<div class="wai-unit-list">' + unitRows(result.inference?.composition, null, true) + '</div></section>' +
+          '<div class="wai-unit-list">' + unitRows(scenario.defender || result.inference?.composition, null, true) + '</div></section>' +
       '</div>' +
       '<div class="wai-combat-losses"><span>Pertes A <strong>' + compactNumber(attackerLosses) + '</strong></span><span>Pertes B <strong>' + compactNumber(defenderLosses) + '</strong></span>' +
         '<span>Prisonniers <strong>' + prisonerLabel + '</strong></span>' +
@@ -935,8 +956,11 @@
       '<div class="wai-detail-body"><div class="wai-simulation-cards">' +
       renderSimulationCard(result, scenarios.unfavorable, 'Cas défavorable', 'unfavorable') +
       renderSimulationCard(result, scenarios.favorable, 'Cas favorable', 'favorable') +
-      '</div><p class="wai-simulation-note">Les deux cartes encadrent l’estimation actuelle de la défense ennemie (' +
-      htmlEscape(result.inference?.confidence || 'confiance inconnue') + '). La composition du camp B est inférée à partir des combats partagés.</p></div></div>';
+      '</div><p class="wai-simulation-note">Les deux cartes encadrent l’estimation de la défense ennemie (' +
+      htmlEscape(result.inference?.origin === 'population_only'
+        ? 'compositions-types fondées sur le nombre total d’unités'
+        : (result.inference?.confidence || 'confiance inconnue') + ' à partir des combats partagés') +
+      '). Le meilleur et le pire cas sont calculés avec le moteur WAI.</p></div></div>';
     statsHiddenSiblings = [...content.children].filter(element => element !== menu && element.id !== 'menu_joueur')
       .map(element => ({ element, hidden: element.hidden }));
     statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
