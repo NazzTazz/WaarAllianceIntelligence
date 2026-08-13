@@ -139,6 +139,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
         const known = index === 0;
         return [key, {
           report_id: request.viewed_report_id,
+          target_id: request.target_id,
           target: { id: request.target_id, name: 'Ville', population: 4598 },
           status: 'unknown', icon: '⚪', label: 'Composition inférée',
           inference: { composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 }, confidence: 'haute' },
