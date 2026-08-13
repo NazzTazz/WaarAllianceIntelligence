@@ -4,18 +4,16 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 
 ## Dette constatée
 
-1. **Modules userscript encore couplés à une fermeture commune** — collecte,
-   domaine, stockage/client, UI et orchestration sont maintenant séparés sous
-   `src/runtime`, avec un build reproductible identique à l'oracle RC0.12. Leur
-   portée commune Tampermonkey limite encore les tests unitaires très fins ; les
-   extractions suivantes pourront introduire des interfaces explicites par petits lots.
-2. **Couverture serveur absente** — les trois Edge Functions Supabase n'ont pas
-   de tests automatisés importés. Authentification, cloisonnement d'alliance,
-   déduplication/conflits, fraîcheur et inférence reposent sur des validations
-   manuelles.
-3. **Schéma non reproductible** — seul un fragment `schema-preview` est présent ;
-   les migrations complètes de la base et les politiques RLS ne sont pas encore
-   matérialisées dans Git.
+1. **Userscript monolithique** — `waar-nazz-collector.user.js` regroupe collecte,
+   parsing HTML, stockage, réseau, enrichissement DOM, panneau et graphiques sur
+   1 629 lignes. Le fichier est simultanément source et livrable.
+2. **Couverture serveur à élargir** — la pile locale couvre maintenant les trois
+   handlers, l'authentification, l'isolation inter-alliance, la concurrence,
+   l'idempotence, les conflits et le rollback. Il reste à ajouter des scénarios
+   métier plus riches pour les séries temporelles et l'inférence du simulateur.
+3. **Schéma reproductible à confronter à la production** — la migration complète,
+   ses contraintes, index et protections RLS sont versionnés. Avant tout déploiement,
+   un `db diff` contrôlé doit encore confirmer l'absence d'écart avec la base active.
 4. **Fixture DOM fragile** — la non-régression userscript repose sur une fixture
    synthétique reproduisant le Journal et sur un unique scénario intégré.
 5. **Configuration du livrable manuelle** — la clé partagée est injectée dans la
@@ -35,8 +33,9 @@ Inventaire établi lors de l'import initial dans GitHub, le 9 août 2026.
 
 ### P1 — séparer les responsabilités du userscript
 
-- rendre progressivement autonomes les fragments parsing, événements, client API,
-  stockage et UI déjà séparés par le build ;
+- extraire progressivement parsing, modèle d'événements, client API, stockage et
+  UI en modules testables ;
+- produire le userscript par un build reproductible ;
 - conserver ce snapshot RC0.12 comme oracle de comportement, sans le faire évoluer
   parallèlement aux nouvelles sources.
 

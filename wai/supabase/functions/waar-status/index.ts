@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
+import { bearer, clean, credentialScope, validateStatusRequest } from "../_shared/contracts.js";
 
 const SERVER_VERSION = "3";
 const MINIMUM_CLIENT_VERSION = "3.0.0-rc.10";
@@ -11,16 +12,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status,
   headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
-const clean = (value: unknown, max = 200) => String(value ?? "").trim().slice(0, max);
-const positiveId = (value: unknown, label: string) => {
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error(`${label} invalide`);
-  return parsed;
-};
-const optionalId = (value: unknown) => {
-  if (value === null || value === undefined || value === "") return null;
-  return positiveId(value, "identifiant");
-};
 const observedAt = (value: unknown) => {
   if (!value) return null;
   const date = new Date(String(value));
@@ -29,14 +20,6 @@ const observedAt = (value: unknown) => {
   if (date.getTime() > futureTolerance) throw new Error("date d'observation située dans le futur");
   return date.toISOString();
 };
-const canonicalAllianceKey = (alliance: any, playerId: number) => {
-  const id = optionalId(alliance?.id);
-  const name = clean(alliance?.name);
-  if (id) return `id:${id}`;
-  if (name) throw new Error("source_alliance.id requis pour un joueur membre d'une alliance");
-  return `solo:${playerId}`;
-};
-const bearer = (req: Request) => req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -217,15 +200,11 @@ Deno.serve(async (req: Request) => {
     if (!credential) return json({ ok: false, error: "non autorisé" }, 401);
 
     const body = await req.json();
-    if (!body || Number(body.schema_version) !== 1) throw new Error("schema_version 1 requis");
-    const playerId = positiveId(body.source_player?.id, "source_player.id");
-    const playerName = clean(body.source_player?.name) || `Joueur ${playerId}`;
-    const allianceId = optionalId(body.source_alliance?.id);
-    const allianceName = clean(body.source_alliance?.name) || null;
-    const allianceKey = canonicalAllianceKey(body.source_alliance, playerId);
-    const clientVersion = clean(body.client?.version, 40) || "inconnue";
-    const action = clean(body.action, 40) || "status";
-    if (!['status', 'evolution_detail'].includes(action)) throw new Error("action de statut invalide");
+    const { playerId, playerName, allianceId, allianceName, allianceKey, clientVersion, action } = validateStatusRequest(body);
+    const { data: scopes, error: scopeError } = await supabase.from("ingestion_credential_scopes")
+      .select("source_player_id,alliance_key,active").eq("token_hash", tokenHash).eq("active", true);
+    if (scopeError) throw scopeError;
+    if (!credentialScope(scopes, playerId, allianceKey)) return json({ ok: false, error: "identité hors périmètre" }, 403);
 
     if (action === "evolution_detail") {
       const period = detailPeriod(body.period);
@@ -233,11 +212,11 @@ Deno.serve(async (req: Request) => {
       const since = new Date(Date.now() - period.rangeHours * 3600000).toISOString();
       const [armyHistory, mineHistory, combatHistory] = await Promise.all([
         supabase.from("army_snapshots_v2").select("observed_at,attaque,defense")
-          .eq("source_player_id", playerId).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
+          .eq("source_player_id", playerId).eq("alliance_key", allianceKey).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
         supabase.from("mine_snapshots_v2").select("observed_at,production_h,taxes,production_prisonniers_h,pertes_prisonniers_h")
-          .eq("source_player_id", playerId).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
+          .eq("source_player_id", playerId).eq("alliance_key", allianceKey).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
         supabase.from("combat_reports_v2").select("report_id,occurred_at,observed_at,resultat_source,attaquant,attaquant_id,defenseur,defenseur_id,butin_or,glwaare,pertes_attaquant_soldats,pertes_attaquant_lanciers,pertes_attaquant_archers,pertes_attaquant_chevaliers,pertes_defenseur_soldats,pertes_defenseur_lanciers,pertes_defenseur_archers,pertes_defenseur_chevaliers")
-          .eq("source_player_id", playerId).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
+          .eq("source_player_id", playerId).eq("alliance_key", allianceKey).gte("observed_at", since).order("observed_at", { ascending: true }).limit(2000),
       ]);
       for (const result of [armyHistory, mineHistory, combatHistory]) if (result.error) throw result.error;
       const army = (armyHistory.data ?? []).map((row) => ({ at: row.observed_at, offense: Number(row.attaque ?? 0), defense: Number(row.defense ?? 0) }));
@@ -307,18 +286,18 @@ Deno.serve(async (req: Request) => {
       globalSpyCount, globalCombatCount,
       armyHistory, mineHistory, combatHistory,
     ] = await Promise.all([
-      supabase.from("spy_reports_v2").select("report_id", { count: "exact", head: true }).eq("source_player_id", playerId),
-      supabase.from("combat_reports_v2").select("report_id", { count: "exact", head: true }).eq("source_player_id", playerId),
+      supabase.from("spy_reports_v2").select("report_id", { count: "exact", head: true }).eq("source_player_id", playerId).eq("alliance_key", allianceKey),
+      supabase.from("combat_reports_v2").select("report_id", { count: "exact", head: true }).eq("source_player_id", playerId).eq("alliance_key", allianceKey),
       supabase.from("spy_reports_v2").select("report_id", { count: "exact", head: true }).eq("alliance_key", allianceKey),
       supabase.from("combat_reports_v2").select("report_id", { count: "exact", head: true }).eq("alliance_key", allianceKey),
       supabase.from("spy_reports_v2").select("report_id", { count: "exact", head: true }),
       supabase.from("combat_reports_v2").select("report_id", { count: "exact", head: true }),
       supabase.from("army_snapshots_v2").select("observed_at,attaque,defense")
-        .eq("source_player_id", playerId).order("observed_at", { ascending: false }).limit(500),
+        .eq("source_player_id", playerId).eq("alliance_key", allianceKey).order("observed_at", { ascending: false }).limit(500),
       supabase.from("mine_snapshots_v2").select("observed_at,production_h,taxes,production_prisonniers_h,pertes_prisonniers_h")
-        .eq("source_player_id", playerId).order("observed_at", { ascending: false }).limit(500),
+        .eq("source_player_id", playerId).eq("alliance_key", allianceKey).order("observed_at", { ascending: false }).limit(500),
       supabase.from("combat_reports_v2").select("occurred_at,observed_at,resultat_source")
-        .eq("source_player_id", playerId).order("observed_at", { ascending: false }).limit(1000),
+        .eq("source_player_id", playerId).eq("alliance_key", allianceKey).order("observed_at", { ascending: false }).limit(1000),
     ]);
     for (const result of [armyHistory, mineHistory, combatHistory]) if (result.error) throw result.error;
     const counts = {
