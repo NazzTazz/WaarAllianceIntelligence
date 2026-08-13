@@ -963,8 +963,8 @@
     const header = card.querySelector('.toast-header') || card;
     const npcLink = renderNpcLink(card, result, '', population);
     if (!npcLink.isConnected) header.append(npcLink);
-    renderSpyIntelligence(card, result.intelligence);
     renderNewerSpyCard(card, result);
+    renderSpyIntelligence(card, result.intelligence);
     card.dataset.waarSimDone = '1';
     delete card.dataset.waarSimLoading;
   }
