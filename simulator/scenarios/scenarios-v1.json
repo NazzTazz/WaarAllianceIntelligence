@@ -12,8 +12,8 @@
       "seed": "scenario-attacker-wins",
       "iterations": 100,
       "expected": {
-        "public-current": { "winnerRate": 1, "ratio": 10, "meanAttackerLosses": 1, "meanDefenderLosses": 10, "meanAttackerCost": 9, "meanDefenderCost": 90, "sampleAttackerLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 10, "lancer": 0, "archer": 0, "knight": 0 } },
-        "lab-inferred": { "winnerRate": 1, "ratio": 13.88888888888889, "meanAttackerLosses": 0, "meanDefenderLosses": 13, "meanAttackerCost": 0, "meanDefenderCost": 13, "sampleAttackerLosses": { "soldier": 0, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 13, "lancer": 0, "archer": 0, "knight": 0 } }
+        "public-current": { "winnerRate": 1, "ratio": 10, "meanAttackerLosses": 1.46, "meanDefenderLosses": 4.61, "meanAttackerCost": 13.14, "meanDefenderCost": 41.49, "sampleAttackerLosses": { "soldier": 2, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 5, "lancer": 0, "archer": 0, "knight": 0 } },
+        "lab-current": { "winnerRate": 1, "ratio": 10, "meanAttackerLosses": 1.5, "meanDefenderLosses": 4.5, "meanAttackerCost": 13.5, "meanDefenderCost": 40.5, "sampleAttackerLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 4, "lancer": 0, "archer": 0, "knight": 0 } }
       }
     },
     {
@@ -24,8 +24,8 @@
       "seed": "scenario-attacker-loses",
       "iterations": 100,
       "expected": {
-        "public-current": { "winnerRate": 0, "ratio": 0.1, "meanAttackerLosses": 10, "meanDefenderLosses": 1, "meanAttackerCost": 90, "meanDefenderCost": 9, "sampleAttackerLosses": { "soldier": 10, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } },
-        "lab-inferred": { "winnerRate": 0, "ratio": 0.1388888888888889, "meanAttackerLosses": 7, "meanDefenderLosses": 1, "meanAttackerCost": 7, "meanDefenderCost": 1, "sampleAttackerLosses": { "soldier": 7, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } }
+        "public-current": { "winnerRate": 0, "ratio": 0.1, "meanAttackerLosses": 4.4, "meanDefenderLosses": 1.52, "meanAttackerCost": 39.6, "meanDefenderCost": 13.68, "sampleAttackerLosses": { "soldier": 4, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } },
+        "lab-current": { "winnerRate": 0, "ratio": 0.09999999999999981, "meanAttackerLosses": 4.39, "meanDefenderLosses": 1.47, "meanAttackerCost": 39.51, "meanDefenderCost": 13.23, "sampleAttackerLosses": { "soldier": 4, "lancer": 0, "archer": 0, "knight": 0 }, "sampleDefenderLosses": { "soldier": 1, "lancer": 0, "archer": 0, "knight": 0 } }
       }
     }
   ]

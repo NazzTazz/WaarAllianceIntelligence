@@ -1,6 +1,6 @@
 # Contrat WAI ↔ Simulateur
 
-Statut : contrat versionné 1.1.0 — moteur Waar fixe.
+Statut : contrat versionné 1.2.0 — moteur Waar vérifié sur les sources Symfony.
 
 ## Cible
 
@@ -16,12 +16,13 @@ WAI peut transmettre :
 - les combats partagés servant à inférer la composition de la cible ;
 - la population de la cible ;
 - les données économiques nécessaires à l’estimation de rentabilité ;
+- le moral réel du camp A, son boost actif et le multiplicateur exact de sa caserne ;
 - la météo actuelle observée par l’userscript WAI (`weather`).
 
 Les paramètres de moteur ne sont pas transmis par WAI et ne sont pas configurables :
 
 - statistiques des unités ;
-- moral fixe des événements ;
+- multiplicateurs d’événement actuellement actifs ;
 - courbe de pertes ;
 - multiplicateur de pertes du défenseur ;
 - coût d’infirmerie ;
@@ -31,7 +32,9 @@ Les paramètres de moteur ne sont pas transmis par WAI et ne sont pas configurab
 
 L’API reçoit la météo actuelle observée par WAI dans chaque requête. Elle applique ce climat à l’attaque et à la défense, puis renvoie la valeur retenue dans `simulation.weather`. Si le champ est absent ou inconnu, elle utilise `clear` par défaut.
 
-La composition du camp B reste une inférence à partir des rapports de combat. Ses paramètres privés ne sont pas inventés ; les constantes fixes du moteur s’appliquent de façon identique au simulateur public.
+La composition du camp B reste une inférence à partir des rapports de combat. Son moral catégoriel est appliqué lorsqu’il figure dans le rapport d’espionnage ; sa caserne et son boost privés ne sont pas inventés. Les constantes fixes du moteur s’appliquent de façon identique au simulateur public.
+
+Le snapshot d’armée conserve `moral` avec sa valeur réelle (normalement 90–110), `boosted`, `barracks_level` et `barracks_multiplier`. Le score `attaque` observé est une donnée de contrôle : les effectifs et modificateurs connus restent la source du calcul.
 
 La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id?, weather? }` et renvoie une entrée par clé de requête. Elle conserve l’authentification par jeton de collecteur.
 
@@ -39,4 +42,4 @@ La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_
 
 Les champs d’intelligence, d’inférence, de rentabilité et de notification de rapport restent disponibles. Les anciens champs décrivant des exposants ou des paramètres configurables ne font plus partie du modèle renvoyé.
 
-Les changements de contrat sont additifs ou documentés par cette version 1.1.0.
+Les changements de contrat sont additifs ou documentés par cette version 1.2.0.

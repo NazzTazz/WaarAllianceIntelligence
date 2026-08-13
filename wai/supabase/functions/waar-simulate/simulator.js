@@ -22,17 +22,17 @@ export const WEATHER = Object.freeze({
 });
 
 export const MODEL = Object.freeze({
-  attackMoralEvent: 3,
-  defenseMoralEvent: 2,
-  defenderLossMultiplier: 3,
-  infirmaryCostFactor: 0.90,
+  attackMoralEvent: 1,
+  defenseMoralEvent: 1,
+  defenderLossMultiplier: 1,
+  infirmaryDiscountDivisor: 1.1,
   simulationsPerWeather: 500,
   expectedLootRate: 0.125,
   gloryValue: 1500,
   safeRatio: 1.05,
   fridgeRatio: 1.25,
   nearRatio: 0.90,
-  prisonerMultiplier: 2,
+  prisonerMultiplier: 1,
   prisonerMinimumFactor: 0.8,
   prisonerRandomSteps: 5,
 });
@@ -191,7 +191,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       id: attacker.id == null ? null : Number(attacker.id), name: attacker.name || "Attaquant",
       soldats: nonNegative(army.soldats), lanciers: nonNegative(army.lanciers),
       archers: nonNegative(army.archers), chevaliers: nonNegative(army.chevaliers),
-      attack: nonNegative(army.attaque), observed_attack: nonNegative(army.attaque), observed_at: army.observed_at,
+      attack: null, observed_attack: nonNegative(army.attaque), observed_at: army.observed_at,
     } : null,
   };
 
@@ -203,25 +203,34 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const normalizedWeather = WEATHER[weather] ? weather : "clear";
   const currentWeather = WEATHER[normalizedWeather];
   const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
-  const compositionAttack = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
+  const compositionAttack = (composition, moral = 1, bonus = 1, boost = 1) => Math.trunc(sum(UNIT_KEYS.map((unit) =>
     composition[unit] * UNIT_STATS[unit].attack * factorFor(unit),
-  )) * MODEL.attackMoralEvent);
-  const compositionDefense = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
+  )) * MODEL.attackMoralEvent * moral * bonus * boost);
+  const compositionDefense = (composition, moral = 1, boost = 1) => Math.trunc(sum(UNIT_KEYS.map((unit) =>
     composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
-  )) * MODEL.defenseMoralEvent);
+  )) * MODEL.defenseMoralEvent * moral * boost);
   const attackerComposition = {
     soldats: nonNegative(army.soldats),
     lanciers: nonNegative(army.lanciers),
     archers: nonNegative(army.archers),
     chevaliers: nonNegative(army.chevaliers),
   };
-  const attackerDefense = compositionDefense(attackerComposition);
-  const defenderAttack = compositionAttack(inferred.composition);
-  const defenderDefense = compositionDefense(inferred.composition);
+  const attackerMoral = Number.isFinite(Number(army.moral)) && Number(army.moral) > 0
+    ? Number(army.moral) / 100
+    : 1;
+  const attackerBonus = Number.isFinite(Number(army.barracks_multiplier)) && Number(army.barracks_multiplier) > 0
+    ? Number(army.barracks_multiplier)
+    : 1;
+  const attackerBoost = army.boosted === true ? 2 : 1;
+  const defenderMoral = moralFactor(spy.moral);
+  const attackerDefense = compositionDefense(attackerComposition, attackerMoral, attackerBoost);
+  const defenderAttack = compositionAttack(inferred.composition, defenderMoral);
+  const defenderDefense = compositionDefense(inferred.composition, defenderMoral);
   // Les effectifs observés sont la source de vérité. Le score attaque
   // remonté par la page Armée reste une observation de contrôle, jamais
   // un override du calcul.
-  const attackerAttack = compositionAttack(attackerComposition);
+  const attackerAttack = compositionAttack(attackerComposition, attackerMoral, attackerBonus, attackerBoost);
+  base.attacker.attack = attackerAttack;
   const ratio = defenderDefense > 0 ? attackerAttack / defenderDefense : Infinity;
   const calculateLossRate = (powerRatio) => {
     const raw = powerRatio <= 1
@@ -246,15 +255,15 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   );
   const attackerLosses = roundedLosses(attackerComposition, attackerLossRate);
   const defenderLosses = roundedLosses(inferred.composition, defenderLossRate, true);
-  const healCost = Math.round(sum(UNIT_KEYS.map((unit) =>
+  const healCost = Math.trunc(sum(UNIT_KEYS.map((unit) =>
     attackerLosses[unit] * UNIT_STATS[unit].cost,
-  )) * MODEL.infirmaryCostFactor);
+  )) / MODEL.infirmaryDiscountDivisor);
   const expectedLoot = Math.round(nonNegative(spy.or_cible) * MODEL.expectedLootRate);
   const expectedNet = expectedLoot - healCost - MODEL.gloryValue;
   const prisonerLosses = ratio > 1 ? defenderLosses : attackerLosses;
   const prisonersWon = prisonerCaptureRange(prisonerLosses);
   const compositionHypotheses = inferred.hypotheses.map((hypothesis) => {
-    const defense = compositionDefense(hypothesis.composition);
+    const defense = compositionDefense(hypothesis.composition, defenderMoral);
     return {
       label: hypothesis.label,
       source: hypothesis.source,
@@ -263,10 +272,10 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       ratio: defense > 0 ? attackerAttack / defense : Infinity,
     };
   });
-  const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
   const winAttackGap = Math.max(0, defenderDefense * 1.001 - attackerAttack);
   const safeAttackGap = Math.max(0, defenderDefense * MODEL.safeRatio - attackerAttack);
-  const attackerMultiplier = 1;
+  const attackerMultiplier = factorFor("archers") * MODEL.attackMoralEvent
+    * attackerMoral * attackerBonus * attackerBoost;
   const archerAttack = Math.max(1, UNIT_STATS.archers.attack * attackerMultiplier);
   const archersToWin = Math.ceil(winAttackGap / archerAttack);
   const archersToSafe = Math.ceil(safeAttackGap / archerAttack);
@@ -297,7 +306,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
 
   return {
     ...base, status, icon, label,
-    inference: { ...inferred, defense: defenderDefense, moral_factor: null },
+    inference: { ...inferred, defense: defenderDefense, moral_factor: defenderMoral },
     simulation: {
       winner: ratio > 1 ? (attacker.name || "Attaquant") : spy.cible,
       ratio,
@@ -317,4 +326,3 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
     model: MODEL,
   };
 }
-

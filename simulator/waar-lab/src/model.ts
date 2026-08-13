@@ -82,6 +82,25 @@ export function allocateLosses(army: Army, lossCount: number, config: EngineConf
 const replacementCost = (losses: Army, config: EngineConfig) =>
   UNIT_KEYS.reduce((total, unit) => total + losses[unit] * config.units[unit].cost, 0);
 
+export function currentLossRate(powerRatio: number): number {
+  const raw = powerRatio <= 1
+    ? powerRatio * 0.022
+    : -1 / (powerRatio + 7) + 0.022 + 1 / 8;
+  return Math.min(raw, 0.07) / 1.7;
+}
+
+function currentUnitLosses(army: Army, rate: number, random: () => number): Army {
+  return Object.fromEntries(UNIT_KEYS.map((unit) => {
+    const exact = army[unit] * rate;
+    const scaled = exact * 1000;
+    const lower = Math.floor(scaled);
+    const upper = Math.ceil(scaled);
+    const draw = lower + Math.floor(random() * (upper - lower + 1));
+    const rounded = draw < scaled ? Math.ceil(exact) : Math.floor(exact);
+    return [unit, clamp(rounded, 0, army[unit])];
+  })) as Army;
+}
+
 export function simulateIteration(
   attacker: Army,
   defender: Army,
@@ -97,6 +116,24 @@ export function simulateIteration(
     ? 1 / (1 + Math.exp(-config.logisticSteepness * Math.log(Math.max(ratio, 1e-9))))
     : Number(ratio > 1);
   const win = random() < winProbability;
+  if (config.lossModel === "symfony-current") {
+    const attackerRate = currentLossRate(defense / Math.max(attack.total, 1e-9));
+    const defenderRate = currentLossRate(attack.total / defense);
+    const lossA = currentUnitLosses(attacker, attackerRate, random);
+    const lossB = currentUnitLosses(defender, defenderRate, random);
+    const infirmaryCostShare = config.infirmary / 100;
+    return {
+      win,
+      winProbability,
+      ratio,
+      attack,
+      defense,
+      lossA,
+      lossB,
+      costA: Math.trunc(replacementCost(lossA, config) * infirmaryCostShare),
+      costB: Math.trunc(replacementCost(lossB, config) * infirmaryCostShare),
+    };
+  }
   const varianceA = 1 + (2 * random() - 1) * (config.variance / 100);
   const varianceB = 1 + (2 * random() - 1) * (config.variance / 100);
   const gap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
@@ -164,6 +201,7 @@ export function simulate(
 export function normalizeConfig(input: unknown): EngineConfig {
   if (!input || typeof input !== "object") throw new Error("Configuration invalide");
   const candidate = structuredClone(input) as EngineConfig & { lossExponent?: number };
+  if (candidate.lossModel == null) candidate.lossModel = "power";
   if (candidate.winnerExponent == null) candidate.winnerExponent = candidate.lossExponent ?? 1;
   if (candidate.loserExponent == null) candidate.loserExponent = candidate.lossExponent ?? 1;
   delete candidate.lossExponent;

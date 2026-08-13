@@ -47,7 +47,7 @@
       }
       const allianceDoc = await fetchDocument('/alliance', current.id);
       sourceAlliance = allianceFrom(allianceDoc, current);
-      sourceBarracks = allianceBarracksFrom(allianceDoc) || state.lastBarracks || null;
+      sourceBarracks = allianceBarracksFrom(allianceDoc);
       if (sourceAlliance.name && !sourceAlliance.id) {
         try {
           const rankingDoc = await fetchDocument('/classement/alliances', current.id);
@@ -61,6 +61,9 @@
           }
         }
         if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
+      }
+      if (!sourceBarracks && state.lastAlliance?.key === sourceAlliance.key && state.lastBarracks?.source === 'alliance') {
+        sourceBarracks = state.lastBarracks;
       }
       state.lastAlliance = sourceAlliance;
       sourcePlayer = current;
@@ -76,8 +79,12 @@
       state.journalBackfillComplete = journalResult.backfillComplete;
       const armyData = parseArmyData(army);
       sourceArmy = armyData;
-      sourceBarracks = sourceBarracks || barracksFromArmy(armyData);
+      if (!sourceBarracks && !sourceAlliance.id) {
+        sourceBarracks = { level: null, multiplier: 1, percent: 0, source: 'solo' };
+      }
       if (sourceBarracks) state.lastBarracks = sourceBarracks;
+      armyData.barracks_level = sourceBarracks?.level ?? null;
+      armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
       sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
       if (sourceWeather) state.lastWeather = sourceWeather;
       state.lastArmyData = armyData;

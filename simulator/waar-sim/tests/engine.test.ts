@@ -38,29 +38,29 @@ describe('Moteur de combat Waar', () => {
   });
 
   it('calcule la puissance avec uniquement le contexte connu du camp A', () => {
-    expect(combatPower(input())).toEqual({ attack: 60, defense: 100, ratio: 0.6 });
+    expect(combatPower(input())).toEqual({ attack: 20, defense: 50, ratio: 0.4 });
     expect(combatPower(input({ attackerBonus: 1.05, attackerBoosted: true }))).toEqual({
-      attack: 126,
-      defense: 100,
-      ratio: 1.26,
+      attack: 42,
+      defense: 50,
+      ratio: 0.84,
     });
   });
 
   it('calcule l’attaque à partir des effectifs et des réglages connus', () => {
-    expect(combatPower(input())).toEqual({ attack: 60, defense: 100, ratio: 0.6 });
+    expect(combatPower(input())).toEqual({ attack: 20, defense: 50, ratio: 0.4 });
     expect(combatPower(input({ attacker: army({ lancer: 2 }) }))).toEqual({
-      attack: 120,
-      defense: 100,
-      ratio: 1.2,
+      attack: 40,
+      defense: 50,
+      ratio: 0.8,
     });
   });
 
 
   it('applique la météo à la classe d’unité concernée', () => {
     const result = combatPower(input({ weather: 'heat' }));
-    expect(result.attack).toBe(45);
-    expect(result.defense).toBe(75);
-    expect(result.ratio).toBe(0.6);
+    expect(result.attack).toBe(15);
+    expect(result.defense).toBe(37);
+    expect(result.ratio).toBe(15 / 37);
     expect(WEATHER.heat.unit).toBe('lancer');
   });
 
@@ -77,8 +77,8 @@ describe('Moteur de combat Waar', () => {
   });
 
   it('déclare l’attaquant vainqueur seulement si son attaque est strictement supérieure', () => {
-    expect(simulateCombat(input({ attacker: army({ lancer: 2 }) }), 'test').winner).toBe('a');
-    expect(simulateCombat(input({ attacker: army({ lancer: 1 }) }), 'test').winner).toBe('b');
+    expect(simulateCombat(input({ attacker: army({ lancer: 3 }) }), 'test').winner).toBe('a');
+    expect(simulateCombat(input({ attacker: army({ lancer: 2, soldier: 1 }) }), 'test').winner).toBe('b');
   });
 
   it('retourne une victoire gratuite contre une cible vide', () => {
@@ -98,8 +98,8 @@ describe('Moteur de combat Waar', () => {
     expect(result.attackerLosses.lancer).toBeLessThanOrEqual(100);
     expect(result.defenderLosses.soldier).toBeGreaterThanOrEqual(0);
     expect(result.defenderLosses.soldier).toBeLessThanOrEqual(100);
-    expect(result.attackerInfirmaryCost).toBe(result.attackerLosses.lancer * 70 * ENGINE.infirmaryCostFactor);
-    expect(result.defenderInfirmaryCost).toBe(result.defenderLosses.soldier * 10 * ENGINE.infirmaryCostFactor);
+    expect(result.attackerInfirmaryCost).toBe(Math.trunc(result.attackerLosses.lancer * 70 / ENGINE.infirmaryDiscountDivisor));
+    expect(result.defenderInfirmaryCost).toBe(Math.trunc(result.defenderLosses.soldier * 10 / ENGINE.infirmaryDiscountDivisor));
   });
 
   it('exécute le nombre fixe de simulations pour chaque météo', () => {
@@ -109,6 +109,9 @@ describe('Moteur de combat Waar', () => {
       attackerMoral: 1,
       attackerBonus: 1,
       attackerBoosted: false,
+      defenderMoral: 1,
+      defenderBonus: 1,
+      defenderBoosted: false,
     }, 'weather-suite');
 
     expect(Object.keys(WEATHER)).toHaveLength(11);

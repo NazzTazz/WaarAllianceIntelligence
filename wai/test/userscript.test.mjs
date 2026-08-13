@@ -16,11 +16,12 @@ const allianceHtml = `${accountMenu}
   <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
     <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
 const armyHtml = `${accountMenu}
+  <img class="fond_boost" alt="Boost actif">
   <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
   <div><h6>2 173</h6><input id="nb_archers"></div><div><h6>56</h6><input id="nb_chevaliers"></div>
   <section class="cadre_waar"><h5>Attaque</h5><p>190 000</p></section>
   <section class="cadre_waar"><h5>Défense</h5><p>120 000</p></section>
-  <div class="progress-bar" role="progressbar" aria-valuenow="100"></div>`;
+  <div class="progress-bar" role="progressbar" aria-valuenow="50" aria-valuemin="90" aria-valuemax="20"></div>`;
 const mineHtml = `${accountMenu}
   <section class="cadre_waar"><h5>Niveau actuel</h5><p>Niveau actuel : 16 Production : 2 275 / h Taxes : 0</p></section>`;
 const weatherHtml = `${accountMenu}
@@ -42,6 +43,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   let conflictedReportId = null;
   let statusAnomaly = false;
   let detailPolls = 0;
+  let collectedArmy = null;
   const detailPeriods = [];
   const chartConfigs = [];
   window.Chart = class {
@@ -57,6 +59,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
       if (options.url.includes('waar-ingest')) {
+        collectedArmy = payload.events.find(event => event.kind === 'army')?.data || collectedArmy;
         const results = payload.events.map(event => ({
           event_id: event.event_id,
           status: event.kind === 'combat' && conflictedReportId === null
@@ -183,6 +186,11 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 
   const panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
+  assert.equal(collectedArmy?.moral, 100);
+  assert.equal(collectedArmy?.moral_progress, 50);
+  assert.equal(collectedArmy?.boosted, true);
+  assert.equal(collectedArmy?.barracks_level, 10);
+  assert.equal(collectedArmy?.barracks_multiplier, 1.08);
   assert.equal(panel.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
   assert.equal(panel.querySelector('.wai-player-alliance').textContent, 'Alliance Fixture');
   assert.equal(panel.querySelector('.wai-spy-count').textContent, '182');

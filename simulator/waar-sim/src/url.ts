@@ -10,6 +10,8 @@ export interface HydratedQuery {
   defenderMorale?: number;
   attackerBonus?: number;
   defenderBonus?: number;
+  attackerBoosted: boolean;
+  defenderBoosted: boolean;
   attackerBarracksLevel?: number;
   defenderNpc: boolean;
   defenderPopulation?: number;
@@ -37,6 +39,8 @@ export function parseSimulatorQuery(search: string): HydratedQuery {
     ...(positiveNumber(query.get('b-morale')) !== undefined ? { defenderMorale: positiveNumber(query.get('b-morale')) } : {}),
     ...(positiveNumber(query.get('a-bonus')) !== undefined ? { attackerBonus: positiveNumber(query.get('a-bonus')) } : {}),
     ...(positiveNumber(query.get('b-bonus')) !== undefined ? { defenderBonus: positiveNumber(query.get('b-bonus')) } : {}),
+    attackerBoosted: query.get('a-boost') === '1',
+    defenderBoosted: query.get('b-boost') === '1',
     ...(nonNegativeInteger(query.get('a-barracks-level')) !== undefined ? { attackerBarracksLevel: nonNegativeInteger(query.get('a-barracks-level')) } : {}),
     defenderNpc: query.get('b-npc') === '1',
     ...(nonNegativeInteger(query.get('b-population')) !== undefined ? { defenderPopulation: nonNegativeInteger(query.get('b-population')) } : {}),

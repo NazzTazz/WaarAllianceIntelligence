@@ -80,7 +80,8 @@
     return { id, name: alliance.name, key: id ? `id:${id}` : null };
   }
 
-  const BARRACKS_ATTACK_PER_LEVEL = 0.0075;
+  const BARRACKS_BASE_ATTACK = 1.03;
+  const BARRACKS_ATTACK_PER_LEVEL = 0.005;
 
   function allianceBarracksFrom(doc) {
     const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong')]
@@ -96,28 +97,15 @@
       return { level, multiplier: 1 + percent / 100, percent, source: 'alliance' };
     }
     if (level !== null) {
+      const multiplier = BARRACKS_BASE_ATTACK + level * BARRACKS_ATTACK_PER_LEVEL;
       return {
         level,
-        multiplier: 1 + level * BARRACKS_ATTACK_PER_LEVEL,
-        percent: level * BARRACKS_ATTACK_PER_LEVEL * 100,
+        multiplier,
+        percent: (multiplier - 1) * 100,
         source: 'alliance'
       };
     }
     return null;
-  }
-
-  function barracksFromArmy(army) {
-    if (!army?.attaque) return null;
-    const powers = { soldats: 6, lanciers: 20, archers: 60, chevaliers: 350 };
-    const baseAttack = Object.entries(powers)
-      .reduce((total, [unit, power]) => total + (army[unit] ?? 0) * power, 0);
-    const moraleFactor = 1 + Math.max(0, army.moral ?? 0) / 1000;
-    if (!baseAttack || !moraleFactor) return null;
-    const measured = army.attaque / baseAttack / moraleFactor;
-    const level = Math.max(0, Math.round((measured - 1) / BARRACKS_ATTACK_PER_LEVEL));
-    const multiplier = 1 + level * BARRACKS_ATTACK_PER_LEVEL;
-    if (Math.abs(measured - multiplier) > 0.001) return null;
-    return { level, multiplier, percent: level * BARRACKS_ATTACK_PER_LEVEL * 100, source: 'army' };
   }
 
   function storageKey(prefix, playerId) {

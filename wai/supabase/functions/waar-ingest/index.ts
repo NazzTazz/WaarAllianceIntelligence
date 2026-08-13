@@ -85,13 +85,22 @@ Deno.serve(async (req: Request) => {
       cible: clean(data.cible), cible_id: integer(data.cible_id, null), or_cible: nonNegative(data.or),
       population: nonNegative(data.population), glwaare: integer(data.glwaare, 0), moral: clean(data.moral, 30) || null,
     }));
-    const armies = events.filter(({ kind }) => kind === "army").map(({ eventId, observedAt, data }) => ({
-      ...provenance, event_id: eventId, observed_at: observedAt,
-      or_disponible: integer(data.or_disponible, null), glwaare: integer(data.glwaare, null),
-      soldats: nonNegative(data.soldats), lanciers: nonNegative(data.lanciers), archers: nonNegative(data.archers),
-      chevaliers: nonNegative(data.chevaliers), attaque: integer(data.attaque, null),
-      defense: integer(data.defense, null), moral: integer(data.moral, null),
-    }));
+    const armies = events.filter(({ kind }) => kind === "army").map(({ eventId, observedAt, data }) => {
+      const barracksMultiplier = Number(data.barracks_multiplier);
+      return {
+        ...provenance, event_id: eventId, observed_at: observedAt,
+        or_disponible: integer(data.or_disponible, null), glwaare: integer(data.glwaare, null),
+        soldats: nonNegative(data.soldats), lanciers: nonNegative(data.lanciers), archers: nonNegative(data.archers),
+        chevaliers: nonNegative(data.chevaliers), attaque: integer(data.attaque, null),
+        defense: integer(data.defense, null),
+        moral: data.moral == null ? null : integer(Math.round(Number(data.moral)), null),
+        boosted: data.boosted === true,
+        barracks_level: integer(data.barracks_level, null),
+        barracks_multiplier: Number.isFinite(barracksMultiplier) && barracksMultiplier >= 1
+          ? barracksMultiplier
+          : 1,
+      };
+    });
     const mines = events.filter(({ kind }) => kind === "mine").map(({ eventId, observedAt, data }) => ({
       ...provenance, event_id: eventId, observed_at: observedAt,
       or_disponible: integer(data.or_disponible, null), glwaare: integer(data.glwaare, null), niveau: nonNegative(data.niveau),
