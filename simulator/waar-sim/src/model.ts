@@ -45,10 +45,6 @@ export interface CombatInput {
   attackerMoral: number;
   attackerBonus: number;
   attackerBoosted: boolean;
-  /** Optional score supplied by Waar for a snapshot observed at referenceWeather. */
-  attackerPowerOverride?: number;
-  defenderPowerOverride?: number;
-  referenceWeather?: WeatherId;
   weather: WeatherId;
 }
 
