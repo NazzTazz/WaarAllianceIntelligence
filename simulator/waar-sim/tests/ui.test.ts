@@ -49,7 +49,12 @@ describe('test d’interface du simulateur public', () => {
     await vi.runAllTimersAsync();
     expect(button.disabled).toBe(false);
     expect(document.getElementById('result-badge')?.textContent).toContain('combats');
-    expect(document.getElementById('result')?.textContent).toContain('Résultats par météo');
+    const resultText = document.getElementById('result')?.textContent ?? '';
+    expect(resultText).toContain('Résultats par météo');
+    expect(resultText).toContain('Attaque A');
+    expect(resultText).toContain('Défense A');
+    expect(resultText).toContain('Attaque B estimée');
+    expect(resultText).toContain('Défense B estimée');
     expect(document.querySelectorAll('.weather-row:not(.header)')).toHaveLength(11);
     vi.useRealTimers();
   });
