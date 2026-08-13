@@ -38,7 +38,6 @@ const waitFor = async (predicate, timeout = 2000) => {
 test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
-  window.console.warn = (...args) => console.log('WAI-WARN', ...args);
   const store = new Map();
   let conflictedReportId = null;
   let statusAnomaly = false;
@@ -177,20 +176,6 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   };
 
   window.eval(script);
-  await new Promise(resolve => setTimeout(() => {
-    console.log('WAI-DEBUG', {
-      inferred: Boolean(window.document.querySelector('.wai-army-inferred')),
-      known: Boolean(window.document.querySelector('.wai-army-known')),
-      connected: Boolean(window.document.querySelector('.wai-connection-ok')),
-      simLinks: window.document.querySelectorAll('.waar-report-sim-link').length,
-      cards: [...window.document.querySelectorAll('.carte-jdb')].map(card => ({
-        type: card.getAttribute('waar-type'),
-        title: card.querySelector('strong')?.textContent,
-        indicators: [...card.querySelectorAll('[data-wai-indicator]')].map(node => node.className)
-      }))
-    });
-    resolve();
-  }, 500));
   await waitFor(() => window.document.querySelector('.wai-army-inferred')
     && window.document.querySelector('.wai-army-known')
     && window.document.querySelector('.wai-connection-ok'));
