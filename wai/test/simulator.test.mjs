@@ -96,14 +96,19 @@ test("l'API applique la météo actuelle transmise par WAI", () => {
   assert.equal(result.simulation.defender_defense, 7970);
 });
 
-test("l'API reste explicite quand aucun combat ne permet l'inférence", () => {
+test("l'API propose des compositions-types quand aucun combat n'est disponible", () => {
   const result = simulateSpy({
     spy,
-    army,
+    army: { ...army, attaque: 100000 },
     combats: [],
     attacker: { id: 123, name: "Nazz" },
   });
 
-  assert.equal(result.status, "unknown");
-  assert.equal(result.inference, undefined);
+  assert.equal(result.inference.kind, "hypotheses");
+  assert.equal(result.inference.origin, "population_only");
+  assert.equal(result.inference.hypotheses.length, 5);
+  assert.equal(result.inference.hypotheses[0].composition.soldats, 25);
+  assert.equal(result.inference.hypotheses[0].composition.lanciers, 25);
+  assert.equal(result.simulation.composition_hypotheses.length, 5);
+  assert.ok(result.simulation.composition_hypotheses.some(candidate => candidate.label === "Chevaliers dominants"));
 });
