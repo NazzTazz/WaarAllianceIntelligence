@@ -183,7 +183,11 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
       known: Boolean(window.document.querySelector('.wai-army-known')),
       connected: Boolean(window.document.querySelector('.wai-connection-ok')),
       simLinks: window.document.querySelectorAll('.waar-report-sim-link').length,
-      cards: window.document.querySelectorAll('.carte-jdb').length
+      cards: [...window.document.querySelectorAll('.carte-jdb')].map(card => ({
+        type: card.getAttribute('waar-type'),
+        title: card.querySelector('strong')?.textContent,
+        indicators: [...card.querySelectorAll('[data-wai-indicator]')].map(node => node.className)
+      }))
     });
     resolve();
   }, 500));
