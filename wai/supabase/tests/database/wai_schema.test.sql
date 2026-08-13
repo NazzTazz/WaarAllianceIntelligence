@@ -1,15 +1,15 @@
 begin;
 select plan(20);
 
-select has_table('public', 'ingestion_credentials');
-select has_table('public', 'ingestion_credential_scopes');
-select has_table('public', 'raw_events_v2');
-select has_table('public', 'observation_conflicts_v2');
-select has_table('public', 'combat_reports_v2');
-select has_table('public', 'spy_reports_v2');
-select has_table('public', 'army_snapshots_v2');
-select has_table('public', 'mine_snapshots_v2');
-select has_table('public', 'player_knowledge_v2');
+select ok(to_regclass('public.ingestion_credentials') is not null, 'ingestion_credentials exists');
+select ok(to_regclass('public.ingestion_credential_scopes') is not null, 'ingestion_credential_scopes exists');
+select ok(to_regclass('public.raw_events_v2') is not null, 'raw_events_v2 exists');
+select ok(to_regclass('public.observation_conflicts_v2') is not null, 'observation_conflicts_v2 exists');
+select ok(to_regclass('public.combat_reports_v2') is not null, 'combat_reports_v2 exists');
+select ok(to_regclass('public.spy_reports_v2') is not null, 'spy_reports_v2 exists');
+select ok(to_regclass('public.army_snapshots_v2') is not null, 'army_snapshots_v2 exists');
+select ok(to_regclass('public.mine_snapshots_v2') is not null, 'mine_snapshots_v2 exists');
+select ok(to_regclass('public.player_knowledge_v2') is not null, 'player_knowledge_v2 exists');
 
 select is(
   (select relrowsecurity from pg_class where oid = 'public.ingestion_credentials'::regclass),
