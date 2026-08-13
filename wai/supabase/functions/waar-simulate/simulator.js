@@ -301,7 +301,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       attacker_losses: attackerLosses, defender_losses: defenderLosses,
       prisoners_won: prisonersWon,
       composition_hypotheses: compositionHypotheses,
-      heal_cost: healCost, expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
+      heal_cost: Math.max(0, healCost), expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
       archers_to_win: archersToWin, ticks_to_win: ticksToWin,
       archers_to_safe_ratio: archersToSafe, ticks_to_safe_ratio: ticksToSafe,
       weather: normalizedWeather,
