@@ -203,9 +203,20 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const normalizedWeather = WEATHER[weather] ? weather : "clear";
   const currentWeather = WEATHER[normalizedWeather];
   const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
+  const compositionAttack = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
+    composition[unit] * UNIT_STATS[unit].attack * factorFor(unit),
+  )) * MODEL.attackMoralEvent);
   const compositionDefense = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
     composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
   )) * MODEL.defenseMoralEvent);
+  const attackerComposition = {
+    soldats: nonNegative(army.soldats),
+    lanciers: nonNegative(army.lanciers),
+    archers: nonNegative(army.archers),
+    chevaliers: nonNegative(army.chevaliers),
+  };
+  const attackerDefense = compositionDefense(attackerComposition);
+  const defenderAttack = compositionAttack(inferred.composition);
   const defenderDefense = compositionDefense(inferred.composition);
   // L'attaque du camp A est déjà calculée par Waar et inclut ses paramètres
   // connus (notamment la caserne). La recalculer ici produisait un score
@@ -233,12 +244,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
         : rounded)];
     }),
   );
-  const attackerLosses = roundedLosses({
-    soldats: nonNegative(army.soldats),
-    lanciers: nonNegative(army.lanciers),
-    archers: nonNegative(army.archers),
-    chevaliers: nonNegative(army.chevaliers),
-  }, attackerLossRate);
+  const attackerLosses = roundedLosses(attackerComposition, attackerLossRate);
   const defenderLosses = roundedLosses(inferred.composition, defenderLossRate, true);
   const healCost = Math.round(sum(UNIT_KEYS.map((unit) =>
     attackerLosses[unit] * UNIT_STATS[unit].cost,
@@ -296,7 +302,11 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
     inference: { ...inferred, defense: defenderDefense, moral_factor: null },
     simulation: {
       winner: ratio > 1 ? (attacker.name || "Attaquant") : spy.cible,
-      ratio, attacker_attack: attackerAttack, defender_defense: defenderDefense,
+      ratio,
+      attacker_attack: attackerAttack,
+      attacker_defense: attackerDefense,
+      defender_attack: defenderAttack,
+      defender_defense: defenderDefense,
       attacker_loss_rate: attackerLossRate, defender_loss_rate: defenderLossRate,
       attacker_losses: attackerLosses, defender_losses: defenderLosses,
       prisoners_won: prisonersWon,
