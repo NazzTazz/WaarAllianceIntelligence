@@ -41,6 +41,7 @@
   let sourceArmy = null;
   let sourceWeather = null;
   let sourceBarracks = null;
+  let lastSimulation = null;
   let waiStatus = null;
   let waiLastSuccessAt = null;
   let evolutionCharts = [];
@@ -482,13 +483,17 @@
     });
   }
 
-  function requestSimulationBatch(requests) {
+  function requestSimulationBatch(requests, options = {}) {
     return new Promise((resolve, reject) => {
       GM.xmlHttpRequest({
         method: 'POST',
         url: SIMULATE_API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
-        data: JSON.stringify({ requests }),
+        data: JSON.stringify({
+          mode: options.mode || 'summary',
+          weather: options.weather || sourceWeather?.current || 'clear',
+          requests
+        }),
         timeout: 15000,
         onload: response => {
           if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
@@ -519,16 +524,16 @@
     });
   }
 
-  async function requestSimulations(requests) {
+  async function requestSimulations(requests, options = {}) {
     const unique = [...new Map(requests.map(request => [
       simulationRequestKey(request), request
     ])).values()];
     const results = {};
     for (let offset = 0; offset < unique.length; offset += 100) {
-      const response = await requestSimulationBatch(unique.slice(offset, offset + 100));
+      const response = await requestSimulationBatch(unique.slice(offset, offset + 100), options);
       Object.assign(results, response.results || {});
     }
-    return { ok: true, results };
+    return { ok: true, results, mode: options.mode || 'summary' };
   }
 
   function simulationRequestKey(request) {
@@ -707,6 +712,116 @@
     }
   }
 
+
+  function simulationSummary(result) {
+    if (!result?.simulation) return result?.label || 'Simulation indisponible';
+    const sim = result.simulation;
+    const ratio = Number.isFinite(Number(sim.ratio)) ? Number(sim.ratio).toFixed(3) : '∞';
+    const weather = sim.weather || result.weather || sourceWeather?.current || 'clear';
+    return 'Ratio ' + ratio + ' · soins ~' + compactNumber(sim.heal_cost) + ' or · météo ' + weather;
+  }
+
+  function renderPanelSimulation(result = lastSimulation) {
+    const panel = waiPanel();
+    const section = panel?.querySelector('.wai-simulation');
+    if (!section) return;
+    const summary = section.querySelector('.wai-simulation-summary');
+    const details = section.querySelector('.wai-simulation-details');
+    if (!result) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    summary.textContent = result.loading
+      ? 'Calcul de la simulation complète…'
+      : result.error
+        ? result.error
+        : simulationSummary(result);
+    details.disabled = Boolean(result.loading || result.error || !result.simulation);
+    details.onclick = () => openSimulationView(result);
+  }
+
+  function showPanelSimulation(result) {
+    lastSimulation = result;
+    renderPanelSimulation(result);
+  }
+
+  async function runInlineSimulation(card, result) {
+    if (!sourcePlayer || !result?.target_id) return;
+    showPanelSimulation({ loading: true, target: result.target, target_id: result.target_id });
+    try {
+      const request = {
+        attacker_id: sourcePlayer.id,
+        target_id: result.target_id,
+        viewed_report_id: result.source_spy_report_id || result.report_id || null
+      };
+      const response = await requestSimulations([request], {
+        mode: 'full',
+        weather: sourceWeather?.current || 'clear'
+      });
+      const full = response.results?.[simulationRequestKey({
+        ...request,
+        viewed_report_id: request.viewed_report_id
+      })] || response.results?.[sourcePlayer.id + ':' + result.target_id];
+      if (!full) throw new Error('Simulation complète indisponible');
+      showPanelSimulation(full);
+      openSimulationView(full);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Simulation indisponible';
+      showPanelSimulation({ error: message, target: result.target });
+      console.warn('[Waar Simulator — intégré]', error);
+    }
+  }
+
+  function renderSimulationDetailValue(value) {
+    return value === null || value === undefined || value === '' ? '—' : String(value);
+  }
+
+  function openSimulationView(result = lastSimulation) {
+    if (!result || result.loading || result.error) return;
+    const existing = document.querySelector('#wai-stats-view');
+    if (existing) existing.remove();
+    const content = document.querySelector('#contenu_connecte');
+    const menu = document.querySelector('#menu_principal');
+    if (!content || !menu) return;
+    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link)');
+    nativeActive?.classList.add('wai-native-nav-link');
+    nativeActive?.classList.remove('active');
+    const sim = result.simulation || {};
+    const inference = result.inference || {};
+    const composition = inference.composition || {};
+    const rows = [
+      ['Attaque', sim.attacker_attack],
+      ['Défense', sim.defender_defense],
+      ['Ratio', Number.isFinite(Number(sim.ratio)) ? Number(sim.ratio).toFixed(3) : '∞'],
+      ['Pertes attaquant', sim.attacker_loss_rate == null ? null : (Number(sim.attacker_loss_rate) * 100).toFixed(1) + ' %'],
+      ['Pertes cible', sim.defender_loss_rate == null ? null : (Number(sim.defender_loss_rate) * 100).toFixed(1) + ' %'],
+      ['Soins estimés', sim.heal_cost == null ? null : compactNumber(sim.heal_cost) + ' or'],
+      ['Butin moyen', sim.expected_loot == null ? null : compactNumber(sim.expected_loot) + ' or'],
+      ['Bilan net', sim.net_result == null ? null : compactNumber(sim.net_result) + ' or']
+    ];
+    const tableRows = rows.map(row => '<tr><th>' + row[0] + '</th><td>' + renderSimulationDetailValue(row[1]) + '</td></tr>').join('');
+    const unitRows = UNITS.map(unit => '<tr><th>' + unit + '</th><td>' + compactNumber(composition[unit]) + '</td></tr>').join('');
+    const targetName = result.target?.name || 'cible inconnue';
+    const view = document.createElement('section');
+    view.id = 'wai-stats-view';
+    view.className = 'col-12 wai-stats-view';
+    view.setAttribute('aria-label', 'Simulation du combat');
+    view.innerHTML = '<div class="wai-detail-shell wai-simulation-detail">' +
+      '<div class="wai-detail-header"><span><i class="far fa-crosshairs"></i><strong> Simulation du combat · ' + targetName.replace(/[<>&]/g, '') + '</strong></span>' +
+      '<button type="button" class="wai-detail-close" aria-label="Revenir à la page Waar"><i class="far fa-arrow-left"></i><span> Retour</span></button></div>' +
+      '<div class="wai-detail-body"><p class="wai-simulation-lead">' + simulationSummary(result) + '</p>' +
+      '<div class="wai-simulation-grid"><div><h3>Résultat</h3><table class="wai-simulation-table">' + tableRows + '</table></div>' +
+      '<div><h3>Composition estimée de la cible</h3><table class="wai-simulation-table">' + unitRows + '</table></div></div>' +
+      '<p class="wai-simulation-note">La cible est estimée à partir des renseignements partagés par l’alliance. La météo utilisée est celle observée actuellement par WAI.</p></div></div>';
+    statsHiddenSiblings = [...content.children]
+      .filter(element => element !== menu && element.id !== 'menu_joueur')
+      .map(element => ({ element, hidden: element.hidden }));
+    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+    menu.insertAdjacentElement('afterend', view);
+    view.querySelector('.wai-detail-close').addEventListener('click', closeStatsView);
+  }
+
   function renderSimulation(card, result, population = null) {
     let link = card.querySelector('.waar-report-sim-link');
     if (!link) {
@@ -717,9 +832,15 @@
       (card.querySelector('.toast-header') || card).append(link);
     }
     link.textContent = `${result.icon || '⚪'} Simuler`;
-    link.title = simulationTitle(result);
+    link.title = simulationTitle(result) + ' · Cliquer pour afficher dans WAI';
     link.dataset.status = result.status || 'unknown';
-    link.href = simulationLink(result);
+    link.href = '#wai-simulation';
+    link.target = '';
+    link.rel = '';
+    link.onclick = event => {
+      event.preventDefault();
+      runInlineSimulation(card, result);
+    };
     const header = card.querySelector('.toast-header') || card;
     const npcLink = renderNpcLink(card, result, '', population);
     if (!npcLink.isConnected) header.append(npcLink);
@@ -1277,6 +1398,7 @@
       : Number(globalStats.spyReports || 0) + Number(globalStats.combatReports || 0);
     panel.querySelector('.wai-global-report-count').textContent = compactNumber(globalTotal);
     panel.querySelector('.wai-global-stats').title = `Base WAI : ${compactNumber(globalStats.spyReports)} espionnages · ${compactNumber(globalStats.combatReports)} combats`;
+    renderPanelSimulation(model.simulation || lastSimulation);
     renderEvolution(panel, model.evolution || {});
     panel.querySelector('.wai-client-version').textContent = model.client?.currentVersion || CLIENT_VERSION;
     panel.querySelector('.wai-api-version').textContent = model.connection?.serverVersion ? `API v${model.connection.serverVersion}` : 'API —';
@@ -1303,6 +1425,11 @@
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
         <div class="wai-action-slot"></div>
+        <section class="wai-simulation" hidden>
+          <div class="wai-section-title">Simulation du combat</div>
+          <div class="wai-simulation-summary">—</div>
+          <button type="button" class="btn btn-sm btn-primary wai-action wai-simulation-details">Voir les détails</button>
+        </section>
         <div class="wai-stats" title="Rapports stockés par WAI">
           <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
           <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>
@@ -1435,6 +1562,18 @@
       .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
       .wai-action-slot:not(:empty) { padding-top:.62rem; }
       .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
+      .wai-simulation { margin-top:.68rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
+      .wai-simulation-summary { margin:.1rem 0 .45rem; color:var(--text); font-size:.72rem; line-height:1.35; }
+      .wai-simulation-details { min-height:26px; }
+      .wai-simulation-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+      .wai-simulation-grid h3 { margin:.1rem 0 .45rem; color:var(--text-muted); font-size:.78rem; }
+      .wai-simulation-table { width:100%; border-collapse:collapse; font-size:.78rem; }
+      .wai-simulation-table th,.wai-simulation-table td { padding:.35rem .45rem; border-bottom:1px solid var(--border-color); text-align:left; }
+      .wai-simulation-table th { color:var(--text-muted); font-weight:600; }
+      .wai-simulation-table td { color:var(--text); text-align:right; }
+      .wai-simulation-lead { margin:0 0 .8rem; color:var(--text); font-size:.9rem; }
+      .wai-simulation-note { margin:.9rem 0 0; color:var(--text-muted); font-size:.72rem; }
+      @media (max-width:767.98px) { .wai-simulation-grid { grid-template-columns:1fr; } }
       .wai-stats { display:grid; grid-template-columns:1fr 1fr; gap:.38rem; margin-top:.68rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
       .wai-stats span { display:grid; grid-template-columns:15px auto; align-items:center; column-gap:.28rem; color:var(--text-muted); font-size:.63rem; line-height:1.15; }
       .wai-stats i { grid-row:1 / 3; color:var(--principale); font-size:.76rem; text-align:center; }
