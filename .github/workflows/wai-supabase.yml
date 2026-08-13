@@ -8,6 +8,10 @@ on:
       - "wai/package*.json"
       - ".github/workflows/wai-supabase.yml"
 
+concurrency:
+  group: wai-supabase-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   local-stack:
     timeout-minutes: 20
@@ -36,6 +40,18 @@ jobs:
       - run: supabase test db
       - name: Export local credentials
         run: supabase status -o env >> "$GITHUB_ENV"
+      - name: Seed local integration credential
+        run: |
+          token_hash=$(printf '%s' "fixture-integration-token" | sha256sum | cut -d' ' -f1)
+          psql "$DB_URL" -v ON_ERROR_STOP=1             --set=token_hash="$token_hash"             --set=player_id=900001             --set=alliance_key="id:900100" <<'SQL'
+          insert into public.ingestion_credentials (token_hash, active)
+          values (:'token_hash', true)
+          on conflict (token_hash) do update set active = excluded.active;
+          insert into public.ingestion_credential_scopes (token_hash, source_player_id, alliance_key, active)
+          values (:'token_hash', :'player_id', :'alliance_key', true)
+          on conflict (token_hash, source_player_id, alliance_key)
+          do update set active = excluded.active;
+          SQL
       - name: Serve WAI functions
         run: |
           supabase functions serve > /tmp/wai-functions.log 2>&1 &
@@ -48,6 +64,5 @@ jobs:
       - name: Run HTTP and database integration tests
         env:
           SUPABASE_URL: http://127.0.0.1:54321
-          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
           WAI_TEST_TOKEN: fixture-integration-token
         run: npm run test:supabase:integration
