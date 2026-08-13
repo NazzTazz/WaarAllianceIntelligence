@@ -139,10 +139,10 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const defenderDefense = Math.round(sum(UNIT_KEYS.map((unit) =>
     inferred.composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
   )) * MODEL.defenseMoralEvent);
-  const attackerMoral = moralFactor(army.moral);
-  const attackerAttack = Math.round(sum(UNIT_KEYS.map((unit) =>
-    nonNegative(army[unit]) * UNIT_STATS[unit].attack * factorFor(unit),
-  )) * attackerMoral * MODEL.attackMoralEvent);
+  // L'attaque du camp A est déjà calculée par Waar et inclut ses paramètres
+  // connus (notamment la caserne). La recalculer ici produisait un score
+  // différent de celui affiché dans la page Armée.
+  const attackerAttack = nonNegative(army.attaque);
   const ratio = defenderDefense > 0 ? attackerAttack / defenderDefense : Infinity;
   const calculateLossRate = (powerRatio) => {
     const raw = powerRatio <= 1
