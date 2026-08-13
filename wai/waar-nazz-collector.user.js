@@ -853,6 +853,8 @@
     const ratio = Number.isFinite(scenario.ratio) ? scenario.ratio.toFixed(3) : '∞';
     const attackerLosses = Object.values(scenario.attackerLosses).reduce((sum, value) => sum + value, 0);
     const defenderLosses = Object.values(scenario.defenderLosses).reduce((sum, value) => sum + value, 0);
+    const prisoners = result?.simulation?.prisoners_won || {};
+    const prisonerLabel = prisoners.minimum == null ? '—' : compactNumber(prisoners.minimum) + '–' + compactNumber(prisoners.maximum);
     return '<article class="wai-combat-card wai-combat-card-' + tone + '">' +
       '<header class="wai-combat-card-header"><strong>' + title + '</strong><span>' + simulationVerdict(scenario.ratio) + '</span></header>' +
       '<div class="wai-combat-card-meta">' + htmlEscape(targetName) + ' · météo ' + htmlEscape(weather) + '</div>' +
@@ -866,6 +868,7 @@
           '<div class="wai-unit-list">' + unitRows(result.inference?.composition, null, true) + '</div></section>' +
       '</div>' +
       '<div class="wai-combat-losses"><span>Pertes A <strong>' + compactNumber(attackerLosses) + '</strong></span><span>Pertes B <strong>' + compactNumber(defenderLosses) + '</strong></span>' +
+        '<span>Prisonniers <strong>' + prisonerLabel + '</strong></span>' +
         '<span>Soins ~<strong>' + compactNumber(result.simulation?.heal_cost) + ' or</strong></span></div>' +
     '</article>';
   }
