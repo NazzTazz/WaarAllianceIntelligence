@@ -135,13 +135,13 @@ function hydrate() {
 
 function reset() {
   authoritativePower = null;
-  writeArmy('a', { soldier: 1450, lancer: 500, archer: 1000, knight: 50 });
-  writeArmy('b', { soldier: 1450, lancer: 500, archer: 1000, knight: 50 });
+  writeArmy('a', emptyArmy());
+  writeArmy('b', emptyArmy());
   input('a-morale').value = '1';
   input('a-barracks').value = '0';
   input('a-boost').checked = false;
   input('b-npc').checked = false;
-  input('b-population').value = '3000';
+  input('b-population').value = '0';
   setNpcMode(false);
   element('result').innerHTML = '<p class="note">Lance une simulation pour comparer toutes les météos.</p>';
   element('result-badge').textContent = 'En attente';
