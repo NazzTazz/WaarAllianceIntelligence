@@ -46,13 +46,17 @@
     });
   }
 
-  function requestSimulationBatch(requests) {
+  function requestSimulationBatch(requests, options = {}) {
     return new Promise((resolve, reject) => {
       GM.xmlHttpRequest({
         method: 'POST',
         url: SIMULATE_API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
-        data: JSON.stringify({ requests }),
+        data: JSON.stringify({
+          mode: options.mode || 'summary',
+          weather: options.weather || sourceWeather?.current || 'clear',
+          requests
+        }),
         timeout: 15000,
         onload: response => {
           if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
@@ -83,16 +87,16 @@
     });
   }
 
-  async function requestSimulations(requests) {
+  async function requestSimulations(requests, options = {}) {
     const unique = [...new Map(requests.map(request => [
       simulationRequestKey(request), request
     ])).values()];
     const results = {};
     for (let offset = 0; offset < unique.length; offset += 100) {
-      const response = await requestSimulationBatch(unique.slice(offset, offset + 100));
+      const response = await requestSimulationBatch(unique.slice(offset, offset + 100), options);
       Object.assign(results, response.results || {});
     }
-    return { ok: true, results };
+    return { ok: true, results, mode: options.mode || 'summary' };
   }
 
   function simulationRequestKey(request) {
