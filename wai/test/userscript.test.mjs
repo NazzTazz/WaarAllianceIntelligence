@@ -142,6 +142,17 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
           target: { id: request.target_id, name: 'Ville', population: 4598 },
           status: 'unknown', icon: '⚪', label: 'Composition inférée',
           inference: { composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 }, confidence: 'haute' },
+          attacker: { soldats: 4144, lanciers: 771, archers: 2173, chevaliers: 56, attack: 190000 },
+          simulation: payload.mode === 'full'
+            ? {
+              attacker_attack: 190000, defender_defense: 120000, ratio: 1.583,
+              attacker_loss_rate: 0.007, defender_loss_rate: 0.02,
+              attacker_losses: { soldats: 29, lanciers: 5, archers: 15, chevaliers: 1 },
+              defender_losses: { soldats: 55, lanciers: 28, archers: 0, chevaliers: 9 },
+              heal_cost: 1200, expected_loot: 3000, expected_net_after_glory: 300,
+              weather: 'clear'
+            }
+            : undefined,
           intelligence: {
             newer: { origin: known ? 'personal' : 'community', report_id: 999999, occurred_at: '08/08/2026 21:30:00' },
             composition: known
@@ -252,6 +263,19 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     assert.equal(url.searchParams.get('weather'), 'clear');
     assert.equal(url.searchParams.has('forecast'), false);
   }
+
+  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 2);
+  const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
+  assert.equal(obsolete.dataset.waiObsolete, '1');
+  assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);
+  assert.equal(obsolete.querySelector('.toast-body').hidden, true);
+
+  inlineSimulationLinks[0].click();
+  await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
+  assert.ok(window.document.querySelector('.wai-combat-card-unfavorable'));
+  assert.ok(window.document.querySelector('.wai-combat-card-favorable'));
+  assert.equal(window.document.querySelectorAll('.wai-unit-row').length, 16);
+  assert.match(window.document.querySelector('.wai-simulation-note').textContent, /inférée/i);
 
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(spy.querySelectorAll('[data-wai-indicator="ingested"]').length, 1);
