@@ -191,7 +191,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       id: attacker.id == null ? null : Number(attacker.id), name: attacker.name || "Attaquant",
       soldats: nonNegative(army.soldats), lanciers: nonNegative(army.lanciers),
       archers: nonNegative(army.archers), chevaliers: nonNegative(army.chevaliers),
-      attack: nonNegative(army.attaque), observed_at: army.observed_at,
+      attack: nonNegative(army.attaque), observed_attack: nonNegative(army.attaque), observed_at: army.observed_at,
     } : null,
   };
 
@@ -218,10 +218,10 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const attackerDefense = compositionDefense(attackerComposition);
   const defenderAttack = compositionAttack(inferred.composition);
   const defenderDefense = compositionDefense(inferred.composition);
-  // L'attaque du camp A est déjà calculée par Waar et inclut ses paramètres
-  // connus (notamment la caserne). La recalculer ici produisait un score
-  // différent de celui affiché dans la page Armée.
-  const attackerAttack = nonNegative(army.attaque);
+  // Les effectifs observés sont la source de vérité. Le score attaque
+  // remonté par la page Armée reste une observation de contrôle, jamais
+  // un override du calcul.
+  const attackerAttack = compositionAttack(attackerComposition);
   const ratio = defenderDefense > 0 ? attackerAttack / defenderDefense : Infinity;
   const calculateLossRate = (powerRatio) => {
     const raw = powerRatio <= 1
@@ -266,9 +266,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
   const winAttackGap = Math.max(0, defenderDefense * 1.001 - attackerAttack);
   const safeAttackGap = Math.max(0, defenderDefense * MODEL.safeRatio - attackerAttack);
-  const attackerMultiplier = attackerAttack > 0
-    ? attackerAttack / Math.max(1, sum(UNIT_KEYS.map((unit) => nonNegative(army[unit]) * UNIT_STATS[unit].attack)))
-    : 1;
+  const attackerMultiplier = 1;
   const archerAttack = Math.max(1, UNIT_STATS.archers.attack * attackerMultiplier);
   const archersToWin = Math.ceil(winAttackGap / archerAttack);
   const archersToSafe = Math.ceil(safeAttackGap / archerAttack);
