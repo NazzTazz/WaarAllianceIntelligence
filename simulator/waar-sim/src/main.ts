@@ -25,6 +25,7 @@ function attackerBonus() {
   return 1.03 + integerValue('a-barracks') * 0.005;
 }
 
+function combatInput(weather: WeatherId = 'clear') {
   return {
     attacker: readArmy('a'),
     defender: readArmy('b'),
