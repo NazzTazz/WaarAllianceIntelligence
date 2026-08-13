@@ -2,7 +2,7 @@
   const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
   const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.12';
+  const CLIENT_VERSION = '3.0.0-rc.13';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;
@@ -23,6 +23,7 @@
   let sourceArmy = null;
   let sourceWeather = null;
   let sourceBarracks = null;
+  let lastSimulation = null;
   let waiStatus = null;
   let waiLastSuccessAt = null;
   let evolutionCharts = [];
