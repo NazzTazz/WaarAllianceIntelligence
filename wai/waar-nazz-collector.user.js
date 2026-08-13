@@ -956,8 +956,11 @@
       '<div class="wai-detail-body"><div class="wai-simulation-cards">' +
       renderSimulationCard(result, scenarios.unfavorable, 'Cas défavorable', 'unfavorable') +
       renderSimulationCard(result, scenarios.favorable, 'Cas favorable', 'favorable') +
-      '</div><p class="wai-simulation-note">Les deux cartes encadrent l’estimation actuelle de la défense ennemie (' +
-      htmlEscape(result.inference?.confidence || 'confiance inconnue') + '). La composition du camp B est inférée à partir des combats partagés.</p></div></div>';
+      '</div><p class="wai-simulation-note">Les deux cartes encadrent l’estimation de la défense ennemie (' +
+      htmlEscape(result.inference?.origin === 'population_only'
+        ? 'compositions-types fondées sur le nombre total d’unités'
+        : (result.inference?.confidence || 'confiance inconnue') + ' à partir des combats partagés') +
+      '). Le meilleur et le pire cas sont calculés avec le moteur WAI.</p></div></div>';
     statsHiddenSiblings = [...content.children].filter(element => element !== menu && element.id !== 'menu_joueur')
       .map(element => ({ element, hidden: element.hidden }));
     statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
