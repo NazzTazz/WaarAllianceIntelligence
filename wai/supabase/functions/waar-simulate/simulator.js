@@ -32,11 +32,33 @@ export const MODEL = Object.freeze({
   safeRatio: 1.05,
   fridgeRatio: 1.25,
   nearRatio: 0.90,
+  prisonerMultiplier: 2,
+  prisonerMinimumFactor: 0.8,
+  prisonerRandomSteps: 5,
 });
 
 const nonNegative = (value) => Math.max(0, Math.floor(Number(value) || 0));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const sum = (values) => values.reduce((total, value) => total + value, 0);
+
+export function prisonerCaptureRange(losses, multiplier = MODEL.prisonerMultiplier) {
+  const totalLosses = sum(UNIT_KEYS.map((unit) => nonNegative(losses?.[unit])));
+  const factors = Array.from({ length: MODEL.prisonerRandomSteps }, (_, index) =>
+    (MODEL.prisonerMinimumFactor + index) * multiplier / 10,
+  );
+  const values = factors.map((factor) => Math.round(totalLosses * factor));
+  return {
+    losses: totalLosses,
+    minimum: Math.min(...values),
+    maximum: Math.max(...values),
+    expected: Math.round(values.reduce((total, value) => total + value, 0) / values.length),
+    distribution: values.map((value, index) => ({
+      roll: index,
+      factor: factors[index],
+      prisoners: value,
+    })),
+  };
+}
 
 export function targetLosses(combat, targetId) {
   const prefix = Number(combat.attaquant_id) === Number(targetId)
@@ -177,6 +199,8 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   )) * MODEL.infirmaryCostFactor);
   const expectedLoot = Math.round(nonNegative(spy.or_cible) * MODEL.expectedLootRate);
   const expectedNet = expectedLoot - healCost - MODEL.gloryValue;
+  const prisonerLosses = ratio > 1 ? defenderLosses : attackerLosses;
+  const prisonersWon = prisonerCaptureRange(prisonerLosses);
   const powerGap = Math.max(ratio, 1 / Math.max(ratio, 1e-9));
   const winAttackGap = Math.max(0, defenderDefense * 1.001 - attackerAttack);
   const safeAttackGap = Math.max(0, defenderDefense * MODEL.safeRatio - attackerAttack);
@@ -219,6 +243,7 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
       ratio, attacker_attack: attackerAttack, defender_defense: defenderDefense,
       attacker_loss_rate: attackerLossRate, defender_loss_rate: defenderLossRate,
       attacker_losses: attackerLosses, defender_losses: defenderLosses,
+      prisoners_won: prisonersWon,
       heal_cost: healCost, expected_loot: expectedLoot, expected_net_after_glory: expectedNet,
       archers_to_win: archersToWin, ticks_to_win: ticksToWin,
       archers_to_safe_ratio: archersToSafe, ticks_to_safe_ratio: ticksToSafe,
