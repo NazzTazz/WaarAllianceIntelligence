@@ -276,6 +276,12 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.ok(window.document.querySelector('.wai-combat-card-unfavorable'));
   assert.ok(window.document.querySelector('.wai-combat-card-favorable'));
   assert.equal(window.document.querySelectorAll('.wai-unit-row').length, 16);
+  const attackerCardText = window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-a').textContent;
+  assert.match(attackerCardText, /4\s*144/);
+  assert.match(attackerCardText, /771/);
+  assert.match(attackerCardText, /2\s*173/);
+  assert.match(attackerCardText, /56/);
+  assert.doesNotMatch(attackerCardText, /Soldats\s*0/);
   assert.match(window.document.querySelector('.wai-simulation-note').textContent, /combats partagés|compositions-types/i);
 
   await new Promise(resolve => setTimeout(resolve, 250));

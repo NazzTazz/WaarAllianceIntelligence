@@ -724,7 +724,7 @@
     const sim = result.simulation;
     const ratio = Number.isFinite(Number(sim.ratio)) ? Number(sim.ratio).toFixed(3) : '∞';
     const weather = sim.weather || result.weather || sourceWeather?.current || 'clear';
-    return 'Ratio ' + ratio + ' · soins ~' + compactNumber(sim.heal_cost) + ' or · météo ' + weather;
+    return 'Ratio ' + ratio + ' · soins ~' + nonNegativeCompactNumber(sim.heal_cost) + ' or · météo ' + weather;
   }
 
   function renderPanelSimulation(result = lastSimulation) {
@@ -818,7 +818,7 @@
     const uncertainty = confidence === 'haute' ? 0.08 : confidence === 'moyenne' ? 0.15 : 0.25;
     const attack = Number(sim.attacker_attack) || Number(result?.attacker?.attack) || 0;
     const baseDefense = Number(sim.defender_defense) || 0;
-    const attacker = result?.attacker || {};
+    const attacker = normalizedSimulationArmy(result?.attacker, sourceArmy);
     const defender = result?.inference?.composition || {};
 
     const make = (kind, defense, composition, label = null) => {
@@ -855,6 +855,35 @@
     };
   }
 
+  function normalizedSimulationArmy(army, fallback = null) {
+    const sources = [army, army?.units, army?.army, fallback, fallback?.units, fallback?.army]
+      .filter(candidate => candidate && typeof candidate === 'object');
+    const read = (...keys) => {
+      for (const source of sources) {
+        for (const key of keys) {
+          if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== null && source[key] !== undefined) {
+            const numeric = Number(source[key]);
+            if (Number.isFinite(numeric)) return numeric;
+          }
+        }
+      }
+      return 0;
+    };
+    return {
+      soldats: read('soldats', 'soldiers', 'soldier'),
+      lanciers: read('lanciers', 'lancers', 'lancer'),
+      archers: read('archers', 'archer'),
+      chevaliers: read('chevaliers', 'knights', 'knight'),
+      attack: read('attack', 'attaque'),
+      defense: read('defense', 'défense'),
+    };
+  }
+
+  function nonNegativeCompactNumber(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? compactNumber(Math.max(0, numeric)) : '—';
+  }
+
   function unitRows(army, losses = null, inferred = false) {
     return WAI_SIM_UNITS.map(({ key, label, icon }) => {
       const value = Number(army?.[key]) || 0;
@@ -888,7 +917,7 @@
       '<div class="wai-combat-sides">' +
         '<section class="wai-combat-side wai-combat-side-a"><h4><i class="fas fa-flag"></i> ' + htmlEscape(sourcePlayer?.name || 'Camp A') + '</h4>' +
           '<div class="wai-combat-score"><span>Attaque</span><strong>' + compactNumber(scenario.attack) + '</strong></div>' +
-          '<div class="wai-unit-list">' + unitRows(result.attacker) + '</div></section>' +
+          '<div class="wai-unit-list">' + unitRows(normalizedSimulationArmy(result?.attacker, sourceArmy)) + '</div></section>' +
         '<div class="wai-combat-ratio"><strong>' + ratio + '</strong><span>ratio</span></div>' +
         '<section class="wai-combat-side wai-combat-side-b"><h4><i class="fas fa-crosshairs"></i> ' + htmlEscape(targetName) + '</h4>' +
           '<div class="wai-combat-score"><span>Défense estimée</span><strong>' + compactNumber(scenario.defense) + '</strong></div>' +
@@ -896,7 +925,7 @@
       '</div>' +
       '<div class="wai-combat-losses"><span>Pertes A <strong>' + compactNumber(attackerLosses) + '</strong></span><span>Pertes B <strong>' + compactNumber(defenderLosses) + '</strong></span>' +
         '<span>Prisonniers <strong>' + prisonerLabel + '</strong></span>' +
-        '<span>Soins ~<strong>' + compactNumber(result.simulation?.heal_cost) + ' or</strong></span></div>' +
+        '<span>Soins ~<strong>' + nonNegativeCompactNumber(result.simulation?.heal_cost) + ' or</strong></span></div>' +
     '</article>';
   }
 

@@ -76,6 +76,17 @@ test("l'API expose les constantes du moteur fixe", () => {
   assert.equal(result.model.loserRatioExponent, undefined);
   assert.equal(result.simulation.attacker_attack, 600);
   assert.equal(result.simulation.defender_defense, 8720);
+  assert.deepEqual(result.attacker, {
+    id: 123,
+    name: "Nazz",
+    soldats: 0,
+    lanciers: 10,
+    archers: 0,
+    chevaliers: 0,
+    attack: 0,
+    observed_at: "2026-08-12T00:00:00Z",
+  });
+  assert.ok(result.simulation.heal_cost >= 0);
   assert.equal(result.inference.composition.soldats, 60);
   assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [16, 36, 56, 76, 96]);
   assert.equal(result.simulation.prisoners_won.minimum, 16);
