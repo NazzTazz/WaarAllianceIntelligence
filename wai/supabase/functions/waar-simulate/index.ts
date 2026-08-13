@@ -104,6 +104,10 @@ Deno.serve(async (req: Request) => {
       const safeAttacker = simulation.attacker ? {
         id: simulation.attacker.id,
         name: simulation.attacker.name,
+        soldats: simulation.attacker.soldats,
+        lanciers: simulation.attacker.lanciers,
+        archers: simulation.attacker.archers,
+        chevaliers: simulation.attacker.chevaliers,
         attack: simulation.attacker.attack,
         observed_at: simulation.attacker.observed_at,
       } : null;
