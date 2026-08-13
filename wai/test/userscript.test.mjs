@@ -154,7 +154,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
             }
             : undefined,
           intelligence: {
-            newer: { origin: known ? 'personal' : 'community', report_id: 999999, occurred_at: '08/08/2026 21:30:00' },
+            newer: { origin: known ? 'personal' : 'community', report_id: known ? 999998 : 999999, occurred_at: '08/08/2026 21:30:00' },
             composition: known
               ? { kind: 'known', valid_at: '08/08/2026 20:00:00' }
               : { kind: 'inferred', valid_at: '08/08/2026 20:00:00', confidence: 'haute' }
