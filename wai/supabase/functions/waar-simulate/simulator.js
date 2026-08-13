@@ -203,10 +203,10 @@ export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: 
   const normalizedWeather = WEATHER[weather] ? weather : "clear";
   const currentWeather = WEATHER[normalizedWeather];
   const factorFor = (unit) => currentWeather.unit === unit ? currentWeather.factor : 1;
-  const defenderDefense = compositionDefense(inferred.composition);
   const compositionDefense = (composition) => Math.round(sum(UNIT_KEYS.map((unit) =>
     composition[unit] * UNIT_STATS[unit].defense * factorFor(unit),
   )) * MODEL.defenseMoralEvent);
+  const defenderDefense = compositionDefense(inferred.composition);
   // L'attaque du camp A est déjà calculée par Waar et inclut ses paramètres
   // connus (notamment la caserne). La recalculer ici produisait un score
   // différent de celui affiché dans la page Armée.
