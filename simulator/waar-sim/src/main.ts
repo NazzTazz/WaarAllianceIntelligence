@@ -4,6 +4,7 @@ import { parseSimulatorQuery } from './url';
 
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const emptyArmy = (): Army => ({ soldier: 0, lancer: 0, archer: 0, knight: 0 });
+let authoritativePower: { attack: number; defense: number; weather: WeatherId } | null = null;
 const element = <T extends HTMLElement>(id: string) => {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Élément #${id} introuvable`);
@@ -25,13 +26,16 @@ function attackerBonus() {
   return 1.03 + integerValue('a-barracks') * 0.005;
 }
 
-function combatInput(weather: WeatherId = 'clear') {
+function combatInput(weather: WeatherId = authoritativePower?.weather ?? 'clear') {
   return {
     attacker: readArmy('a'),
     defender: readArmy('b'),
     attackerMoral: Math.max(0, numberValue('a-morale')),
     attackerBonus: attackerBonus(),
     attackerBoosted: input('a-boost').checked,
+    attackerPowerOverride: authoritativePower?.attack,
+    defenderPowerOverride: authoritativePower?.defense,
+    referenceWeather: authoritativePower?.weather,
     weather,
   };
 }
@@ -100,13 +104,9 @@ async function run() {
   status.textContent = 'Simulation des météos…';
   await new Promise(resolve => setTimeout(resolve, 0));
   try {
-    const rows = runWeatherMonteCarlo({
-      attacker: readArmy('a'),
-      defender: readArmy('b'),
-      attackerMoral: Math.max(0, numberValue('a-morale')),
-      attackerBonus: attackerBonus(),
-      attackerBoosted: input('a-boost').checked,
-    }, 'waar-sim');
+    const current = combatInput();
+    const { weather: _weather, ...simulationInput } = current;
+    const rows = runWeatherMonteCarlo(simulationInput, 'waar-sim');
     renderResults(rows);
     status.textContent = `${nf.format(rows.length)} résolutions effectuées`;
   } finally {
@@ -120,6 +120,9 @@ function hydrate() {
     if (query.attacker[type] !== undefined) input(`a-${type}`).value = String(query.attacker[type]);
     if (query.defender[type] !== undefined) input(`b-${type}`).value = String(query.defender[type]);
   }
+  authoritativePower = query.attackerPower !== undefined && query.defenderPower !== undefined
+    ? { attack: query.attackerPower, defense: query.defenderPower, weather: query.weather ?? 'clear' }
+    : null;
   if (query.attackerMorale !== undefined) input('a-morale').value = String(query.attackerMorale);
   if (query.attackerBarracksLevel !== undefined) input('a-barracks').value = String(query.attackerBarracksLevel);
   if (query.defenderNpc && query.defenderPopulation !== undefined) {
@@ -131,6 +134,7 @@ function hydrate() {
 }
 
 function reset() {
+  authoritativePower = null;
   writeArmy('a', { soldier: 1450, lancer: 500, archer: 1000, knight: 50 });
   writeArmy('b', { soldier: 1450, lancer: 500, archer: 1000, knight: 50 });
   input('a-morale').value = '1';
@@ -146,6 +150,7 @@ function reset() {
 
 for (const control of document.querySelectorAll<HTMLInputElement>('input')) {
   control.addEventListener('input', () => {
+    authoritativePower = null;
     if (control.id !== 'b-population' || input('b-npc').checked) {
       if (control.id === 'b-population') applyNpc();
       renderPower();
