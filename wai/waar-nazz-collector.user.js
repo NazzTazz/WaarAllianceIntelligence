@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.12
+// @version      3.0.0-rc.13
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @match        https://waar.me/*
 // @grant        GM.xmlHttpRequest
@@ -20,7 +20,7 @@
   const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
   const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.12';
+  const CLIENT_VERSION = '3.0.0-rc.13';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;
@@ -798,7 +798,7 @@
       ['Pertes cible', sim.defender_loss_rate == null ? null : (Number(sim.defender_loss_rate) * 100).toFixed(1) + ' %'],
       ['Soins estimés', sim.heal_cost == null ? null : compactNumber(sim.heal_cost) + ' or'],
       ['Butin moyen', sim.expected_loot == null ? null : compactNumber(sim.expected_loot) + ' or'],
-      ['Bilan net', sim.net_result == null ? null : compactNumber(sim.net_result) + ' or']
+      ['Bilan net', sim.expected_net_after_glory == null ? null : compactNumber(sim.expected_net_after_glory) + ' or']
     ];
     const tableRows = rows.map(row => '<tr><th>' + row[0] + '</th><td>' + renderSimulationDetailValue(row[1]) + '</td></tr>').join('');
     const unitRows = UNITS.map(unit => '<tr><th>' + unit + '</th><td>' + compactNumber(composition[unit]) + '</td></tr>').join('');
