@@ -24,6 +24,12 @@ describe('test d’interface du simulateur public', () => {
     expect(document.querySelectorAll('.weather-option')).toHaveLength(0);
   });
 
+  it('démarre avec deux armées vides hors lien WAI', () => {
+    for (const id of ['a-soldier', 'a-lancer', 'a-archer', 'a-knight', 'b-soldier', 'b-lancer', 'b-archer', 'b-knight']) {
+      expect((document.getElementById(id) as HTMLInputElement).value).toBe('0');
+    }
+  });
+
   it('recalcule la composition PNJ à partir de la population', () => {
     const npc = document.getElementById('b-npc') as HTMLInputElement;
     const population = document.getElementById('b-population') as HTMLInputElement;
