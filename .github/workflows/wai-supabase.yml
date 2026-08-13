@@ -66,3 +66,8 @@ jobs:
           SUPABASE_URL: http://127.0.0.1:54321
           WAI_TEST_TOKEN: fixture-integration-token
         run: npm run test:supabase:integration
+      - name: Dump WAI function logs
+        if: always()
+        run: |
+          echo "---- WAI function logs ----"
+          cat /tmp/wai-functions.log || true
