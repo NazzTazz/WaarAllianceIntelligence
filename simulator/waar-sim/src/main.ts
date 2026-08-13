@@ -1,4 +1,4 @@
-import { npcComposition, combatPower, runWeatherMonteCarlo, totalUnits } from './engine';
+import { combatPowers, npcComposition, combatPower, runWeatherMonteCarlo, totalUnits } from './engine';
 import { ENGINE, LABELS, UNIT_TYPES, WEATHER, type Army, type UnitType, type WeatherId } from './model';
 import { parseSimulatorQuery } from './url';
 
@@ -41,10 +41,10 @@ function combatInput(weather: WeatherId = authoritativePower?.weather ?? 'clear'
 }
 
 function renderPower() {
-  const power = combatPower(combatInput());
-  element('power-a').textContent = `Attaque ${nf.format(power.attack)}`;
-  element('power-b').textContent = `Défense ${nf.format(power.defense)}`;
-  element('context-note').textContent = `Caserne ×${attackerBonus().toFixed(3)} · moral ${numberValue('a-morale').toFixed(2)} · boost ${input('a-boost').checked ? '×2' : 'inactif'}`;
+  const power = combatPowers(combatInput());
+  element('power-a').textContent = `A ${nf.format(power.attackerAttack)} · D ${nf.format(power.attackerDefense)}`;
+  element('power-b').textContent = `A ${nf.format(power.defenderAttack)} · D ${nf.format(power.defenderDefense)}`;
+  element('context-note').textContent = `Scores B estimés · caserne A ×${attackerBonus().toFixed(3)} · moral A ${numberValue('a-morale').toFixed(2)} · boost ${input('a-boost').checked ? '×2' : 'inactif'}`;
 }
 
 function applyNpc() {
@@ -76,12 +76,14 @@ function renderResults(rows: ReturnType<typeof runWeatherMonteCarlo>) {
   const wins = rows.filter(row => row.winner === 'a').length;
   const aLosses = rows.map(row => totalUnits(row.attackerLosses));
   const bLosses = rows.map(row => totalUnits(row.defenderLosses));
-  const power = combatPower(combatInput());
+  const power = combatPowers(combatInput());
   element('result-badge').textContent = `${nf.format(rows.length)} combats`;
   element('result').innerHTML = `
     <div class="metrics">
-      <div class="metric"><span>Attaque A</span><strong class="a-text">${nf.format(power.attack)}</strong></div>
-      <div class="metric"><span>Défense B</span><strong>${nf.format(power.defense)}</strong></div>
+      <div class="metric"><span>Attaque A</span><strong class="a-text">${nf.format(power.attackerAttack)}</strong></div>
+      <div class="metric"><span>Défense A</span><strong>${nf.format(power.attackerDefense)}</strong></div>
+      <div class="metric"><span>Attaque B estimée</span><strong>${nf.format(power.defenderAttack)}</strong></div>
+      <div class="metric"><span>Défense B estimée</span><strong>${nf.format(power.defenderDefense)}</strong></div>
       <div class="metric"><span>Victoires A</span><strong class="a-text">${nf.format(wins / rows.length * 100)} %</strong></div>
       <div class="metric"><span>Pertes moyennes A</span><strong>${nf.format(avg(aLosses))}</strong></div>
       <div class="metric"><span>Pertes moyennes B</span><strong>${nf.format(avg(bLosses))}</strong></div>
