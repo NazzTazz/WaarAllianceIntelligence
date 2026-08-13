@@ -38,6 +38,7 @@ const waitFor = async (predicate, timeout = 2000) => {
 test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
+  window.console.warn = (...args) => console.log('WAI-WARN', ...args);
   const store = new Map();
   let conflictedReportId = null;
   let statusAnomaly = false;
