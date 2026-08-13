@@ -239,9 +239,15 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.match(window.document.querySelector('.wai-newer-community').title, /communautaire plus récent/i);
   assert.match(window.document.querySelector('.wai-army-inferred').title, /confiance haute/i);
 
-  const simulationLinks = [...window.document.querySelectorAll('.waar-sim-link')];
-  assert.ok(simulationLinks.length > 0);
-  for (const link of simulationLinks) {
+  const inlineSimulationLinks = [...window.document.querySelectorAll('.waar-report-sim-link')];
+  assert.ok(inlineSimulationLinks.length > 0);
+  for (const link of inlineSimulationLinks) {
+    assert.equal(link.getAttribute('href'), '#wai-simulation');
+    assert.equal(link.target, '');
+  }
+  const publicSimulationLinks = [...window.document.querySelectorAll('.waar-sim-link:not(.waar-report-sim-link)')];
+  assert.ok(publicSimulationLinks.length > 0);
+  for (const link of publicSimulationLinks) {
     const url = new URL(link.href);
     assert.equal(url.searchParams.get('weather'), 'clear');
     assert.equal(url.searchParams.has('forecast'), false);

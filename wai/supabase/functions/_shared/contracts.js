@@ -145,6 +145,13 @@ export function validateStatusRequest(body) {
   };
 }
 
+export function validateSimulationOptions(body) {
+  const mode = clean(body?.mode, 16) || "summary";
+  if (!["summary", "full"].includes(mode)) throw new Error("mode de simulation invalide");
+  const weather = clean(body?.weather, 32) || "clear";
+  return { mode, weather };
+}
+
 export function validateSimulationRequests(body) {
   const rawRequests = Array.isArray(body?.requests) ? body.requests : [];
   if (!rawRequests.length || rawRequests.length > MAX_REQUESTS) {

@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { simulateSpy } from "./simulator.js";
-import { bearer, credentialScope, validateSimulationRequests } from "../_shared/contracts.js";
+import { bearer, credentialScope, validateSimulationOptions, validateSimulationRequests } from "../_shared/contracts.js";
 
 const corsHeaders = {
   "access-control-allow-origin": "https://waar.me",
@@ -34,6 +34,7 @@ Deno.serve(async (req: Request) => {
     if (!credential) return json({ ok: false, error: "non autorisé" }, 401);
 
     const body = await req.json();
+    const { mode, weather } = validateSimulationOptions(body);
     const requests = validateSimulationRequests(body);
     const attackerIds = [...new Set(requests.map(({ attackerId }) => attackerId))];
     if (attackerIds.length !== 1) return json({ ok: false, error: "un seul attaquant autorisé par requête" }, 400);
@@ -98,6 +99,7 @@ Deno.serve(async (req: Request) => {
         mine: mines.get(attackerId) ?? null,
         combats: targetCombats,
         attacker: { id: attackerId, name: player?.source_player_name || `Joueur ${attackerId}` },
+        weather,
       });
       const safeAttacker = simulation.attacker ? {
         id: simulation.attacker.id,
@@ -131,7 +133,7 @@ Deno.serve(async (req: Request) => {
         intelligence: { newer, composition },
       }];
     }));
-    return json({ ok: true, results, generated_at: new Date().toISOString() });
+    return json({ ok: true, mode, weather, results, generated_at: new Date().toISOString() });
   } catch (error) {
     console.error(error);
     return json({ ok: false, error: error instanceof Error ? error.message : "erreur interne" }, 400);
