@@ -1,4 +1,3 @@
-import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { assertEquals, assertMatch } from "jsr:@std/assert@1.0.14";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("API_URL") ?? "http://127.0.0.1:54321";
@@ -9,7 +8,6 @@ const allianceId = 900100;
 const allianceKey = `id:${allianceId}`;
 const otherPlayerId = 900002;
 
-const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const endpoint = (name: string) => `${supabaseUrl}/functions/v1/${name}`;
 const hash = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -23,15 +21,27 @@ const call = (name: string, body: unknown, bearer = token) => fetch(endpoint(nam
 const eventId = (prefix: string) => `${prefix}:${crypto.randomUUID()}`;
 const reportId = () => Number.parseInt(crypto.randomUUID().replaceAll("-", "").slice(0, 12), 16);
 
+async function adminUpsert(table: string, row: Record<string, unknown>) {
+  const response = await fetch(`${supabaseUrl}/rest/v1/${table}`, {
+    method: "POST",
+    headers: {
+      apikey: serviceRoleKey,
+      authorization: `Bearer ${serviceRoleKey}`,
+      "content-type": "application/json",
+      prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify(row),
+  });
+  if (!response.ok) throw new Error(`admin upsert ${table}: ${response.status} ${await response.text()}`);
+}
+
 async function provisionScope() {
   if (!serviceRoleKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY or SERVICE_ROLE_KEY is required");
   const tokenHash = await hash(token);
-  const { error: credentialError } = await admin.from("ingestion_credentials").upsert({ token_hash: tokenHash, active: true });
-  if (credentialError) throw credentialError;
-  const { error: scopeError } = await admin.from("ingestion_credential_scopes").upsert({
+  await adminUpsert("ingestion_credentials", { token_hash: tokenHash, active: true });
+  await adminUpsert("ingestion_credential_scopes", {
     token_hash: tokenHash, source_player_id: playerId, alliance_key: allianceKey, active: true,
   });
-  if (scopeError) throw scopeError;
 }
 
 const envelope = (events: unknown[], sourcePlayerId = playerId, sourceAllianceId = allianceId) => ({
