@@ -182,7 +182,7 @@ comment on table public.player_knowledge_v2 is 'Latest WAI knowledge confirmatio
 grant usage on schema public to service_role;
 grant select, insert, update on public.ingestion_credentials to service_role;
 grant select, insert, update on public.ingestion_credential_scopes to service_role;
-grant select, insert on public.raw_events_v2 to service_role;
+grant select, insert, update on public.raw_events_v2 to service_role;
 grant insert on public.observation_conflicts_v2 to service_role;
 grant select, insert on public.combat_reports_v2, public.spy_reports_v2, public.army_snapshots_v2, public.mine_snapshots_v2 to service_role;
 grant select, insert, update on public.player_knowledge_v2 to service_role;
