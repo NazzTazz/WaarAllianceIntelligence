@@ -43,7 +43,7 @@ jobs:
       - name: Seed local integration credential
         run: |
           token_hash=$(printf '%s' "fixture-integration-token" | sha256sum | cut -d' ' -f1)
-          psql "$DB_URL" -v ON_ERROR_STOP=1             --set=token_hash="$token_hash"             --set=player_id=900001             --set=alliance_key="id:900100" <<'SQL'
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1             --set=token_hash="$token_hash"             --set=player_id=900001             --set=alliance_key="id:900100" <<'SQL'
           insert into public.ingestion_credentials (token_hash, active)
           values (:'token_hash', true)
           on conflict (token_hash) do update set active = excluded.active;
