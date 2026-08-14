@@ -1,0 +1,39 @@
+name: wai-local
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: wai
+      POSTGRES_USER: wai_migrator
+      POSTGRES_PASSWORD: wai_local_dev_only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wai_migrator -d wai"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - wai-postgres-data:/var/lib/postgresql/data
+    networks:
+      - wai-data
+
+  migrate:
+    image: postgres:17-bookworm
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://wai_migrator:wai_local_dev_only@postgres:5432/wai
+    entrypoint: ["sh", "/workspace/postgres/migrate.sh"]
+    volumes:
+      - ./postgres:/workspace/postgres:ro
+    networks:
+      - wai-data
+
+networks:
+  wai-data:
+    internal: true
+
+volumes:
+  wai-postgres-data:

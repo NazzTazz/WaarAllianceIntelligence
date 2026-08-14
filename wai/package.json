@@ -12,6 +12,7 @@
     "test:userscript": "node --test test/userscript.test.mjs",
     "test:supabase": "node --test supabase/test/*.test.mjs",
     "test:supabase:integration": "deno test --allow-env --allow-net supabase/functions/tests/integration.test.ts",
+    "test:postgres": "sh postgres/test.sh",
     "check": "npm run build:check && npm run deps:verify && node --check waar-nazz-collector.user.js && node --check supabase/functions/_shared/contracts.js && node --check supabase/functions/_shared/player-identity.js && node --check supabase/functions/waar-simulate/simulator.js"
   },
   "devDependencies": {
