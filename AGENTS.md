@@ -1,0 +1,53 @@
+# Consignes de travail pour les agents
+
+Ces règles s'appliquent à tout le dépôt. Le workflow détaillé et normatif est
+décrit dans [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md).
+
+## Règles non négociables
+
+1. Partir de `main`, travailler sur une branche dédiée et livrer par pull request.
+2. Ne jamais modifier directement un artefact généré.
+   - Le userscript `wai/waar-nazz-collector.user.js` est généré depuis
+     `wai/src/userscript.meta.js` et `wai/src/runtime/*.js`.
+   - Modifier les sources modulaires, exécuter `npm run build` dans `wai/`, puis
+     committer ensemble les sources et le userscript régénéré.
+   - `npm run check` doit refuser toute divergence entre source et artefact.
+3. Ne jamais committer `dist/`, `node_modules/`, un fichier `.env`, un jeton, une
+   clé Supabase ou des données réelles de joueur.
+4. Ne pas modifier les snapshots de `simulator/legacy/`. Ils sont immuables ; une
+   nouvelle référence se place dans un nouveau dossier daté avec ses empreintes.
+5. Ne jamais réécrire une migration Supabase déjà partagée. Ajouter une nouvelle
+   migration et valider une reconstruction depuis une base vide.
+6. Toute règle de combat modifiée doit être confrontée au moteur Waar, répercutée
+   sur l'API, le simulateur public et le preset courant du Lab, puis couverte par
+   les vecteurs et scénarios communs. Mettre à jour le contrat et les décisions si
+   le comportement observable change.
+7. Ne pas présenter une hypothèse, un snapshot legacy ou un preset expérimental
+   comme une règle du moteur actuel.
+
+## Vérifications avant PR
+
+```bash
+cd wai
+npm ci
+npm run build
+npm run check
+npm test
+
+cd ../simulator
+npm test
+
+cd waar-sim
+npm ci
+npm test
+npm run test:scenarios
+npm run build
+
+cd ../waar-lab
+npm ci
+npm run check
+```
+
+Si `wai/supabase/**` change, exécuter aussi la pile locale décrite dans
+[`wai/supabase/README.md`](wai/supabase/README.md). Documenter dans la PR les
+commandes réellement exécutées et toute vérification impossible localement.

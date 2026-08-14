@@ -43,3 +43,8 @@ La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_
 Les champs d’intelligence, d’inférence, de rentabilité et de notification de rapport restent disponibles. Les anciens champs décrivant des exposants ou des paramètres configurables ne font plus partie du modèle renvoyé.
 
 Les changements de contrat sont additifs ou documentés par cette version 1.2.0.
+
+Toute évolution suit la procédure transverse de `DEVELOPMENT-WORKFLOW.md` : mise à
+jour atomique du producteur, des consommateurs, des vecteurs, des scénarios et des
+tests de compatibilité. Un changement de forme incompatible incrémente la version
+du contrat au lieu d'être interprété silencieusement.

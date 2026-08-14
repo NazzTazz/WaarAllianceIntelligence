@@ -22,12 +22,13 @@ Un tag dont le nom ne correspond pas à la version de `wai/package.json` échoue
 
 ## Configurer hors Git
 
-Depuis le checkout du tag publié :
+Depuis le checkout du tag publié, en remplaçant `<version>` par la version exacte
+de `package.json` :
 
 ```bash
 npm ci
 npm run build
-WAI_RELEASE_TAG=wai-v3.0.0-rc.12 \
+WAI_RELEASE_TAG='wai-v<version>' \
 WAI_TOKEN='<credential distribué par l’administrateur>' \
 npm run release:build
 ```
@@ -41,3 +42,8 @@ joint à une Release, ni conservé comme artefact CI.
 
 Chaque déploiement doit donc noter le tag `wai-v<version>` dont il dérive ; le tag,
 la Release et leur livrable assaini constituent la trace reproductible.
+
+Le fichier source `waar-nazz-collector.user.js` doit avoir été produit par
+`npm run build`. Une release ne corrige jamais cet artefact directement : elle
+revient aux modules de `src/`, régénère, vérifie, puis crée un nouveau commit et un
+nouveau tag si nécessaire.

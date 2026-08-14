@@ -1,7 +1,13 @@
-# Comparaison au snapshot historique
+# Comparaison au snapshot historique du Lab
 
-Cette application est conservée pour comparaison avec le laboratoire historique. Elle ne définit pas le moteur public de WAI.
+Référence immuable : `simulator/legacy/waar-lab/production-2026-08-09/`.
 
-Les contrôles reproductibles portent sur les snapshots et les vecteurs présents dans simulator/. Toute nouvelle règle ou correction doit être appliquée au simulateur public simulator/waar-sim et à l'API Supabase wai/supabase/functions/waar-simulate, puis couverte par les tests communs.
+Le snapshot documente le laboratoire observé le 9 août 2026. L'application
+maintenue dans `simulator/waar-lab/` possède désormais un preset « Moteur actuel
+Symfony » aligné sur les vecteurs communs ; ses autres presets restent
+expérimentaux.
 
-Le snapshot historique reste inchangé et son intégrité continue d'être couverte par simulator/SHA256SUMS.
+Une correction du moteur courant s'effectue dans les sources React/TypeScript,
+l'API WAI et le simulateur public, puis dans les vecteurs et scénarios. Le snapshot
+historique ne doit jamais être modifié pour suivre le produit actuel. Son intégrité
+reste couverte par `simulator/SHA256SUMS`.

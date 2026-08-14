@@ -8,7 +8,8 @@ WAI est le produit qui relie les informations observées dans le jeu, l'API serv
 
 | Composant | Rôle | Déploiement |
 |---|---|---|
-| wai/src/ | Userscript WAI : collecte, enrichissement de l'interface et construction des requêtes | Livrable userscript |
+| wai/src/ | Sources modulaires du userscript WAI : collecte, enrichissement de l'interface et construction des requêtes | Assemblées en userscript |
+| wai/waar-nazz-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
 | wai/supabase/functions/ | API WAI : ingestion, statut et simulation | Supabase Edge Functions |
 | simulator/waar-sim/ | Interface publique du simulateur | Vercel |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
@@ -49,13 +50,16 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - Les vecteurs de simulator/ et les tests associés protègent leur cohérence.
 - Le preset « Moteur actuel Symfony » du laboratoire reproduit la courbe vérifiée ; les autres presets restent expérimentaux et ne sont pas des sources métier.
 - GitHub, ses Issues et ses PR portent l'état partagé du code et de la documentation.
+- `DEVELOPMENT-WORKFLOW.md` définit le cycle de modification, de vérification et de publication.
 
 ## Frontières actuelles
 
 - Le userscript fournit les observations et la météo actuelle ; il ne recalcule pas les règles du combat.
 - L'API et l'interface publique doivent conserver le même contrat et les mêmes règles fixes.
-- Le laboratoire historique ne définit aucune règle publique.
+- Les snapshots legacy et les presets expérimentaux du Lab ne définissent aucune règle publique.
 - Toute modification du contrat met à jour WAI-SIMULATOR-CONTRACT.md, les tests et la CI concernés.
+- Toute modification du userscript part de `wai/src/`, puis régénère le livrable avec `npm run build` ; la CI refuse une divergence.
+- Les migrations Supabase partagées et les snapshots de `simulator/legacy/` sont immuables.
 - Les branches et PR suivent le workflow GitHub habituel, sans répartition par fil, worker ou label d'appartenance.
 
 ## Vérifications
