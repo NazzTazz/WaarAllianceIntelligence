@@ -21,6 +21,7 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 | `supabase/migrations/` | schéma append-only, contraintes, index et RLS |
 | `supabase/test/` et `supabase/functions/tests/` | contrats Node, pgTAP et intégration HTTP/DB |
 | `postgres/` et `compose.local.yaml` | schéma PostgreSQL autonome candidat et reconstruction locale |
+| `server/` | socle Node.js 24, TypeScript et Fastify candidat pour l'API autonome |
 | `test/` | build reproductible, distribution et non-régression DOM |
 
 Le userscript monolithique n'est plus une source d'édition. Toute évolution part de
