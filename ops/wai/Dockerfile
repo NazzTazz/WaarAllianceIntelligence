@@ -18,8 +18,7 @@ WORKDIR /app/wai/server
 
 COPY wai/server/package.json wai/server/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev --ignore-scripts \
-    && npm cache clean --force
+    npm ci --omit=dev --ignore-scripts
 
 COPY --from=build --chown=node:node /app/wai/server/dist ./dist
 COPY --from=build --chown=node:node /app/wai/supabase /app/wai/supabase
