@@ -42,9 +42,12 @@ invalide. Les logs sont structurés et expurgent `Authorization` et les valeurs
 - `POST /v1/status` conserve l'état du panneau, les compteurs et les séries
   d'évolution ; son pseudo vient d'une observation fiable ou de PostgreSQL et
   n'est jamais remplacé par un fallback fabriqué ;
+- `POST /v1/simulate` lit les renseignements bornés au scope puis appelle
+  directement le moteur JavaScript canonique partagé avec Supabase et les
+  scénarios du simulateur ;
 - toute autre route reçoit une erreur JSON homogène avec un `request_id`.
 
 Le module `auth.ts` extrait un Bearer borné, le remplace immédiatement par son
 SHA-256 et résout le credential puis le scope `(source_player_id, alliance_key)`.
-L'ingestion et le statut sont branchés depuis #59 et #60. La simulation le sera
-dans #61. Supabase demeure le serveur actif jusqu'à la bascule #63.
+Les trois routes candidates sont branchées depuis #59 à #61. Supabase demeure
+le serveur actif jusqu'à la bascule #63.

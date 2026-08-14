@@ -137,7 +137,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
           attaquant: "Joueur Fixture",
           attaquant_id: playerId,
           defenseur: "Adversaire",
-          defenseur_id: 900011,
+          defenseur_id: 900010,
           resultat_source: "victoire",
           butin_or: 50,
           glwaare: 2,
@@ -204,6 +204,41 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     assert.equal(detail.json().detail.period.timeZone, "Europe/Paris");
     assert.equal(detail.json().detail.combats[0].bucket, "2026-08-14T15:00");
     assert.equal(detail.json().detail.combatEvents[0].losses, 3);
+
+    const simulation = await app.inject({
+      method: "POST",
+      url: "/v1/simulate",
+      headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
+      payload: {
+        mode: "summary",
+        weather: "clear",
+        requests: [{ attacker_id: playerId, target_id: 900010, viewed_report_id: 9910000 }]
+      }
+    });
+    assert.equal(simulation.statusCode, 200, simulation.body);
+    const simulationResult = simulation.json().results[`${playerId}:900010:9910000`];
+    assert.equal(simulationResult.source_spy_report_id, 9910002);
+    assert.equal(simulationResult.attacker.name, "Joueur Fixture");
+    assert.equal(simulationResult.intelligence.newer.origin, "personal");
+    assert.equal(simulationResult.intelligence.composition.origin, "combat_reports");
+
+    const foreignAttacker = await app.inject({
+      method: "POST",
+      url: "/v1/simulate",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { requests: [{ attacker_id: playerId + 1, target_id: 900010 }] }
+    });
+    assert.equal(foreignAttacker.statusCode, 403, foreignAttacker.body);
+    const mixedAttackers = await app.inject({
+      method: "POST",
+      url: "/v1/simulate",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { requests: [
+        { attacker_id: playerId, target_id: 900010 },
+        { attacker_id: playerId + 1, target_id: 900010 }
+      ] }
+    });
+    assert.equal(mixedAttackers.statusCode, 400, mixedAttackers.body);
   } finally {
     await app.close();
     await admin.end();
