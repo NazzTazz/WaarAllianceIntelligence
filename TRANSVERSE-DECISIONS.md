@@ -1,4 +1,22 @@
-# Décisions transversales Waar / WAI
+# Décisions transversales WAI
+
+## 2026-08-14 — Indépendance de WAI vis-à-vis de Waar
+
+Statut : décidé.
+
+- Le dépôt `WaarAllianceIntelligence` héberge exclusivement WAI et ses composants.
+- Waar est un produit externe ; son code, son infrastructure et sa gouvernance ne
+  font pas partie de WAI.
+- L'accès au moteur Waar est ponctuel, autorisé, révocable et non contractuel. Il
+  sert uniquement à vérifier des comportements dérivés et datés.
+- Aucun build, test, déploiement ou fonctionnement de WAI ne dépend du dépôt privé
+  de Waar.
+- Les sources privées, dumps, secrets et données réelles consultés ne sont jamais
+  redistribués dans WAI.
+- Un éventuel miroir du code Waar serait isolé dans un dépôt distinct et soumis à
+  une autorisation propre.
+
+Le document normatif complet est `PROJECT-BOUNDARIES.md`.
 
 ## 2026-08-13 — WAI devient le parent du simulateur
 
@@ -25,7 +43,7 @@ Le camp B est une cible : ses paramètres privés, sa caserne, son boost et son 
 
 ## 2026-08-14 — Loi du moteur de combat actuel
 
-Statut : confirmé dans `ArmeeService`, `CombatService`, `AllianceService` et les paramètres SQL du moteur Symfony.
+Statut : vérifié le 2026-08-14 par consultation autorisée de `ArmeeService`, `CombatService`, `AllianceService` et des paramètres SQL alors disponibles.
 
 - attaque : somme des attaques unitaires × météo × moral × caserne × boost ;
 - défense : somme des défenses unitaires × météo × moral × boost ;
@@ -39,6 +57,8 @@ Statut : confirmé dans `ArmeeService`, `CombatService`, `AllianceService` et le
 Les multiplicateurs d'événement attaque, défense et pertes du défenseur valent actuellement `1` dans le dump SQL de production. Ils ne sont pas assimilés à des constantes historiques.
 
 Les mêmes règles sont appliquées par simulator/waar-sim et par wai/supabase/functions/waar-simulate.
+Cette vérification datée ne crée ni dépendance au dépôt privé de Waar ni garantie
+que le moteur externe restera inchangé.
 
 ## 2026-08-09 — Contrat météo
 
@@ -55,6 +75,8 @@ Statut : décidé.
 Statut : décidé.
 
 - GitHub est la source de vérité du code et de la documentation.
+- Le dépôt a pour nom `NazzTazz/WaarAllianceIntelligence` ; le nom historique
+  `NazzTazz/Waar` ne désigne pas le périmètre du projet.
 - Les branches et les PR suivent le workflow GitHub habituel.
 - Les anciennes répartitions par workers, juridictions et labels d'appartenance ne font plus partie du modèle du projet.
 

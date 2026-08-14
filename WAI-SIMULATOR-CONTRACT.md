@@ -1,6 +1,11 @@
 # Contrat WAI ↔ Simulateur
 
-Statut : contrat versionné 1.2.0 — moteur Waar vérifié sur les sources Symfony.
+Statut : contrat versionné 1.2.0 — modèle de combat vérifié le 2026-08-14 par
+consultation autorisée de sources Symfony externes.
+
+Ce contrat lie uniquement des composants de WAI. Il n'intègre pas le moteur Waar,
+ne requiert pas l'accès à son dépôt et ne crée aucune dépendance d'exécution envers
+l'infrastructure du jeu. Voir `PROJECT-BOUNDARIES.md`.
 
 ## Cible
 

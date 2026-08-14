@@ -2,6 +2,8 @@
 
 Ces règles s'appliquent à tout le dépôt. Le workflow détaillé et normatif est
 décrit dans [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md).
+Le périmètre du projet est fixé dans
+[`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md).
 
 ## Règles non négociables
 
@@ -18,11 +20,14 @@ décrit dans [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md).
    nouvelle référence se place dans un nouveau dossier daté avec ses empreintes.
 5. Ne jamais réécrire une migration Supabase déjà partagée. Ajouter une nouvelle
    migration et valider une reconstruction depuis une base vide.
-6. Toute règle de combat modifiée doit être confrontée au moteur Waar, répercutée
-   sur l'API, le simulateur public et le preset courant du Lab, puis couverte par
-   les vecteurs et scénarios communs. Mettre à jour le contrat et les décisions si
-   le comportement observable change.
-7. Ne pas présenter une hypothèse, un snapshot legacy ou un preset expérimental
+6. Ne jamais importer ou publier de source privée, dump, secret ou donnée joueur
+   provenant de Waar. Aucun contrôle WAI ne doit exiger l'accès à son dépôt privé.
+7. Toute règle de combat modifiée doit être confrontée aux preuves disponibles et,
+   lorsqu'un accès est explicitement autorisé, au moteur Waar. Elle est ensuite
+   répercutée sur l'API, le simulateur public et le preset courant du Lab, puis
+   couverte par les vecteurs et scénarios communs. Sa date et son niveau de preuve
+   sont documentés.
+8. Ne pas présenter une hypothèse, un snapshot legacy ou un preset expérimental
    comme une règle du moteur actuel.
 
 ## Vérifications avant PR

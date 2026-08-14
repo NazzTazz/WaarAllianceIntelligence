@@ -6,7 +6,8 @@
 
 | Invariant | Source normative | Implémentations | Preuve automatisée | Dette restante |
 |---|---|---|---|---|
-| Statistiques, multiplicateurs et pertes | moteur Symfony, SQL actif, `TRANSVERSE-DECISIONS.md` | API, public, preset courant du Lab | vecteurs canoniques et scénarios victoire/défaite | taux météo exact non exposé |
+| Statistiques, multiplicateurs et pertes | référence externe vérifiée le 2026-08-14, `TRANSVERSE-DECISIONS.md` | API, public, preset courant du Lab | vecteurs canoniques et scénarios victoire/défaite | taux météo exact non exposé ; accès moteur non garanti |
+| Indépendance WAI / Waar | `PROJECT-BOUNDARIES.md` | architecture, workflow, CI et documentation | absence de source privée et de dépendance de build/runtime | contrôler toute future intégration ou proposition de miroir |
 | Contrat WAI → simulateur | `WAI-SIMULATOR-CONTRACT.md` | construction URL WAI, hydratation public, API | tests URL/UI et scénarios | formaliser un schéma JSON unique si le contrat grossit |
 | Source ↔ userscript distribué | `wai/src/` et `DEVELOPMENT-WORKFLOW.md` | userscript assaini committé | `build:check`, tests de build et CI | aucune édition directe tolérée |
 | Ingestion et cloisonnement WAI | migrations et contrats Supabase | trois Edge Functions | Node, pgTAP et intégration HTTP/DB locale | smoke tests distants restent manuels |

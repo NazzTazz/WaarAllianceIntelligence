@@ -1,15 +1,18 @@
-# Workflow de développement Waar / WAI
+# Workflow de développement WAI
 
 Statut : workflow normatif du dépôt.
 
 Ce document fixe la manière de modifier, vérifier et publier le projet. Il prime
 sur les anciennes habitudes décrites dans les documents historiques.
+Le périmètre et l'indépendance de WAI sont définis dans
+[`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md).
 
 ## 1. Sources de vérité
 
 | Sujet | Source de vérité | Répliques ou preuves |
 |---|---|---|
-| Règles de combat actuelles | moteur Symfony de Waar et paramètres SQL actifs | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
+| Comportement du produit WAI | code et documentation versionnés dans ce dépôt | releases et déploiements rattachés à un commit |
+| Modèle de combat Waar reproduit | dernière référence externe vérifiée et datée, complétée par les observations et inférences documentées | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
 | Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-nazz-collector.user.js`, généré et committé |
 | Serveur WAI | migrations et Edge Functions dans `wai/supabase/` | pile Supabase locale et tests d'intégration |
 | Contrat WAI ↔ simulateur | `WAI-SIMULATOR-CONTRACT.md` | tests URL, tests API et scénarios communs |
@@ -19,6 +22,10 @@ sur les anciennes habitudes décrites dans les documents historiques.
 
 Les fichiers de dette décrivent des écarts connus ; ils ne définissent jamais le
 comportement métier.
+
+Le dépôt privé et le moteur de Waar ne sont pas des sources internes au projet.
+Leur consultation éventuelle est un contrôle de conformité ponctuel : elle ne doit
+être requise ni par la CI, ni par un build, ni par un déploiement.
 
 ## 2. Cycle d'un changement
 
@@ -68,8 +75,10 @@ réécrit pas l'histoire.
 
 ## 4. Changement d'une règle de combat
 
-Une règle n'est déclarée « actuelle » qu'après confrontation à la source Symfony
-et aux paramètres SQL applicables. Le changement doit ensuite rester atomique :
+Une règle n'est déclarée « vérifiée » qu'avec une date et une preuve explicites.
+Lorsqu'un accès au moteur Waar est autorisé, il peut servir au contrôle de
+conformité ; sinon, les observations et inférences sont clairement distinguées.
+Le changement doit ensuite rester atomique :
 
 - mettre à jour l'implémentation serveur dans
   `wai/supabase/functions/waar-simulate/` ;
@@ -81,6 +90,9 @@ et aux paramètres SQL applicables. Le changement doit ensuite rester atomique :
 - consigner la décision dans `TRANSVERSE-DECISIONS.md` si la règle métier change.
 
 Les paramètres expérimentaux restent confinés aux presets expérimentaux du Lab.
+La procédure ne copie ni ne publie aucune source privée utilisée pour la
+vérification : seuls les comportements dérivés, vecteurs et tests nécessaires à
+WAI sont conservés.
 
 ## 5. Schéma et fonctions Supabase
 
@@ -130,6 +142,7 @@ fonctions Supabase suivent la procédure explicite staging → production de
 ## 8. Checklist de PR
 
 - [ ] La branche part de `main` et le périmètre est explicite.
+- [ ] L'indépendance définie dans `PROJECT-BOUNDARIES.md` est préservée.
 - [ ] Aucune source de vérité n'est contournée.
 - [ ] Aucun artefact généré n'a été modifié seul ou à la main.
 - [ ] Aucun secret, `.env`, jeton configuré ou donnée réelle n'est ajouté.
