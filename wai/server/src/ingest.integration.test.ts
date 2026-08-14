@@ -120,6 +120,90 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       [`${playerId}:mine:named`]
     );
     assert.equal(realName.rows[0]?.source_player_name, "Joueur Fixture");
+
+    const reports = await call(envelope([
+      {
+        event_id: "spy:status",
+        kind: "spy",
+        observed_at: "2026-08-14T12:30:00Z",
+        data: { report_id: 9910002, cible: "Cible", cible_id: 900010, or: 100, population: 20, glwaare: 1 }
+      },
+      {
+        event_id: "combat:status",
+        kind: "combat",
+        observed_at: "2026-08-14T13:00:00Z",
+        data: {
+          report_id: 9910001,
+          attaquant: "Joueur Fixture",
+          attaquant_id: playerId,
+          defenseur: "Adversaire",
+          defenseur_id: 900011,
+          resultat_source: "victoire",
+          butin_or: 50,
+          glwaare: 2,
+          pertes_attaquant: { soldats: 3 },
+          pertes_defenseur: { soldats: 4 }
+        }
+      },
+      {
+        event_id: "army:status",
+        kind: "army",
+        observed_at: "2026-08-14T12:00:00Z",
+        data: { soldats: 10, attaque: 20, defense: 30, barracks_multiplier: 1.03 }
+      }
+    ]));
+    assert.equal(reports.statusCode, 200, reports.body);
+
+    const statusBody = {
+      schema_version: 1,
+      source_player: { id: playerId, name: `Joueur ${playerId}` },
+      source_alliance: { id: allianceId, name: "Alliance Fixture" },
+      client: { version: "3.0.0-rc.14" },
+      observations: {
+        identity: { observed_at: "2026-08-14T14:00:00Z" },
+        alliance: { observed_at: "2026-08-14T14:00:00Z" },
+        army: { observed_at: "2026-08-14T12:00:00Z", fingerprint: "army-fixture" }
+      }
+    };
+    const status = await app.inject({
+      method: "POST",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
+      payload: statusBody
+    });
+    assert.equal(status.statusCode, 200, status.body);
+    const statusPayload = status.json();
+    assert.equal(statusPayload.currentPlayer.name, "Joueur Fixture");
+    assert.deepEqual(statusPayload.stats.player, { spyReports: 1, combatReports: 1 });
+    assert.deepEqual(statusPayload.stats.alliance, { spyReports: 1, combatReports: 1 });
+    assert.equal(statusPayload.stats.totalReports, 2);
+    assert.equal(statusPayload.currentPlayer.knowledge.army.status, "fresh");
+
+    const persistedName = await admin.query<{ player_name: string | null }>(
+      "select player_name from public.player_knowledge_v2 where player_id = $1 and alliance_key = $2",
+      [playerId, `id:${allianceId}`]
+    );
+    assert.equal(persistedName.rows[0]?.player_name, "Joueur Fixture");
+
+    const invalidated = await app.inject({
+      method: "POST",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { ...statusBody, observations: {} }
+    });
+    assert.equal(invalidated.statusCode, 200, invalidated.body);
+    assert.equal(invalidated.json().currentPlayer.knowledge.army.reason, "combat_since_snapshot");
+
+    const detail = await app.inject({
+      method: "POST",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { ...statusBody, action: "evolution_detail", period: "24h", time_zone: "Europe/Paris" }
+    });
+    assert.equal(detail.statusCode, 200, detail.body);
+    assert.equal(detail.json().detail.period.timeZone, "Europe/Paris");
+    assert.equal(detail.json().detail.combats[0].bucket, "2026-08-14T15:00");
+    assert.equal(detail.json().detail.combatEvents[0].losses, 3);
   } finally {
     await app.close();
     await admin.end();

@@ -6,6 +6,7 @@ import type { AppConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
 import { registerIngestRoute } from "./ingest.ts";
+import { registerStatusRoute } from "./status.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -67,6 +68,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   registerIngestRoute(app, options.database);
+  registerStatusRoute(app, options.database);
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));
