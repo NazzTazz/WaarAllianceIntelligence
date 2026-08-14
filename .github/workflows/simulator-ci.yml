@@ -11,6 +11,7 @@ on:
       - "DEVELOPMENT-WORKFLOW.md"
       - "TRANSVERSE-DECISIONS.md"
       - "WAI-SIMULATOR-CONTRACT.md"
+      - "VPS-MIGRATION-ARCHITECTURE.md"
       - ".github/workflows/simulator-ci.yml"
   push:
     branches:
@@ -25,6 +26,7 @@ on:
       - "DEVELOPMENT-WORKFLOW.md"
       - "TRANSVERSE-DECISIONS.md"
       - "WAI-SIMULATOR-CONTRACT.md"
+      - "VPS-MIGRATION-ARCHITECTURE.md"
       - ".github/workflows/simulator-ci.yml"
 
 permissions:
@@ -95,3 +97,13 @@ jobs:
       - run: npm run build
       - run: npm run check
       - run: npm test
+
+  wai-postgres:
+    name: WAI PostgreSQL 17 migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wai
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run test:postgres

@@ -1,5 +1,9 @@
 # Waar Alliance Intelligence 3.0 RC0.14
 
+Le serveur actif reste dans `supabase/` jusqu'à la bascule #63. Le schéma
+PostgreSQL autonome candidat, son runner et sa pile locale sont documentés dans
+[`postgres/README.md`](postgres/README.md).
+
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
 enrichit le Journal ainsi que la page « Attaquer » avec le simulateur.
@@ -16,6 +20,7 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 | `supabase/functions/` | ingestion, statut et simulation côté serveur |
 | `supabase/migrations/` | schéma append-only, contraintes, index et RLS |
 | `supabase/test/` et `supabase/functions/tests/` | contrats Node, pgTAP et intégration HTTP/DB |
+| `postgres/` et `compose.local.yaml` | schéma PostgreSQL autonome candidat et reconstruction locale |
 | `test/` | build reproductible, distribution et non-régression DOM |
 
 Le userscript monolithique n'est plus une source d'édition. Toute évolution part de
