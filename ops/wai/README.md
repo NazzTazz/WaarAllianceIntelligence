@@ -9,8 +9,10 @@ userscript ne doit pointer ici avant la bascule #63.
   aucune section `ports`.
 - `postgres` vit uniquement sur le réseau interne `wai-data`.
 - `api` rejoint `wai-data` et le réseau Caddy externe `wai-edge`.
-- les trois secrets PostgreSQL sont des fichiers mode `0600`, hors Git ; ils ne
-  figurent ni dans Compose ni dans `docker inspect` comme variables en clair.
+- les trois secrets montés sont hors Git, dans un répertoire hôte `0700 root` ;
+  leurs fichiers sont `0644` car Compose conserve les permissions des bind
+  mounts et l'API s'exécute sans privilèges. Le répertoire interdit leur lecture
+  sur l'hôte et ils ne figurent pas dans `docker inspect` comme variables.
 - l'image applicative s'exécute avec l'utilisateur non-root `node`, un système
   de fichiers en lecture seule, toutes les capabilities supprimées et des
   limites mémoire, CPU et PID.
@@ -37,8 +39,11 @@ app=$(openssl rand -hex 32)
 openssl rand -hex 32 > /opt/wai/secrets/backup_passphrase
 printf %s "$pg" > /opt/wai/secrets/postgres_password
 printf %s "$app" > /opt/wai/secrets/app_password
-printf "postgresql://wai_api:%s@postgres:5432/wai" "$app" > /opt/wai/secrets/database_url'
+printf "postgresql://wai_api:%s@postgres:5432/wai" "$app" > /opt/wai/secrets/database_url
+chmod 0644 /opt/wai/secrets/postgres_password /opt/wai/secrets/app_password /opt/wai/secrets/database_url'
 ```
+
+La passphrase de sauvegarde n'est pas montée dans l'API et demeure `0600`.
 
 Le mot de passe du rôle applicatif est réappliqué par le job de migration à
 chaque déploiement. Le runner de migrations utilise le superutilisateur interne

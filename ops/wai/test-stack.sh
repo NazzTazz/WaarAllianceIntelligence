@@ -26,6 +26,7 @@ umask 077
 printf '%s' 'wai_ci_postgres_only' > "$test_dir/postgres_password"
 printf '%s' 'wai_ci_app_only' > "$test_dir/app_password"
 printf '%s' 'postgresql://wai_api:wai_ci_app_only@postgres:5432/wai' > "$test_dir/database_url"
+chmod 0644 "$test_dir/postgres_password" "$test_dir/app_password" "$test_dir/database_url"
 docker network create "$edge_network" >/dev/null
 
 export WAI_API_IMAGE="$project:ci"
