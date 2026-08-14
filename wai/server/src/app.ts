@@ -45,7 +45,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   await app.register(cors, {
-    origin: options.config.allowedOrigin,
+    origin(origin, callback) {
+      callback(null, origin === options.config.allowedOrigin);
+    },
     methods: ["GET", "POST", "OPTIONS"],
     allowedHeaders: ["authorization", "content-type"],
     strictPreflight: true
