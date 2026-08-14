@@ -14,7 +14,8 @@ Le périmètre et l'indépendance de WAI sont définis dans
 | Comportement du produit WAI | code et documentation versionnés dans ce dépôt | releases et déploiements rattachés à un commit |
 | Modèle de combat Waar reproduit | dernière référence externe vérifiée et datée, complétée par les observations et inférences documentées | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
 | Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-nazz-collector.user.js`, généré et committé |
-| Serveur WAI | migrations et Edge Functions dans `wai/supabase/` | pile Supabase locale et tests d'intégration |
+| Serveur WAI actif | migrations et Edge Functions dans `wai/supabase/` jusqu'à la bascule #63 | pile Supabase locale et tests d'intégration |
+| Serveur WAI cible | `wai/server/` et `wai/postgres/migrations/`, selon `VPS-MIGRATION-ARCHITECTURE.md` | PostgreSQL 17, API Fastify et stack candidate VPS |
 | Contrat WAI ↔ simulateur | `WAI-SIMULATOR-CONTRACT.md` | tests URL, tests API et scénarios communs |
 | Décisions stabilisées | `TRANSVERSE-DECISIONS.md` | code et tests qui les appliquent |
 | Historique exécutable | `simulator/legacy/` | `simulator/SHA256SUMS` |
@@ -108,6 +109,19 @@ WAI sont conservés.
 La séquence complète figure dans `wai/supabase/README.md` et dans le workflow
 GitHub `WAI Supabase`.
 
+### Migration VPS en cours
+
+L'epic #55 est livré dans l'ordre #56 à #63. Chaque issue donne une PR atomique,
+créée depuis le `main` résultant de la précédente. Les deux lignées de migrations
+restent append-only et clairement séparées : `wai/supabase/migrations/` raconte
+l'historique actif, `wai/postgres/migrations/` construit la cible autonome.
+
+Avant #63, une surface Fastify ou PostgreSQL ajoutée au dépôt est candidate : elle
+ne remplace pas implicitement Supabase et ne justifie pas la suppression de son
+code. Le document
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) fixe la topologie,
+les rôles SQL, la gestion des secrets, la bascule et le rollback.
+
 ## 6. Matrice de vérification
 
 | Périmètre | Commandes minimales |
@@ -117,6 +131,7 @@ GitHub `WAI Supabase`.
 | Simulateur public | `cd simulator/waar-sim && npm ci && npm test && npm run test:scenarios && npm run build` |
 | Lab | `cd simulator/waar-lab && npm ci && npm run check` |
 | Supabase | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
+| Cible VPS | tests Node.js 24 concernés, reconstruction PostgreSQL 17 vide et tests d'intégration décrits par la PR |
 
 Une PR purement documentaire peut omettre les suites non concernées, mais doit
 vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.

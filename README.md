@@ -28,6 +28,11 @@ moteur Waar ; cet accès externe, révocable et non redistribuable n'est requis 
 au build ni au fonctionnement de WAI. Les facteurs météo restent une approximation
 documentée lorsque l'interface du jeu n'expose pas le taux d'impact exact.
 
+Une migration du serveur WAI vers un PostgreSQL autonome et une API Fastify sur
+VPS est en préparation. Supabase reste la plateforme active jusqu'à la bascule
+explicite ; l'architecture cible et ses garde-fous sont définis dans
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md).
+
 ## Démarrage rapide
 
 Prérequis : Node.js 22 pour reproduire la CI ; Docker, Deno et la CLI Supabase pour
@@ -62,6 +67,8 @@ npm run check
   indépendance vis-à-vis de Waar et statut des sources externes ;
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — checklist courte pour contribuer ;
 - [`ARCHITECTURE-WAI.md`](ARCHITECTURE-WAI.md) — composants et frontières ;
+- [`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) — cible
+  PostgreSQL/Fastify, séquence de bascule et rollback ;
 - [`WAI-SIMULATOR-CONTRACT.md`](WAI-SIMULATOR-CONTRACT.md) — contrat entre le
   userscript, l'API et le simulateur ;
 - [`TRANSVERSE-DECISIONS.md`](TRANSVERSE-DECISIONS.md) — décisions stabilisées ;

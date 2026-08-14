@@ -4,6 +4,8 @@ Ces règles s'appliquent à tout le dépôt. Le workflow détaillé et normatif 
 décrit dans [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md).
 Le périmètre du projet est fixé dans
 [`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md).
+La cible et les invariants du portage VPS sont fixés dans
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md).
 
 ## Règles non négociables
 
@@ -29,6 +31,10 @@ Le périmètre du projet est fixé dans
    sont documentés.
 8. Ne pas présenter une hypothèse, un snapshot legacy ou un preset expérimental
    comme une règle du moteur actuel.
+9. Pendant l'epic #55, livrer les issues #56 à #63 dans l'ordre par PR atomiques
+   repartant du `main` précédent. Supabase reste le chemin actif jusqu'à #63 : ne
+   pas supprimer ou présenter comme active une surface remplacée seulement en
+   cible.
 
 ## Vérifications avant PR
 

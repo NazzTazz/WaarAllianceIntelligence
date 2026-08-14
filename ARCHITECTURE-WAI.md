@@ -2,6 +2,11 @@
 
 Statut : architecture active de WAI.
 
+Cette page décrit la production actuelle. La migration PostgreSQL/Fastify de
+l'epic #55 est une cible, documentée séparément dans
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md). Supabase reste
+actif jusqu'à la bascule explicite de l'issue #63.
+
 ## Vue d'ensemble
 
 WAI est le produit qui relie les informations observées dans le jeu, l'API serveur et le simulateur public. Le simulateur n'est pas un produit séparé : c'est un sous-projet de WAI.
@@ -67,6 +72,8 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - Toute modification du contrat met à jour WAI-SIMULATOR-CONTRACT.md, les tests et la CI concernés.
 - Toute modification du userscript part de `wai/src/`, puis régénère le livrable avec `npm run build` ; la CI refuse une divergence.
 - Les migrations Supabase partagées et les snapshots de `simulator/legacy/` sont immuables.
+- Pendant l'epic #55, aucune PR intermédiaire ne retire ni ne contourne le chemin
+  Supabase actif ; chaque nouvelle surface VPS reste candidate jusqu'à #63.
 - Les branches et PR suivent le workflow GitHub habituel, sans répartition par fil, worker ou label d'appartenance.
 
 ## Vérifications
