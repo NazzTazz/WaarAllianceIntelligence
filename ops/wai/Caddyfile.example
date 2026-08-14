@@ -1,0 +1,22 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$WAI_CANDIDATE_DOMAIN:api.example.invalid} {
+	encode zstd gzip
+	reverse_proxy wai-api:3000 {
+		health_uri /ready
+		health_interval 30s
+		health_timeout 3s
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}

@@ -20,6 +20,7 @@ npm start
 | Variable | Requise | Défaut | Rôle |
 |---|---:|---|---|
 | `DATABASE_URL` | oui | — | URL PostgreSQL, injectée hors Git |
+| `DATABASE_URL_FILE` | alternative | — | fichier secret contenant l'URL PostgreSQL |
 | `WAI_ALLOWED_ORIGIN` | oui | — | origine HTTPS exacte autorisée, normalement `https://waar.me` |
 | `HOST` | non | `0.0.0.0` | adresse d'écoute interne |
 | `PORT` | non | `3000` | port d'écoute interne |
@@ -31,6 +32,9 @@ npm start
 Le démarrage échoue avant l'écoute si une variable requise est absente ou
 invalide. Les logs sont structurés et expurgent `Authorization` et les valeurs
 `databaseUrl`. Les erreurs publiques n'exposent aucun détail interne.
+
+`DATABASE_URL` et `DATABASE_URL_FILE` sont mutuellement exclusives. La stack VPS
+utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 
 ## Routes
 

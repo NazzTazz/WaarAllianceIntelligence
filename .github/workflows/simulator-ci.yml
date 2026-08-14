@@ -5,6 +5,7 @@ on:
     paths:
       - "simulator/**"
       - "wai/**"
+      - "ops/**"
       - "AGENTS.md"
       - "ARCHITECTURE-WAI.md"
       - "CONTRIBUTING.md"
@@ -20,6 +21,7 @@ on:
     paths:
       - "simulator/**"
       - "wai/**"
+      - "ops/**"
       - "AGENTS.md"
       - "ARCHITECTURE-WAI.md"
       - "CONTRIBUTING.md"
@@ -140,3 +142,10 @@ jobs:
           cache-dependency-path: wai/server/package-lock.json
       - run: npm ci
       - run: npm run check
+
+  wai-stack:
+    name: WAI candidate Docker stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ops/wai/test-stack.sh

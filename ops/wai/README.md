@@ -1,0 +1,142 @@
+# Stack candidate WAI sur VPS
+
+Statut : packaging candidat de #62. Supabase reste l'API de production et aucun
+userscript ne doit pointer ici avant la bascule #63.
+
+## Invariants
+
+- Caddy est le seul service publiant des ports hôte ; ce Compose ne contient
+  aucune section `ports`.
+- `postgres` vit uniquement sur le réseau interne `wai-data`.
+- `api` rejoint `wai-data` et le réseau Caddy externe `wai-edge`.
+- les trois secrets montés sont hors Git, dans un répertoire hôte `0700 root` ;
+  leurs fichiers sont `0644` car Compose conserve les permissions des bind
+  mounts et l'API s'exécute sans privilèges. Le répertoire interdit leur lecture
+  sur l'hôte et ils ne figurent pas dans `docker inspect` comme variables.
+- l'image applicative s'exécute avec l'utilisateur non-root `node`, un système
+  de fichiers en lecture seule, toutes les capabilities supprimées et des
+  limites mémoire, CPU et PID.
+- Supabase n'est ni arrêté ni modifié par les commandes de ce dossier.
+
+## Préparation unique du VPS
+
+Les commandes supposent le checkout privé dans `/opt/wai/current` et le réseau
+`wai-edge` déjà créé par la passerelle Caddy.
+
+```bash
+sudo install -d -m 0750 -o root -g docker /opt/wai/releases
+sudo install -d -m 0700 -o root -g root /opt/wai/secrets /opt/backups/wai
+sudo docker network inspect wai-edge >/dev/null
+```
+
+Générer des secrets aléatoires composés uniquement de caractères sûrs pour une
+URL. Ne jamais copier les valeurs dans Git, une issue ou les logs :
+
+```bash
+sudo sh -c 'umask 077
+pg=$(openssl rand -hex 32)
+app=$(openssl rand -hex 32)
+openssl rand -hex 32 > /opt/wai/secrets/backup_passphrase
+printf %s "$pg" > /opt/wai/secrets/postgres_password
+printf %s "$app" > /opt/wai/secrets/app_password
+printf "postgresql://wai_api:%s@postgres:5432/wai" "$app" > /opt/wai/secrets/database_url
+chmod 0644 /opt/wai/secrets/postgres_password /opt/wai/secrets/app_password /opt/wai/secrets/database_url'
+```
+
+La passphrase de sauvegarde n'est pas montée dans l'API et demeure `0600`.
+
+Le mot de passe du rôle applicatif est réappliqué par le job de migration à
+chaque déploiement. Le runner de migrations utilise le superutilisateur interne
+uniquement ; l'API se connecte comme `wai_api`, membre du rôle restreint
+`wai_app`.
+
+## Domaine et Caddy
+
+Ne pas activer le vhost tant que le domaine n'est pas validé par l'équipe Waar
+et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défaut
+`api.example.invalid` précisément pour empêcher une activation accidentelle.
+
+Après validation, intégrer le bloc au Caddyfile de `/opt/gateway/caddy`, fournir
+`WAI_CANDIDATE_DOMAIN` et `ACME_EMAIL` au conteneur Caddy, puis vérifier avant
+rechargement :
+
+```bash
+sudo docker compose -f /opt/gateway/caddy/compose.yaml exec caddy caddy validate --config /etc/caddy/Caddyfile
+sudo docker compose -f /opt/gateway/caddy/compose.yaml exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+Le conteneur Caddy doit être attaché au même réseau externe `wai-edge`. La cible
+interne est `wai-api:3000`; elle n'est jamais accessible depuis Internet par un
+port Docker publié.
+
+## Déploiement versionné
+
+Depuis un checkout propre du commit à promouvoir :
+
+```bash
+cd /opt/wai/current
+export WAI_API_IMAGE="wai-api:$(git rev-parse --verify HEAD)"
+export WAI_SECRETS_DIR=/opt/wai/secrets
+sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/deploy.sh
+sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/diagnose.sh
+```
+
+`deploy.sh` valide Compose, construit l'image, attend PostgreSQL, exécute les
+migrations verrouillées et idempotentes, puis remplace seulement l'API. Il
+attend `/ready`. Si la nouvelle image échoue, il restaure automatiquement
+l'image applicative précédente. Les migrations doivent donc rester compatibles
+avec la version N-1 ; elles ne sont jamais annulées automatiquement.
+
+Rollback manuel vers une image locale connue :
+
+```bash
+export WAI_API_IMAGE=wai-api:<commit-précédent>
+sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR \
+  docker compose -f ops/wai/compose.yaml up -d --no-deps --no-build api
+```
+
+Docker `restart: unless-stopped` redémarre API et PostgreSQL avec le VPS. Le job
+`migrate` est ponctuel et doit réussir avant chaque démarrage de nouvelle image.
+
+## Sauvegarde, hors-site et restauration
+
+Installer l'unité et son timer, puis déclencher une première sauvegarde :
+
+```bash
+sudo install -m 0644 ops/wai/systemd/wai-backup.service /etc/systemd/system/
+sudo install -m 0644 ops/wai/systemd/wai-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now wai-backup.timer
+sudo systemctl start wai-backup.service
+sudo systemctl status wai-backup.service --no-pager
+```
+
+`backup.sh` produit un dump custom chiffré AES-256/PBKDF2 et son SHA-256 dans
+`/opt/backups/wai`, avec 14 jours de rétention par défaut. Un snapshot OVH ne
+suffit pas : configurer `WAI_BACKUP_REMOTE` vers un remote `rclone` hors VPS et
+surveiller l'échec de l'unité systemd.
+
+La restauration de contrôle refuse la base `wai` et toute base déjà existante :
+
+```bash
+sudo WAI_RESTORE_FILE=/opt/backups/wai/wai-<date>.dump.enc \
+  WAI_RESTORE_DATABASE=wai_restore_$(date +%Y%m%d) \
+  ops/wai/restore-test.sh
+```
+
+Après comparaison des compteurs et invariants, supprimer manuellement cette
+base de contrôle. Ne jamais transformer ce test en restauration de production
+implicite.
+
+## Vérification locale et CI
+
+`test-stack.sh` construit l'image, crée une base vide et des secrets jetables,
+exécute deux fois les migrations, attend `/ready` et prouve que ni l'API ni
+PostgreSQL ne publient de port hôte :
+
+```bash
+ops/wai/test-stack.sh
+```
+
+Le script détruit uniquement son projet, son volume et son réseau de test à la
+fin. Il ne manipule jamais la stack candidate persistante.

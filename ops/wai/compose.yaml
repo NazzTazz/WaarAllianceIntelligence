@@ -1,0 +1,113 @@
+name: wai-candidate
+
+services:
+  postgres:
+    image: postgres:17.11-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wai
+      POSTGRES_USER: wai_migrator
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - wai-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wai_migrator -d wai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - wai-data
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 200
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    image: postgres:17.11-bookworm
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: wai
+      PGUSER: wai_migrator
+    secrets:
+      - postgres_password
+      - app_password
+    volumes:
+      - ../../wai/postgres:/workspace/postgres:ro
+      - ./bootstrap-database.sh:/workspace/bootstrap-database.sh:ro
+    entrypoint: ["sh", "/workspace/bootstrap-database.sh"]
+    networks:
+      - wai-data
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    image: ${WAI_API_IMAGE:?WAI_API_IMAGE must identify an immutable release}
+    build:
+      context: ../..
+      dockerfile: ops/wai/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      WAI_ALLOWED_ORIGIN: ${WAI_ALLOWED_ORIGIN:-https://waar.me}
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: ${WAI_LOG_LEVEL:-info}
+      PG_POOL_MAX: ${WAI_PG_POOL_MAX:-10}
+    secrets:
+      - database_url
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    networks:
+      wai-edge:
+        aliases:
+          - wai-api
+      wai-data: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 150
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  postgres_password:
+    file: ${WAI_SECRETS_DIR:-./secrets}/postgres_password
+  app_password:
+    file: ${WAI_SECRETS_DIR:-./secrets}/app_password
+  database_url:
+    file: ${WAI_SECRETS_DIR:-./secrets}/database_url
+
+networks:
+  wai-edge:
+    external: true
+    name: ${WAI_EDGE_NETWORK:-wai-edge}
+  wai-data:
+    internal: true
+
+volumes:
+  wai-postgres-data:
+    name: ${WAI_POSTGRES_VOLUME:-wai-postgres-data}
