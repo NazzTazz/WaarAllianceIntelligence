@@ -1,4 +1,4 @@
-# Waar Alliance Intelligence 3.0 RC0.13
+# Waar Alliance Intelligence 3.0 RC0.14
 
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
@@ -43,6 +43,13 @@ contrat versionné. Exemple synthétique :
 Le Bearer est associé côté serveur à des couples autorisés
 `(source_player_id, alliance_key)`. L'API refuse toute lecture ou écriture hors de
 ce périmètre.
+
+L'identifiant Waar est l'identité technique. Le pseudo n'est qu'une métadonnée
+d'affichage : il n'est envoyé que lorsqu'il est réellement observé, conservé par
+l'API lorsqu'il disparaît du DOM et mis à jour uniquement si une valeur différente
+est observée. Les libellés synthétiques de forme `Joueur <id>` ne sont jamais
+persistés comme des pseudos. Une première observation sans pseudo reste valide :
+les colonnes d'affichage acceptent `null` et l'ingestion continue avec l'ID.
 
 ## Rapports et inférence
 

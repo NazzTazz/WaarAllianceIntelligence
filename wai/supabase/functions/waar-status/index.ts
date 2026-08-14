@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { bearer, clean, credentialScope, validateStatusRequest } from "../_shared/contracts.js";
+import { resolvePlayerName } from "../_shared/player-identity.js";
 
-const SERVER_VERSION = "3";
+const SERVER_VERSION = "4";
 const MINIMUM_CLIENT_VERSION = "3.0.0-rc.10";
 const corsHeaders = {
   "access-control-allow-origin": "https://waar.me",
@@ -251,6 +252,7 @@ Deno.serve(async (req: Request) => {
         },
       });
     }
+    const canonicalPlayerName = await resolvePlayerName(supabase, playerId, playerName);
     const identityObservedAt = observedAt(body.observations?.identity?.observed_at);
     const allianceObservedAt = observedAt(body.observations?.alliance?.observed_at);
     const armyObservedAt = observedAt(body.observations?.army?.observed_at);
@@ -269,7 +271,7 @@ Deno.serve(async (req: Request) => {
     const { error: upsertError } = await supabase.from("player_knowledge_v2").upsert({
       player_id: playerId,
       alliance_key: allianceKey,
-      player_name: playerName,
+      player_name: canonicalPlayerName,
       alliance_id: allianceId,
       alliance_name: allianceName,
       identity_confirmed_at: confirmation.identity,
@@ -380,7 +382,7 @@ Deno.serve(async (req: Request) => {
       },
       currentPlayer: {
         id: playerId,
-        name: playerName,
+        name: canonicalPlayerName,
         alliance: { id: allianceId, name: allianceName },
         knowledge: { identity, alliance, army },
       },

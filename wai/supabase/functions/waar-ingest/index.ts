@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import {
   bearer, clean, integer, nonNegative, normalizeEvent, requireCredentialScope, validateIngestEnvelope,
 } from "../_shared/contracts.js";
+import { resolvePlayerName } from "../_shared/player-identity.js";
 
 const corsHeaders = {
   "access-control-allow-origin": "https://waar.me",
@@ -44,6 +45,7 @@ Deno.serve(async (req: Request) => {
     }
     const events = envelope.events.map((event: unknown) => normalizeEvent(event, envelope.sourcePlayer.id));
     if (!events.length) return json({ ok: true, accepted: 0, duplicates: 0, conflicts: 0, results: [] });
+    const playerName = await resolvePlayerName(supabase, envelope.sourcePlayer.id, envelope.sourcePlayer.name);
 
     const provenance = {
       source_player_id: envelope.sourcePlayer.id,
@@ -54,7 +56,7 @@ Deno.serve(async (req: Request) => {
       kind,
       report_id: ["combat", "spy"].includes(kind) ? integer(data.report_id, null) : null,
       source_player_id: envelope.sourcePlayer.id,
-      source_player_name: envelope.sourcePlayer.name,
+      source_player_name: playerName,
       source_alliance_id: envelope.alliance.id,
       source_alliance_name: envelope.alliance.name,
       alliance_key: envelope.allianceKey,

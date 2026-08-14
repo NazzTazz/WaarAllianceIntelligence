@@ -3,6 +3,11 @@ export const MAX_REQUESTS = 100;
 
 export const clean = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 
+export const observedPlayerName = (value) => {
+  const name = clean(value);
+  return name && !/^Joueur[\s\u00a0\u202f]+\d+$/i.test(name) ? name : null;
+};
+
 export const integer = (value, fallback = 0) => {
   if (value === null || value === undefined || value === "") return fallback;
   if (typeof value === "boolean") throw new Error("booléen reçu à la place d'un entier");
@@ -64,7 +69,7 @@ export function validateIngestEnvelope(body) {
   if (!body || typeof body !== "object" || Number(body.schema_version) !== 2) throw new Error("schema_version 2 requis");
   const sourcePlayer = {
     id: positiveId(body.source_player?.id, "source_player.id"),
-    name: clean(body.source_player?.name) || `Joueur ${body.source_player?.id}`,
+    name: observedPlayerName(body.source_player?.name),
   };
   const alliance = {
     id: integer(body.source_alliance?.id, null),
@@ -136,7 +141,7 @@ export function validateStatusRequest(body) {
   if (!["status", "evolution_detail"].includes(action)) throw new Error("action de statut invalide");
   return {
     playerId,
-    playerName: clean(body.source_player?.name) || `Joueur ${playerId}`,
+    playerName: observedPlayerName(body.source_player?.name),
     allianceId,
     allianceName,
     allianceKey: canonicalAllianceKey(body.source_alliance, playerId),

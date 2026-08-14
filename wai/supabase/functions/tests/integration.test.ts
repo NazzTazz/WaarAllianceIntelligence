@@ -63,6 +63,32 @@ Deno.test("all handlers refuse identities outside the credential scope", async (
   assertEquals(simulate.status, 403);
 });
 
+Deno.test("a first ID-only observation is ingested without inventing a display name", async () => {
+  const id = eventId("id-only");
+  const ingest = await call("waar-ingest", {
+    ...envelope([{
+      event_id: id,
+      kind: "mine",
+      observed_at: new Date().toISOString(),
+      data: { niveau: 1, production_h: 10 },
+    }]),
+    source_player: { id: playerId, name: null },
+  });
+  const ingestPayload = await responsePayload(ingest);
+  assertEquals(ingest.status, 200, statusMessage(200, ingest.status, ingestPayload));
+  assertEquals(ingestPayload.accepted, 1);
+
+  const status = await call("waar-status", {
+    schema_version: 1,
+    source_player: { id: playerId, name: null },
+    source_alliance: { id: allianceId, name: "Alliance Fixture" },
+    client: { version: "3.0.0-rc.14" },
+  });
+  const statusPayload = await responsePayload(status);
+  assertEquals(status.status, 200, statusMessage(200, status.status, statusPayload));
+  assertEquals(statusPayload.currentPlayer.name, null);
+});
+
 Deno.test("atomic ingest is idempotent under concurrent delivery", async () => {
   const id = eventId("spy");
   const body = envelope([{
@@ -117,4 +143,27 @@ Deno.test("handlers reject malformed requests and valid status cannot leak anoth
   const payload = await validStatus.json();
   assertEquals(payload.ok, true);
   assertMatch(JSON.stringify(payload), /"detail"/);
+});
+
+Deno.test("status restores the stored pseudo when the current page only knows the player id", async () => {
+  const id = eventId("identity");
+  const ingest = await call("waar-ingest", envelope([{
+    event_id: id,
+    kind: "mine",
+    observed_at: new Date().toISOString(),
+    data: { niveau: 1, production_h: 10 },
+  }]));
+  const ingestPayload = await responsePayload(ingest);
+  assertEquals(ingest.status, 200, statusMessage(200, ingest.status, ingestPayload));
+
+  const status = await call("waar-status", {
+    schema_version: 1,
+    source_player: { id: playerId, name: `Joueur ${playerId}` },
+    source_alliance: { id: allianceId, name: "Alliance Fixture" },
+    client: { version: "3.0.0-rc.14" },
+    observations: { identity: { observed_at: new Date().toISOString() } },
+  });
+  const payload = await responsePayload(status);
+  assertEquals(status.status, 200, statusMessage(200, status.status, payload));
+  assertEquals(payload.currentPlayer.name, "Joueur Fixture");
 });

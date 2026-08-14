@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.13
+// @version      3.0.0-rc.14
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @match        https://waar.me/*
 // @grant        GM.xmlHttpRequest
@@ -20,7 +20,7 @@
   const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
   const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.13';
+  const CLIENT_VERSION = '3.0.0-rc.14';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;
@@ -74,7 +74,11 @@
     const namedLink = doc.querySelector(`.jdb-rc-table a[href*="/profil/${id}"]`)
       || [...doc.querySelectorAll(`a[href*="/profil/${id}"]`)]
         .find(a => norm(a.textContent) && !a.classList.contains('btn') && !a.hash);
-    return { id, name: norm(namedLink?.textContent) || `Joueur ${id}` };
+    const name = norm(namedLink?.textContent);
+    return {
+      id,
+      name: name && !/^Joueur[\s\u00a0\u202f]+\d+$/i.test(name) ? name : null
+    };
   }
 
   function allianceFrom(doc, player) {
@@ -316,7 +320,7 @@
   async function collectJournal(knownIds, backfillComplete, player) {
     const firstPage = await fetchDocument('/journal_de_bord', player.id);
     const detected = accountFrom(firstPage);
-    if (detected?.name && !/^Joueur \d+$/.test(detected.name)) player.name = detected.name;
+    if (detected?.name) player.name = detected.name;
     const events = parseJournal(firstPage, player);
     let rmOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
     let rcOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
@@ -1511,7 +1515,12 @@
     badge.append(dot, document.createTextNode(connectionLabels[connection] || connection));
 
     const player = model.currentPlayer || {};
-    panel.querySelector('.wai-player-name').textContent = player.name || sourcePlayer?.name || 'Compte Waar';
+    const apiUnavailable = connection === 'unavailable' || connection === 'auth_required';
+    panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
+      ? 'Joueur non connecté'
+      : apiUnavailable
+        ? 'API indisponible'
+        : player.name || sourcePlayer?.name || 'Identification…';
     panel.querySelector('.wai-player-alliance').textContent = player.alliance?.name || sourceAlliance?.name || 'Sans alliance';
 
     const knowledge = player.knowledge || {};
@@ -1964,6 +1973,7 @@
     }
   }
 
+  sourcePlayer = accountFrom(document);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();

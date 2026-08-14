@@ -12,6 +12,8 @@ function journalHtml() {
 
 const accountMenu = `
   <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil">Joueur Fixture</a></nav>`;
+const idOnlyAccountMenu = `
+  <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil"><i class="far fa-user"></i></a></nav>`;
 const allianceHtml = `${accountMenu}
   <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
     <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
@@ -304,7 +306,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 });
 
 test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreur réseau', async () => {
-  const attackHtml = `${accountMenu}<table><tbody><tr id="target-row">
+  const attackHtml = `${idOnlyAccountMenu}<table><tbody><tr id="target-row">
     <td><a href="/profil/910001">Cible Fixture</a></td>
     <td><a href="/attaquer/910001">Attaquer</a></td>
   </tr></tbody></table>`;
@@ -315,6 +317,8 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
   let plusRequests = 0;
   let simulationFails = true;
   let simulationRequests = 0;
+  let statusFails = false;
+  let statusSourcePlayer = null;
   window.console.warn = () => {};
   window.Chart = class { destroy() {} };
   window.setInterval = callback => (poll = callback, 0);
@@ -335,6 +339,11 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
         return;
       }
       if (options.url.includes('waar-status')) {
+        statusSourcePlayer = payload.source_player;
+        if (statusFails) {
+          queueMicrotask(options.onerror);
+          return;
+        }
         queueMicrotask(() => options.onload({
           status: 200,
           responseText: JSON.stringify({
@@ -372,12 +381,12 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
   window.fetch = async input => {
     const url = new URL(String(input), window.location.origin);
     if (url.pathname.includes('/plus_rm')) plusRequests += 1;
-    const html = url.pathname === '/alliance' ? allianceHtml
-      : url.pathname === '/armee' ? armyHtml
-        : url.pathname === '/mine' ? mineHtml
-          : url.pathname === '/meteo' ? weatherHtml
+    const html = url.pathname === '/alliance' ? allianceHtml.replace(accountMenu, idOnlyAccountMenu)
+      : url.pathname === '/armee' ? armyHtml.replace(accountMenu, idOnlyAccountMenu)
+        : url.pathname === '/mine' ? mineHtml.replace(accountMenu, idOnlyAccountMenu)
+          : url.pathname === '/meteo' ? weatherHtml.replace(accountMenu, idOnlyAccountMenu)
             : url.pathname.includes('/plus_rm') ? ''
-              : accountMenu;
+              : idOnlyAccountMenu;
     return { ok: true, status: 200, text: async () => html };
   };
 
@@ -396,5 +405,33 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
   await poll();
   assert.equal(row.querySelectorAll('.waar-attack-sim-link').length, 1);
   assert.equal(row.querySelectorAll('.waar-attack-npc-link').length, 1);
+  assert.deepEqual(statusSourcePlayer, { id: 900001, name: null });
+  assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
+
+  statusFails = true;
+  await poll();
+  await waitFor(() => window.document.querySelector('.wai-connection-unavailable'));
+  assert.equal(window.document.querySelector('.wai-player-name').textContent, 'API indisponible');
+  dom.window.close();
+});
+
+test('affiche explicitement un joueur non connecté sans fabriquer de pseudo', async () => {
+  const dom = new JSDOM('<main>Page publique Waar</main>', {
+    url: 'https://waar.me/classement',
+    runScripts: 'outside-only',
+  });
+  const { window } = dom;
+  window.Chart = class { destroy() {} };
+  window.setInterval = () => 0;
+  window.GM = {
+    getValue: async (_key, fallback) => fallback,
+    setValue: async () => {},
+    notification: () => {},
+    xmlHttpRequest() { throw new Error('aucun appel API attendu'); },
+  };
+
+  window.eval(script);
+  await waitFor(() => window.document.querySelector('.wai-player-name')?.textContent === 'Joueur non connecté');
+  assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur non connecté');
   dom.window.close();
 });

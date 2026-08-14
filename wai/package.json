@@ -1,6 +1,6 @@
 {
   "name": "waar-alliance-intelligence",
-  "version": "3.0.0-rc.13",
+  "version": "3.0.0-rc.14",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "test:userscript": "node --test test/userscript.test.mjs",
     "test:supabase": "node --test supabase/test/*.test.mjs",
     "test:supabase:integration": "deno test --allow-env --allow-net supabase/functions/tests/integration.test.ts",
-    "check": "npm run build:check && npm run deps:verify && node --check waar-nazz-collector.user.js && node --check supabase/functions/_shared/contracts.js && node --check supabase/functions/waar-simulate/simulator.js"
+    "check": "npm run build:check && npm run deps:verify && node --check waar-nazz-collector.user.js && node --check supabase/functions/_shared/contracts.js && node --check supabase/functions/_shared/player-identity.js && node --check supabase/functions/waar-simulate/simulator.js"
   },
   "devDependencies": {
     "chart.js": "4.5.1",

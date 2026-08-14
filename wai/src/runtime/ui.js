@@ -970,7 +970,12 @@
     badge.append(dot, document.createTextNode(connectionLabels[connection] || connection));
 
     const player = model.currentPlayer || {};
-    panel.querySelector('.wai-player-name').textContent = player.name || sourcePlayer?.name || 'Compte Waar';
+    const apiUnavailable = connection === 'unavailable' || connection === 'auth_required';
+    panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
+      ? 'Joueur non connecté'
+      : apiUnavailable
+        ? 'API indisponible'
+        : player.name || sourcePlayer?.name || 'Identification…';
     panel.querySelector('.wai-player-alliance').textContent = player.alliance?.name || sourceAlliance?.name || 'Sans alliance';
 
     const knowledge = player.knowledge || {};
