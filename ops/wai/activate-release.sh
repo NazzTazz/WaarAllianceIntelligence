@@ -18,6 +18,8 @@ release_dir="$release_root/$release_sha"
 incoming="$release_root/.incoming-$release_sha-$$"
 current=/opt/wai/current
 next_link="/opt/wai/.current-$release_sha-$$"
+log_root=/var/log/wai
+log_file="$log_root/deploy-$release_sha.log"
 previous=""
 
 cleanup() {
@@ -27,6 +29,13 @@ cleanup() {
 trap cleanup EXIT
 
 install -d -m 0750 -o root -g docker "$release_root"
+install -d -m 0750 -o root -g docker "$log_root"
+touch "$log_file"
+chown root:docker "$log_file"
+chmod 0640 "$log_file"
+ln -sfn -- "deploy-$release_sha.log" "$log_root/current.log"
+exec > >(tee -a "$log_file") 2>&1
+
 if [[ ! -e "$release_dir" ]]; then
   install -d -m 0750 -o root -g docker "$incoming"
   tar -xf "$archive" -C "$incoming"
@@ -63,6 +72,8 @@ trap rollback_link ERR
 
 export WAI_API_IMAGE="wai-api:$release_sha"
 export WAI_SECRETS_DIR=/opt/wai/secrets
+"$release_dir/ops/wai/initialize-secrets.sh"
+chown root:root /opt/wai/secrets /opt/wai/secrets/*
 "$release_dir/ops/wai/deploy.sh"
 "$release_dir/ops/wai/diagnose.sh"
 

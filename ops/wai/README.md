@@ -20,30 +20,22 @@ userscript ne doit pointer ici avant la bascule #63.
 
 ## Préparation unique du VPS
 
-Les commandes supposent le checkout privé dans `/opt/wai/current` et le réseau
-`wai-edge` déjà créé par la passerelle Caddy.
+Les commandes supposent le réseau `wai-edge` déjà créé par la passerelle Caddy.
 
 ```bash
 sudo install -d -m 0750 -o root -g docker /opt/wai/releases
-sudo install -d -m 0700 -o root -g root /opt/wai/secrets /opt/backups/wai
+sudo install -d -m 0700 -o root -g root /opt/backups/wai
 sudo docker network inspect wai-edge >/dev/null
 ```
 
-Générer des secrets aléatoires composés uniquement de caractères sûrs pour une
-URL. Ne jamais copier les valeurs dans Git, une issue ou les logs :
+Au premier déploiement, `initialize-secrets.sh` génère directement sur le VPS
+les credentials PostgreSQL et applicatif ainsi que la passphrase de sauvegarde.
+Les valeurs ne transitent jamais par GitHub et ne sont pas journalisées. Les
+redéploiements réutilisent le jeu existant ; un jeu partiel provoque un arrêt
+explicite afin de ne jamais recomposer une URL avec un mot de passe différent.
 
-```bash
-sudo sh -c 'umask 077
-pg=$(openssl rand -hex 32)
-app=$(openssl rand -hex 32)
-openssl rand -hex 32 > /opt/wai/secrets/backup_passphrase
-printf %s "$pg" > /opt/wai/secrets/postgres_password
-printf %s "$app" > /opt/wai/secrets/app_password
-printf "postgresql://wai_api:%s@postgres:5432/wai" "$app" > /opt/wai/secrets/database_url
-chmod 0644 /opt/wai/secrets/postgres_password /opt/wai/secrets/app_password /opt/wai/secrets/database_url'
-```
-
-La passphrase de sauvegarde n'est pas montée dans l'API et demeure `0600`.
+Les trois fichiers montés par Compose sont `0644` dans le répertoire hôte
+`0700 root`; la passphrase de sauvegarde demeure `0600`.
 
 Le mot de passe du rôle applicatif est réappliqué par le job de migration à
 chaque déploiement. Le runner de migrations utilise le superutilisateur interne
@@ -110,6 +102,17 @@ extraction dans `/opt/wai/releases/<sha>`. Le lien `/opt/wai/current` est
 remplacé atomiquement, puis le déploiement existant est exécuté. En cas d'échec,
 l'image applicative et le lien de release précédents sont restaurés. Ce workflow
 ne modifie ni le userscript de production ni Supabase.
+
+La sortie reste visible en direct dans GitHub Actions et est simultanément
+conservée sur le VPS. Depuis une session SSH séparée, suivre le déploiement avec :
+
+```bash
+sudo tail -F /var/log/wai/current.log
+```
+
+Chaque exécution conserve également son journal sous
+`/var/log/wai/deploy-<sha>.log` avec des permissions `0640 root:docker`. Aucun
+secret n'est écrit par les scripts de déploiement.
 
 Rollback manuel vers une image locale connue :
 
