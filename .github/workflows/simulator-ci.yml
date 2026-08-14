@@ -6,6 +6,7 @@ on:
       - "simulator/**"
       - "wai/**"
       - "ops/**"
+      - ".github/workflows/**"
       - "AGENTS.md"
       - "ARCHITECTURE-WAI.md"
       - "CONTRIBUTING.md"
@@ -22,6 +23,7 @@ on:
       - "simulator/**"
       - "wai/**"
       - "ops/**"
+      - ".github/workflows/**"
       - "AGENTS.md"
       - "ARCHITECTURE-WAI.md"
       - "CONTRIBUTING.md"
@@ -148,4 +150,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: ops/wai/test-release-scripts.sh
       - run: ops/wai/test-stack.sh
