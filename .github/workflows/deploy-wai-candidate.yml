@@ -1,0 +1,57 @@
+name: Deploy WAI candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wai-candidate-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish main to the candidate VPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: wai-candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Prove the release is current main
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+          git show --no-patch --format='release=%H'
+
+      - name: Prepare pinned SSH identity
+        env:
+          WAI_VPS_SSH_PRIVATE_KEY: ${{ secrets.WAI_VPS_SSH_PRIVATE_KEY }}
+          WAI_VPS_KNOWN_HOSTS: ${{ secrets.WAI_VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$WAI_VPS_SSH_PRIVATE_KEY"
+          test -n "$WAI_VPS_KNOWN_HOSTS"
+          install -d -m 0700 "$RUNNER_TEMP/wai-ssh"
+          printf '%s\n' "$WAI_VPS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/wai-ssh/id_ed25519"
+          printf '%s\n' "$WAI_VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/wai-ssh/known_hosts"
+          chmod 0600 "$RUNNER_TEMP/wai-ssh/id_ed25519" "$RUNNER_TEMP/wai-ssh/known_hosts"
+
+      - name: Build immutable release archive
+        run: |
+          git archive --format=tar --output="$RUNNER_TEMP/wai-$GITHUB_SHA.tar" "$GITHUB_SHA"
+          sha256sum "$RUNNER_TEMP/wai-$GITHUB_SHA.tar" > "$RUNNER_TEMP/wai-$GITHUB_SHA.tar.sha256"
+
+      - name: Publish and activate candidate
+        env:
+          WAI_RELEASE_SHA: ${{ github.sha }}
+          WAI_RELEASE_ARCHIVE: ${{ runner.temp }}/wai-${{ github.sha }}.tar
+          WAI_RELEASE_CHECKSUM: ${{ runner.temp }}/wai-${{ github.sha }}.tar.sha256
+          WAI_VPS_HOST: ${{ secrets.WAI_VPS_HOST }}
+          WAI_VPS_USER: ${{ secrets.WAI_VPS_USER }}
+          WAI_SSH_KEY_FILE: ${{ runner.temp }}/wai-ssh/id_ed25519
+          WAI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/wai-ssh/known_hosts
+        run: ops/wai/publish-release.sh

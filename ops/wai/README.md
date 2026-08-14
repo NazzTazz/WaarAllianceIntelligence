@@ -87,6 +87,30 @@ attend `/ready`. Si la nouvelle image échoue, il restaure automatiquement
 l'image applicative précédente. Les migrations doivent donc rester compatibles
 avec la version N-1 ; elles ne sont jamais annulées automatiquement.
 
+### Livraison depuis GitHub Actions
+
+Le workflow manuel **Deploy WAI candidate** livre toujours le commit courant de
+`main`. Il ne reçoit aucun ref arbitraire et l'environnement GitHub
+`wai-candidate` permet d'ajouter une approbation obligatoire. Configurer ces
+quatre secrets dans cet environnement :
+
+| Secret | Contenu |
+|---|---|
+| `WAI_VPS_HOST` | adresse IPv4 ou nom DNS du VPS |
+| `WAI_VPS_USER` | utilisateur SSH disposant du `sudo` non interactif requis |
+| `WAI_VPS_SSH_PRIVATE_KEY` | clé privée OpenSSH dédiée au déploiement |
+| `WAI_VPS_KNOWN_HOSTS` | ligne `known_hosts` vérifiée du VPS |
+
+L'empreinte doit être comparée depuis la console OVH ou une session déjà fiable ;
+ne pas accepter aveuglément le résultat d'un premier `ssh-keyscan`. Le workflow
+refuse de désactiver la vérification d'hôte.
+
+La livraison transfère une archive du commit exact et vérifie son SHA-256 avant
+extraction dans `/opt/wai/releases/<sha>`. Le lien `/opt/wai/current` est
+remplacé atomiquement, puis le déploiement existant est exécuté. En cas d'échec,
+l'image applicative et le lien de release précédents sont restaurés. Ce workflow
+ne modifie ni le userscript de production ni Supabase.
+
 Rollback manuel vers une image locale connue :
 
 ```bash
