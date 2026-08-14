@@ -58,7 +58,7 @@ La cible introduit les surfaces suivantes :
 Les trois capacités serveur conservent leurs contrats JSON et deviennent :
 
 - `POST /v1/ingest` ;
-- `GET /v1/status` ;
+- `POST /v1/status` ;
 - `POST /v1/simulate`.
 
 Pendant la transition, `wai/supabase/` demeure la source du serveur actif et ses
