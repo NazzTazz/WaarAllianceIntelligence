@@ -48,7 +48,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     logger: false
   });
 
-  const call = async (body: unknown, bearer: string | null = token) => await app.inject({
+  const call = async (body: object, bearer: string | null = token) => await app.inject({
     method: "POST",
     url: "/v1/ingest",
     ...(bearer ? { headers: { authorization: `Bearer ${bearer}`, origin: "https://waar.me" } } : {}),
