@@ -3,6 +3,7 @@
 FROM node:24.19.0-bookworm-slim AS build
 WORKDIR /app/wai/server
 
+COPY wai/package.json /app/wai/package.json
 COPY wai/server/package.json wai/server/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --ignore-scripts
@@ -16,6 +17,7 @@ FROM node:24.19.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app/wai/server
 
+COPY wai/package.json /app/wai/package.json
 COPY wai/server/package.json wai/server/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --ignore-scripts

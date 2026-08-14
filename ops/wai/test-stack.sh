@@ -9,10 +9,16 @@ edge_network="$project-edge"
 volume="$project-postgres"
 
 cleanup() {
+  exit_code=$?
+  if [ "$exit_code" -ne 0 ]; then
+    WAI_API_IMAGE="$project:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
+      WAI_POSTGRES_VOLUME="$volume" docker compose -p "$project" -f "$compose_file" logs --tail=150 || true
+  fi
   WAI_API_IMAGE="$project:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
     WAI_POSTGRES_VOLUME="$volume" docker compose -p "$project" -f "$compose_file" down --volumes --remove-orphans || true
   docker network rm "$edge_network" >/dev/null 2>&1 || true
   rm -rf "$test_dir"
+  exit "$exit_code"
 }
 trap cleanup EXIT INT TERM
 
