@@ -1,0 +1,140 @@
+# Workflow de développement Waar / WAI
+
+Statut : workflow normatif du dépôt.
+
+Ce document fixe la manière de modifier, vérifier et publier le projet. Il prime
+sur les anciennes habitudes décrites dans les documents historiques.
+
+## 1. Sources de vérité
+
+| Sujet | Source de vérité | Répliques ou preuves |
+|---|---|---|
+| Règles de combat actuelles | moteur Symfony de Waar et paramètres SQL actifs | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
+| Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-nazz-collector.user.js`, généré et committé |
+| Serveur WAI | migrations et Edge Functions dans `wai/supabase/` | pile Supabase locale et tests d'intégration |
+| Contrat WAI ↔ simulateur | `WAI-SIMULATOR-CONTRACT.md` | tests URL, tests API et scénarios communs |
+| Décisions stabilisées | `TRANSVERSE-DECISIONS.md` | code et tests qui les appliquent |
+| Historique exécutable | `simulator/legacy/` | `simulator/SHA256SUMS` |
+| Travail en cours | Issues et pull requests GitHub | aucune liste de tâches parallèle dans le dépôt |
+
+Les fichiers de dette décrivent des écarts connus ; ils ne définissent jamais le
+comportement métier.
+
+## 2. Cycle d'un changement
+
+1. Synchroniser `main` et créer une branche courte, descriptive et dédiée.
+2. Identifier les surfaces touchées avant de coder : source métier, collecteur,
+   API, interface publique, Lab, contrat, schéma, tests et documentation.
+3. Modifier la source maintenue, puis régénérer les artefacts éventuels.
+4. Ajouter ou adapter les tests au même moment que le comportement.
+5. Exécuter les vérifications locales pertinentes.
+6. Ouvrir une PR vers `main` avec le pourquoi, les effets, les migrations et les
+   commandes exécutées.
+7. Résoudre les retours de review par des changements cohérents sur toutes les
+   surfaces, sans patch isolé qui recrée une divergence.
+8. Merger uniquement avec une tête de branche inchangée et les contrôles requis
+   au vert.
+
+Les changements fonctionnels et leur documentation voyagent dans la même PR.
+
+## 3. Sources modulaires et artefacts générés
+
+### Userscript WAI
+
+`wai/waar-nazz-collector.user.js` est un livrable généré. Il n'est jamais une
+surface d'édition.
+
+```bash
+cd wai
+# Modifier src/userscript.meta.js ou src/runtime/*.js
+npm run build
+npm run check
+npm test
+```
+
+Le commit contient les sources et l'artefact régénéré. Une modification manuelle
+du seul userscript est un défaut de build : `npm run build:check` et la CI doivent
+la refuser.
+
+Les sorties `wai/dist/`, `simulator/**/dist/` et les userscripts configurés avec
+un jeton restent hors Git.
+
+### Snapshots legacy
+
+Les fichiers de `simulator/legacy/` sont des archives immuables. Une comparaison
+ou une correction s'effectue dans le code maintenu. Si une nouvelle référence est
+nécessaire, elle reçoit un nouveau dossier daté et de nouvelles empreintes ; on ne
+réécrit pas l'histoire.
+
+## 4. Changement d'une règle de combat
+
+Une règle n'est déclarée « actuelle » qu'après confrontation à la source Symfony
+et aux paramètres SQL applicables. Le changement doit ensuite rester atomique :
+
+- mettre à jour l'implémentation serveur dans
+  `wai/supabase/functions/waar-simulate/` ;
+- mettre à jour le moteur public dans `simulator/waar-sim/src/` ;
+- mettre à jour le preset « Moteur actuel Symfony » du Lab ;
+- mettre à jour les vecteurs `simulator/vectors/` et les scénarios
+  `simulator/scenarios/`, avec au moins une victoire et une défaite ;
+- mettre à jour `WAI-SIMULATOR-CONTRACT.md` si l'échange change ;
+- consigner la décision dans `TRANSVERSE-DECISIONS.md` si la règle métier change.
+
+Les paramètres expérimentaux restent confinés aux presets expérimentaux du Lab.
+
+## 5. Schéma et fonctions Supabase
+
+- Une migration partagée est append-only : ne jamais éditer une migration déjà
+  fusionnée ou appliquée.
+- Toute migration doit reconstruire une base vide avec `supabase db reset`.
+- Les politiques RLS, privilèges, contraintes et index sont testés avec pgTAP.
+- Les trois fonctions doivent conserver la validation du Bearer opaque et son
+  périmètre `(source_player_id, alliance_key)`.
+- Staging précède production ; aucune commande de déploiement n'est exécutée par
+  simple effet d'un merge.
+
+La séquence complète figure dans `wai/supabase/README.md` et dans le workflow
+GitHub `WAI Supabase`.
+
+## 6. Matrice de vérification
+
+| Périmètre | Commandes minimales |
+|---|---|
+| Userscript et contrats WAI | `cd wai && npm ci && npm run build && npm run check && npm test` |
+| Vecteurs canoniques | `cd simulator && npm test` |
+| Simulateur public | `cd simulator/waar-sim && npm ci && npm test && npm run test:scenarios && npm run build` |
+| Lab | `cd simulator/waar-lab && npm ci && npm run check` |
+| Supabase | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
+
+Une PR purement documentaire peut omettre les suites non concernées, mais doit
+vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
+
+## 7. Releases et déploiements
+
+### Userscript
+
+1. Fusionner la version assainie dans `main`.
+2. Faire correspondre `wai/package.json` et le tag `wai-v<version>`.
+3. Créer le tag sur un commit intégré à `main`.
+4. Laisser le workflow `WAI release` reconstruire, vérifier et publier uniquement
+   le userscript contenant `REPLACE_WITH_WAI_TOKEN`.
+5. Injecter le jeton hors Git avec `npm run release:build` selon
+   `wai/DISTRIBUTION.md`.
+
+### Vercel et Supabase
+
+Le simulateur public est déployé depuis `simulator/waar-sim/`. Les migrations et
+fonctions Supabase suivent la procédure explicite staging → production de
+`wai/supabase/README.md`. Un preview vert ne vaut pas validation de production.
+
+## 8. Checklist de PR
+
+- [ ] La branche part de `main` et le périmètre est explicite.
+- [ ] Aucune source de vérité n'est contournée.
+- [ ] Aucun artefact généré n'a été modifié seul ou à la main.
+- [ ] Aucun secret, `.env`, jeton configuré ou donnée réelle n'est ajouté.
+- [ ] Les migrations existantes restent intactes.
+- [ ] Les tests couvrent les deux issues d'un combat si le moteur change.
+- [ ] Contrat, décisions, README et dette reflètent le nouvel état.
+- [ ] La PR liste les commandes réellement exécutées et leurs résultats.
+- [ ] Tous les retours de review sont résolus avant le merge.

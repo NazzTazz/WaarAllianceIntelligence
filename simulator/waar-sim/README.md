@@ -14,8 +14,15 @@ Le camp B est la cible : aucune caserne, aucun boost ni moral adverse n'est inve
 
 ## Commandes
 
+```bash
 npm ci
 npm test
+npm run test:scenarios
 npm run build
+```
 
 Le calcul pur se trouve dans src/engine.ts, le modèle fixe dans src/model.ts et l'interface dans src/main.ts.
+
+Le contenu de `dist/` est généré localement et n'est pas une source à committer.
+Une évolution du moteur public doit rester cohérente avec l'API WAI, le preset
+courant du Lab et les vecteurs communs selon `DEVELOPMENT-WORKFLOW.md`.

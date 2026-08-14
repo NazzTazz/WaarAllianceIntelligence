@@ -1,27 +1,34 @@
 # Contribuer
 
-## Démarrer un changement
+Le workflow complet et normatif est décrit dans
+[`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md). Cette page en est la
+checklist courte.
 
-1. Partir de main et créer une branche dédiée.
-2. Décrire clairement l'objectif et le périmètre dans la PR ou l'Issue associée.
-3. Modifier les sources concernées sans introduire de secret, jeton réel ou fichier .env.
-4. Ajouter ou mettre à jour les tests qui couvrent le comportement changé.
-5. Exécuter les vérifications locales pertinentes.
-6. Ouvrir une PR vers main avec un résumé et les commandes exécutées.
+## Avant de modifier
 
-Les Issues et les PR sont la trace partagée du travail. Aucun état de projet n'est maintenu dans un fichier de tâches parallèle.
+1. Partir de `main` et créer une branche dédiée.
+2. Identifier toutes les surfaces concernées par le changement.
+3. Vérifier la source de vérité applicable avant de recopier une constante ou une
+   règle métier.
 
-## Changements du simulateur
+## Pendant le changement
 
-Le simulateur est un sous-projet de WAI. Toute modification de son interface, de son contrat ou de ses règles doit vérifier les trois surfaces concernées :
+- Modifier les sources modulaires, jamais un artefact généré isolément.
+- Pour WAI, modifier `wai/src/`, puis exécuter `npm run build` dans `wai/` et
+  committer le userscript régénéré avec ses sources.
+- Ajouter une migration Supabase au lieu de réécrire une migration fusionnée.
+- Garder `simulator/legacy/` immuable.
+- Répercuter toute règle de combat sur l'API, le simulateur public, le preset
+  courant du Lab, les vecteurs, les scénarios et la documentation concernés.
+- Ne jamais ajouter de secret, jeton configuré, fichier `.env` ou donnée réelle.
 
-- simulator/waar-sim/ pour l'interface Vercel ;
-- wai/supabase/functions/waar-simulate/ pour l'API Supabase ;
-- wai/src/ et les tests lorsque le userscript construit ou consomme le contrat.
+## Avant la PR
 
-Les constantes de combat restent dans le code et ne deviennent pas des contrôles utilisateur.
+Exécuter les commandes correspondant au périmètre dans la matrice de
+`DEVELOPMENT-WORKFLOW.md`. Au minimum, un changement WAI exécute `npm run build`,
+`npm run check` et `npm test`; un changement simulateur exécute ses tests, les
+scénarios et son build.
 
-## Vérifications minimales
-
-cd simulator/waar-sim && npm ci && npm test && npm run build
-cd ../../wai && npm ci && npm test
+La PR explique le pourquoi, le comportement modifié, les migrations éventuelles
+et les commandes réellement exécutées. Elle cible `main` et n'est fusionnée
+qu'après résolution des reviews et validation de la CI.

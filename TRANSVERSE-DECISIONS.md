@@ -57,3 +57,16 @@ Statut : décidé.
 - GitHub est la source de vérité du code et de la documentation.
 - Les branches et les PR suivent le workflow GitHub habituel.
 - Les anciennes répartitions par workers, juridictions et labels d'appartenance ne font plus partie du modèle du projet.
+
+## 2026-08-14 — Sources modulaires et artefacts
+
+Statut : décidé.
+
+- `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` sont les sources maintenues du userscript.
+- `wai/waar-nazz-collector.user.js` est un artefact généré, assaini et committé pour distribution ; il n'est jamais modifié directement.
+- Toute évolution du userscript modifie les sources, exécute `npm run build`, puis committe ensemble sources et artefact.
+- `npm run build:check`, `npm run check` et la CI bloquent toute divergence.
+- Les sorties `dist/`, les userscripts configurés, les secrets et les données réelles restent hors Git.
+- Les snapshots legacy et les migrations déjà partagées ne sont pas réécrits.
+
+Le workflow complet est fixé dans `DEVELOPMENT-WORKFLOW.md` et résumé pour les agents dans `AGENTS.md`.

@@ -10,3 +10,11 @@
 - Les pertes sont des nombres d’unités après arrondi ; les coûts théoriques d’infirmerie tronquent le coût des unités perdues divisé par `model.infirmaryDiscountDivisor`.
 
 Les consommateurs doivent refuser une `schemaVersion` inconnue au lieu d’interpréter silencieusement une structure future. Une évolution du modèle de combat crée un nouveau corpus `current-model-vN.json`; une extension structurelle rétrocompatible incrémente seulement `schemaVersion`.
+
+## Consommateurs et évolution
+
+Le test racine `simulator/tests/current-model-vectors.test.mjs`, le simulateur
+public, l'API WAI et le preset courant du Lab doivent rester cohérents avec ce
+corpus. Toute évolution vérifie au moins une victoire et une défaite, puis suit la
+procédure de `DEVELOPMENT-WORKFLOW.md`. Les snapshots legacy ne remplacent jamais
+ces vecteurs comme source du comportement courant.

@@ -1,26 +1,43 @@
-# Simulateur WAI
+# Simulateurs WAI
 
-Le simulateur est un sous-projet public de WAI.
+Ce dossier contient les deux interfaces de simulation et les preuves communes du
+modèle de combat.
 
-- waar-sim/ : interface TypeScript déployable sur Vercel ;
-- ../wai/supabase/functions/waar-simulate/ : API Supabase publique ;
-- vectors/ et tests/ : vérifications du modèle de combat ;
-- scenarios/ : scénarios reproductibles et compatibilité historique ;
-- legacy/ : snapshots immuables, uniquement pour comparaison.
+| Chemin | Statut | Rôle |
+|---|---|---|
+| `waar-sim/` | public | interface TypeScript déployée sur Vercel |
+| `waar-lab/` | laboratoire | preset du moteur Symfony courant et variantes expérimentales |
+| `vectors/` | canonique | constantes et cas déterministes partagés |
+| `scenarios/` | canonique | combats reproductibles exécutés contre le public et le Lab |
+| `tests/` | vérification | validation du corpus du moteur courant |
+| `legacy/` | archive immuable | snapshots historiques destinés uniquement à la comparaison |
 
-Le moteur de combat est fixe. L'interface accepte les armées des camps A et B, la répartition automatique d'une armée PNJ, ainsi que la caserne, le boost et le moral connus du camp A. Le camp B reste une cible dont les paramètres privés sont inconnus.
+L'API serveur correspondante se trouve dans
+`../wai/supabase/functions/waar-simulate/`. Une règle actuelle doit rester
+cohérente sur l'API, `waar-sim`, le preset courant du Lab, les vecteurs et les
+scénarios.
 
 ## Vérification
 
-Avec Node.js 20 ou supérieur :
+Avec Node.js 22 :
 
+```bash
 cd simulator
 npm test
 
 cd waar-sim
 npm ci
 npm test
-npm run build
 npm run test:scenarios
+npm run build
 
-Les simulations du simulateur parcourent les météos en parallèle. La météo actuelle peut être fournie par WAI dans le contrat JSON ; les prévisions ne sont jamais exigées.
+cd ../waar-lab
+npm ci
+npm run check
+```
+
+Les facteurs météo par catégorie restent une approximation documentée tant que
+Waar n'expose pas le taux d'impact exact. Les autres règles du preset courant sont
+issues du moteur Symfony et des paramètres SQL vérifiés.
+
+Voir `../DEVELOPMENT-WORKFLOW.md` avant toute évolution du moteur.

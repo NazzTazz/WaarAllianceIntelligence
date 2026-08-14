@@ -61,6 +61,10 @@ Le fichier `.env.local` est ignoré et ne doit contenir que les valeurs locales.
 
 ## Déploiement
 
+Les migrations sont append-only dès qu'elles sont partagées : ne modifiez jamais
+un fichier de migration fusionné ou appliqué. Ajoutez une nouvelle migration et
+validez-la sur une reconstruction complète avec `supabase db reset`.
+
 1. Lier explicitement la CLI au projet cible et vérifier son identifiant.
 2. Comparer la liste des migrations locales et distantes.
 3. Appliquer les migrations sur `staging`, exécuter les tests et les smoke tests HTTP.
@@ -79,3 +83,7 @@ supabase functions deploy waar-simulate
 Après déploiement, vérifier au minimum : OPTIONS, méthode refusée, Bearer absent,
 Bearer invalide et une requête valide par fonction. Un déploiement de cette source
 n'est pas automatique et nécessite les identifiants de l'environnement cible.
+
+Le merge d'une PR valide la reproductibilité ; il n'autorise ni `db push` ni le
+déploiement des fonctions en production. Ces opérations suivent explicitement la
+séquence staging → production du workflow racine.

@@ -5,6 +5,11 @@ on:
     paths:
       - "simulator/**"
       - "wai/**"
+      - "AGENTS.md"
+      - "ARCHITECTURE-WAI.md"
+      - "CONTRIBUTING.md"
+      - "DEVELOPMENT-WORKFLOW.md"
+      - "TRANSVERSE-DECISIONS.md"
       - "WAI-SIMULATOR-CONTRACT.md"
       - ".github/workflows/simulator-ci.yml"
   push:
@@ -14,6 +19,11 @@ on:
     paths:
       - "simulator/**"
       - "wai/**"
+      - "AGENTS.md"
+      - "ARCHITECTURE-WAI.md"
+      - "CONTRIBUTING.md"
+      - "DEVELOPMENT-WORKFLOW.md"
+      - "TRANSVERSE-DECISIONS.md"
       - "WAI-SIMULATOR-CONTRACT.md"
       - ".github/workflows/simulator-ci.yml"
 
@@ -21,6 +31,19 @@ permissions:
   contents: read
 
 jobs:
+  vectors:
+    name: canonical vectors
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   waar-sim:
     name: waar-sim build and tests
     runs-on: ubuntu-latest
@@ -36,7 +59,24 @@ jobs:
           cache-dependency-path: simulator/waar-sim/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: npm run test:scenarios
       - run: npm run build
+
+  waar-lab:
+    name: waar-lab build and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulator/waar-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: simulator/waar-lab/package-lock.json
+      - run: npm ci
+      - run: npm run check
 
   wai:
     name: WAI tests and checks
@@ -52,5 +92,6 @@ jobs:
           cache: npm
           cache-dependency-path: wai/package-lock.json
       - run: npm ci
-      - run: npm test
+      - run: npm run build
       - run: npm run check
+      - run: npm test

@@ -1,60 +1,54 @@
 # Couverture transverse et dette
 
-État constaté le 9 août 2026 à partir de `main`, de la PR ENGINE #14 fusionnée et des PR ouvertes #11, #15 et #19.
+État après l'alignement du moteur réel fusionné le 14 août 2026.
 
 ## Matrice de traçabilité
 
-| Invariant | Source normative | Implémentations / actifs | Preuve actuelle | Dette et owner |
+| Invariant | Source normative | Implémentations | Preuve automatisée | Dette restante |
 |---|---|---|---|---|
-| Loi canonique des pertes | `ARCHITECTURE-WAAR.md`, `TRANSVERSE-DECISIONS.md` | vecteurs et tests SIM de #11 ; `wai/supabase/functions/waar-simulate/simulator.js` de #19 | six tests SIM annoncés ; constantes WAI relues | même corpus non exécuté contre les deux côtés : #20 (`owner:x`) |
-| Contrat d'URL WAI → `waar-sim` | `WAI-SIMULATOR-CONTRACT.md` | génération des liens WAI dans #19 ; snapshot `waar-sim` dans #11 | vérification manuelle des paramètres et de l'absence attendue de `forecast` | isoler les deux côtés : #9 et #18 ; smoke test : #21 |
-| Intégrité des snapshots SIM/Lab | architecture et règles d'import | `simulator/legacy/` et `simulator/SHA256SUMS` dans #11 | contrôle X : 12 empreintes cohérentes et 3 divergentes sur les prototypes historiques ; correction demandée sur #11 | régénération des empreintes : #11 (`owner:sim`) ; reconstruction maintenable : #8 et #9 |
-| Ingestion et API WAI | architecture, contrat | trois Edge Functions et SQL partiel dans #19 | test DOM userscript synthétique ; tests serveur absents | schéma, RLS et tests serveur : #16 (`owner:wai`) |
-| Non-régression userscript | comportement RC0.12 importé par #19 | userscript monolithique et fixture DOM | test X : syntaxe valide et 1/1 test DOM passant ; identités réelles résiduelles à assainir sur #19 | assainissement : #19 ; couverture et modularisation : #18 (`owner:wai`) ; trajet inter-composants : #21 |
-| Futur moteur | décisions transverses après arbitrage ENGINE | aucune codebase ENGINE, constat documenté par #14 | pas de comportement exécutable à tester | spécification : #12 ; ères : #13 (`owner:engine`) ; ouvrir une Issue X lors de la promotion d'une règle |
-| Politique d'accès GitHub | architecture, PR #15 | tous les Workers | diff documentaire relu | fusion/review de #15 ; aucun test logiciel nécessaire |
+| Statistiques, multiplicateurs et pertes | moteur Symfony, SQL actif, `TRANSVERSE-DECISIONS.md` | API, public, preset courant du Lab | vecteurs canoniques et scénarios victoire/défaite | taux météo exact non exposé |
+| Contrat WAI → simulateur | `WAI-SIMULATOR-CONTRACT.md` | construction URL WAI, hydratation public, API | tests URL/UI et scénarios | formaliser un schéma JSON unique si le contrat grossit |
+| Source ↔ userscript distribué | `wai/src/` et `DEVELOPMENT-WORKFLOW.md` | userscript assaini committé | `build:check`, tests de build et CI | aucune édition directe tolérée |
+| Ingestion et cloisonnement WAI | migrations et contrats Supabase | trois Edge Functions | Node, pgTAP et intégration HTTP/DB locale | smoke tests distants restent manuels |
+| Intégrité des snapshots | `simulator/docs/LEGACY.md` | `simulator/legacy/` | `SHA256SUMS` | archives non représentatives du moteur courant |
+| Distribution WAI | `wai/DISTRIBUTION.md` | tag, workflow Release, build configuré hors Git | version/tag, ascendance, SRI Chart.js | injection et diffusion privées restent manuelles |
 
-## Limites actuelles
+## Couverture acquise
 
-- Les imports SIM et WAI sont encore des PR ouvertes : leurs commandes ne sont pas disponibles sur `main`.
-- La PR SIM #11 doit corriger trois empreintes SHA-256 avant intégration.
-- La PR WAI #19 doit remplacer les identités réelles résiduelles de son test par des valeurs synthétiques.
-- Les résultats SIM et WAI ne sont pas comparés automatiquement sur un même corpus.
-- Le contrat d'URL est documenté mais n'a pas de test de bout en bout.
-- Les tests des Edge Functions, de l'authentification, de l'isolation d'alliance et de l'idempotence n'existent pas encore.
-- Le userscript est encore un livrable monolithique ; plusieurs comportements DOM et réseau restent difficiles à isoler.
-- Aucune mécanique ENGINE n'est assez stabilisée et implémentée pour justifier un test transverse.
-- Aucun ancien actif X autonome n'a été retrouvé. Cette absence est documentée ; aucun legacy fictif n'est créé.
+- le userscript est découpé en modules et régénéré de façon déterministe ;
+- les effectifs et modificateurs connus sont la source du calcul, le score agrégé
+  restant une observation de contrôle ;
+- moral réel, caserne, boost, météo, arrondi des pertes et coût d'infirmerie sont
+  couverts ;
+- le public et le Lab exécutent les scénarios communs ;
+- les migrations reconstruisent une base vide et les trois Edge Functions sont
+  testées contre une pile locale ;
+- la CI couvre désormais vecteurs, scénarios, public, Lab, WAI et Supabase.
 
-## Plan priorisé
+## Dette priorisée
 
-### P0 — Parité du moteur actuel
+### P0 — prévenir les divergences
 
-Issue #20, `owner:x`, après fusion de #11 et #19.
+- conserver les commandes de génération et de vérification dans chaque PR WAI ;
+- maintenir les règles transverses atomiquement sur toutes les implémentations ;
+- refuser toute correction directe d'un artefact ou d'un snapshot historique.
 
-- charger les vecteurs SIM comme corpus unique ;
-- exécuter les implémentations SIM et WAI ;
-- comparer issue, taux, plafond, constantes et infirmerie ;
-- signaler toute correction à l'owner métier concerné.
+### P1 — réduire la duplication du moteur
 
-### P1 — Contrat WAI → simulateur
+- étudier un noyau partagé consommable par l'API JavaScript et le front TypeScript,
+  sans coupler le navigateur au runtime Supabase ;
+- conserver les vecteurs comme arbitre pendant cette extraction.
 
-Issue #21, `owner:x`, après #9, #18 et #20.
+### P1 — météo exacte
 
-- construire une URL depuis WAI ;
-- hydrater `waar-sim` sans compte réel ni secret ;
-- vérifier les champs de contrat, la compatibilité additive et l'absence de `forecast`.
+- remplacer les catégories estimées si Waar expose le taux d'impact réel ;
+- versionner alors le corpus et documenter la compatibilité des anciens rapports.
 
-### P1/P2 — Rendre les composants testables
+### P2 — exploitation
 
-Travail métier nécessaire avant l'intégration :
+- ajouter des smoke tests contrôlés pour staging ;
+- rattacher chaque déploiement Vercel et Supabase à un commit ou un tag ;
+- élargir les fixtures DOM lorsque de nouvelles pages Waar sont collectées.
 
-- #9 et #10 chez SIM pour isoler le calcul et versionner les scénarios ;
-- #16 et #18 chez WAI pour tester le serveur et modulariser le userscript ;
-- #8 chez SIM pour reconstruire le Lab.
-
-X relit et intègre les preuves ; X ne réalise pas ces corrections fonctionnelles.
-
-### Plus tard — Promotion du moteur futur
-
-Lorsqu'une décision issue de #12 ou #13 est stabilisée, le dispatcher ouvre une Issue d'intégration `owner:x` reliant la spécification ENGINE, le preset SIM, les vecteurs et les éventuels consommateurs WAI.
+Le suivi opérationnel appartient aux Issues et pull requests GitHub. Ce document
+est une photographie de couverture, pas une file de tâches parallèle.
