@@ -152,7 +152,7 @@
   async function collectJournal(knownIds, backfillComplete, player) {
     const firstPage = await fetchDocument('/journal_de_bord', player.id);
     const detected = accountFrom(firstPage);
-    if (detected?.name && !/^Joueur \d+$/.test(detected.name)) player.name = detected.name;
+    if (detected?.name) player.name = detected.name;
     const events = parseJournal(firstPage, player);
     let rmOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
     let rcOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rc"]').length;

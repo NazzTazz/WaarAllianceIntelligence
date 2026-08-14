@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migrationUrl = new URL("../migrations/20260809082000_wai_v2_schema.sql", import.meta.url);
 const combatModifiersMigrationUrl = new URL("../migrations/20260814090000_army_combat_modifiers.sql", import.meta.url);
+const nullablePlayerNamesMigrationUrl = new URL("../migrations/20260814122500_nullable_player_names.sql", import.meta.url);
 const tables = [
   "ingestion_credentials", "ingestion_credential_scopes", "raw_events_v2", "observation_conflicts_v2", "combat_reports_v2",
   "spy_reports_v2", "army_snapshots_v2", "mine_snapshots_v2", "player_knowledge_v2",
@@ -43,4 +44,12 @@ test("army combat modifiers are persisted with unambiguous morale semantics", as
   assert.match(sql, /add column if not exists barracks_level bigint/i);
   assert.match(sql, /add column if not exists barracks_multiplier numeric\(8, 4\) not null default 1/i);
   assert.match(sql, /update public\.army_snapshots_v2 set moral = null/i);
+});
+
+test("player names are optional metadata and synthetic legacy labels are scrubbed", async () => {
+  const sql = await readFile(nullablePlayerNamesMigrationUrl, "utf8");
+  assert.match(sql, /raw_events_v2[\s\S]+source_player_name drop not null/i);
+  assert.match(sql, /player_knowledge_v2[\s\S]+player_name drop not null/i);
+  assert.match(sql, /update public\.raw_events_v2[\s\S]+source_player_name = null/i);
+  assert.match(sql, /update public\.player_knowledge_v2[\s\S]+player_name = null/i);
 });

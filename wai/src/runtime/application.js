@@ -110,6 +110,7 @@
     }
   }
 
+  sourcePlayer = accountFrom(document);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();

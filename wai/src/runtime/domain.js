@@ -24,7 +24,11 @@
     const namedLink = doc.querySelector(`.jdb-rc-table a[href*="/profil/${id}"]`)
       || [...doc.querySelectorAll(`a[href*="/profil/${id}"]`)]
         .find(a => norm(a.textContent) && !a.classList.contains('btn') && !a.hash);
-    return { id, name: norm(namedLink?.textContent) || `Joueur ${id}` };
+    const name = norm(namedLink?.textContent);
+    return {
+      id,
+      name: name && !/^Joueur[\s\u00a0\u202f]+\d+$/i.test(name) ? name : null
+    };
   }
 
   function allianceFrom(doc, player) {

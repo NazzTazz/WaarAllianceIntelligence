@@ -5,6 +5,7 @@ import {
   classifyEvents,
   credentialScope,
   normalizeEvent,
+  observedPlayerName,
   validBearer,
   validateIngestEnvelope,
   validateSimulationRequests,
@@ -27,6 +28,18 @@ test("waar-ingest requires schema v2, valid source identity, and bounded events"
   assert.throws(() => validateIngestEnvelope({}), /schema_version 2/);
   assert.throws(() => validateIngestEnvelope({ schema_version: 2, source_player: { id: -1 }, events: [] }), /source_player.id/);
   assert.throws(() => validateIngestEnvelope({ schema_version: 2, source_player: { id: 1 }, source_alliance: {}, events: Array(501) }), /0 à 500/);
+});
+
+test("player ids are authoritative and synthetic display names stay out of contracts", () => {
+  assert.equal(observedPlayerName("Nazz"), "Nazz");
+  assert.equal(observedPlayerName("Joueur 958"), null);
+  assert.equal(observedPlayerName("  "), null);
+  assert.equal(validateIngestEnvelope({
+    schema_version: 2, source_player: { id: 958, name: "Joueur 958" }, events: [],
+  }).sourcePlayer.name, null);
+  assert.equal(validateStatusRequest({
+    schema_version: 1, source_player: { id: 958, name: "Joueur 958" }, source_alliance: {},
+  }).playerName, null);
 });
 
 test("alliance scoping is stable and cannot fall back to a mutable alliance name", () => {
