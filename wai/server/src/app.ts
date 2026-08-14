@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
+import { registerIngestRoute } from "./ingest.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -64,6 +65,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       return reply.status(503).send(errorBody(request, "database_unavailable", "service indisponible"));
     }
   });
+
+  registerIngestRoute(app, options.database);
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));

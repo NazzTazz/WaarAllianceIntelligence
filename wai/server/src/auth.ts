@@ -29,26 +29,28 @@ export function hashBearerToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-function validPlayerId(value: number): boolean {
-  return Number.isSafeInteger(value) && value > 0;
-}
-
-export async function resolveCredentialScope(
+export async function resolveCredentialToken(
   database: Queryable,
-  authorization: string | undefined,
-  sourcePlayerId: number,
-  allianceKey: string
-): Promise<CredentialScope> {
+  authorization: string | undefined
+): Promise<string> {
   const token = extractBearerToken(authorization);
   if (!token) throw new UnauthorizedError();
-  if (!validPlayerId(sourcePlayerId) || !allianceKey.trim()) throw new ForbiddenScopeError();
-
   const tokenHash = hashBearerToken(token);
   const credential = await database.query(
     "select 1 from public.ingestion_credentials where token_hash = $1 and active",
     [tokenHash]
   );
   if (credential.rowCount !== 1) throw new UnauthorizedError();
+  return tokenHash;
+}
+
+export async function requireCredentialScope(
+  database: Queryable,
+  tokenHash: string,
+  sourcePlayerId: number,
+  allianceKey: string
+): Promise<CredentialScope> {
+  if (!validPlayerId(sourcePlayerId) || !allianceKey.trim()) throw new ForbiddenScopeError();
 
   const scope = await database.query<ScopeRow>(
     `select source_player_id::text, alliance_key
@@ -60,15 +62,23 @@ export async function resolveCredentialScope(
     [tokenHash, sourcePlayerId, allianceKey]
   );
   if (scope.rowCount !== 1 || !scope.rows[0]) throw new ForbiddenScopeError();
-
-  await database.query(
-    "update public.ingestion_credentials set last_used_at = now() where token_hash = $1",
-    [tokenHash]
-  );
-
   return {
     tokenHash,
     sourcePlayerId: Number(scope.rows[0].source_player_id),
     allianceKey: scope.rows[0].alliance_key
   };
+}
+
+function validPlayerId(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+export async function resolveCredentialScope(
+  database: Queryable,
+  authorization: string | undefined,
+  sourcePlayerId: number,
+  allianceKey: string
+): Promise<CredentialScope> {
+  const tokenHash = await resolveCredentialToken(database, authorization);
+  return await requireCredentialScope(database, tokenHash, sourcePlayerId, allianceKey);
 }

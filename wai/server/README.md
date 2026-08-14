@@ -32,12 +32,16 @@ Le démarrage échoue avant l'écoute si une variable requise est absente ou
 invalide. Les logs sont structurés et expurgent `Authorization` et les valeurs
 `databaseUrl`. Les erreurs publiques n'exposent aucun détail interne.
 
-## Routes du socle
+## Routes
 
 - `GET /health` vérifie seulement le processus ;
 - `GET /ready` exécute une requête minimale vers PostgreSQL ;
+- `POST /v1/ingest` conserve le contrat d'ingestion v2 : credential et scope,
+  normalisation, pseudo réel ou `null`, puis persistance atomique via
+  `wai_ingest_v2` avec les statuts `ingested`, `already_known` et `conflict` ;
 - toute autre route reçoit une erreur JSON homogène avec un `request_id`.
 
 Le module `auth.ts` extrait un Bearer borné, le remplace immédiatement par son
 SHA-256 et résout le credential puis le scope `(source_player_id, alliance_key)`.
-Il sera branché aux routes métier dans #59 à #61.
+L'ingestion est branchée depuis #59. Les routes de statut et de simulation le
+seront dans #60 et #61. Supabase demeure le serveur actif jusqu'à la bascule #63.

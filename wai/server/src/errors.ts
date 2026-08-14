@@ -17,6 +17,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class BadRequestError extends AppError {
+  constructor(message: string) {
+    super(400, "bad_request", message);
+    this.name = "BadRequestError";
+  }
+}
+
 export class ForbiddenScopeError extends AppError {
   constructor() {
     super(403, "forbidden_scope", "identité hors périmètre");
