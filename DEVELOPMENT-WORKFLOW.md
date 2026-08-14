@@ -133,6 +133,7 @@ les rôles SQL, la gestion des secrets, la bascule et le rollback.
 | Supabase | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
 | Cible VPS | tests Node.js 24 concernés, reconstruction PostgreSQL 17 vide et tests d'intégration décrits par la PR |
 | API Fastify | `cd wai/server && npm ci && npm run check` sous Node.js 24 |
+| Stack VPS candidate | `ops/wai/test-stack.sh` avec Docker et Compose |
 
 Une PR purement documentaire peut omettre les suites non concernées, mais doit
 vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
@@ -154,6 +155,18 @@ vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
 Le simulateur public est déployé depuis `simulator/waar-sim/`. Les migrations et
 fonctions Supabase suivent la procédure explicite staging → production de
 `wai/supabase/README.md`. Un preview vert ne vaut pas validation de production.
+
+### VPS candidat
+
+La source d'exploitation est `ops/wai/`. Une image reçoit le SHA complet du
+commit comme tag ; `latest`, `main` et `dev` sont refusés. Le déploiement exécute
+les migrations append-only avant de remplacer l'API et restaure l'image N-1 si
+`/ready` échoue. Une migration doit donc rester compatible avec N-1.
+
+Les secrets existent uniquement sous `/opt/wai/secrets` avec des permissions
+restrictives. Le merge ne déploie rien à distance : la promotion est une action
+explicite depuis un checkout identifié, suivie de `ops/wai/diagnose.sh`. Supabase
+reste actif jusqu'à la bascule #63.
 
 ## 8. Checklist de PR
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Encrypted WAI PostgreSQL backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wai/current/ops/wai
+ExecStart=/opt/wai/current/ops/wai/backup.sh
+User=root
+UMask=0077

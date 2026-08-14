@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -14,7 +16,17 @@ export interface AppConfig {
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name]?.trim();
+  const direct = env[name]?.trim();
+  const file = env[`${name}_FILE`]?.trim();
+  if (direct && file) throw new Error(`${name} and ${name}_FILE are mutually exclusive`);
+  let value = direct;
+  if (file) {
+    try {
+      value = readFileSync(file, "utf8").trim();
+    } catch {
+      throw new Error(`${name}_FILE cannot be read`);
+    }
+  }
   if (!value) throw new Error(`${name} is required`);
   return value;
 }

@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 
-: "${DATABASE_URL:?DATABASE_URL must point to the PostgreSQL database to migrate}"
+if [ -z "${DATABASE_URL:-}" ] && [ -z "${PGHOST:-}" ]; then
+  echo "DATABASE_URL or PGHOST must point to the PostgreSQL database to migrate" >&2
+  exit 1
+fi
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 migrations_dir=${MIGRATIONS_DIR:-"$script_dir/migrations"}
@@ -17,7 +20,7 @@ if [ ! -e "$1" ]; then
   exit 1
 fi
 
-{
+emit_migrations() {
   printf '%s\n' '\set ON_ERROR_STOP on'
   echo 'create schema if not exists wai_internal;'
   echo 'revoke all on schema wai_internal from public;'
@@ -60,4 +63,10 @@ fi
     printf '%s\n' '\endif'
     echo 'commit;'
   done
-} | psql "$DATABASE_URL" -X
+}
+
+if [ -n "${DATABASE_URL:-}" ]; then
+  emit_migrations "$@" | psql "$DATABASE_URL" -X
+else
+  emit_migrations "$@" | psql -X
+fi

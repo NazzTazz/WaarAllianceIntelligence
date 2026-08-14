@@ -1,0 +1,11 @@
+.git
+.github
+**/.env
+**/.env.*
+**/secrets
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+simulator/waar-lab
+simulator/waar-sim

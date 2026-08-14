@@ -16,6 +16,8 @@ le statut d'un éventuel accès ponctuel au moteur, est définie dans
 | `wai/src/` | sources modulaires du userscript Tampermonkey |
 | `wai/waar-nazz-collector.user.js` | artefact généré et assaini du userscript |
 | `wai/supabase/` | schéma, migrations, Edge Functions et tests serveur |
+| `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes candidats |
+| `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack candidate |
 | `simulator/waar-sim/` | simulateur public TypeScript déployé sur Vercel |
 | `simulator/waar-lab/` | reproduction du moteur courant et presets expérimentaux |
 | `simulator/vectors/` | corpus canonique des règles de combat vérifiées |
@@ -69,6 +71,8 @@ npm run check
 - [`ARCHITECTURE-WAI.md`](ARCHITECTURE-WAI.md) — composants et frontières ;
 - [`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) — cible
   PostgreSQL/Fastify, séquence de bascule et rollback ;
+- [`ops/wai/README.md`](ops/wai/README.md) — exploitation de la stack candidate,
+  secrets, diagnostics, sauvegarde et restauration ;
 - [`WAI-SIMULATOR-CONTRACT.md`](WAI-SIMULATOR-CONTRACT.md) — contrat entre le
   userscript, l'API et le simulateur ;
 - [`TRANSVERSE-DECISIONS.md`](TRANSVERSE-DECISIONS.md) — décisions stabilisées ;

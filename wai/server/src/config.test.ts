@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { parseConfig } from "./config.ts";
@@ -28,4 +31,15 @@ test("numeric bounds and safe defaults are deterministic", () => {
   assert.equal(config.poolMax, 10);
   assert.throws(() => parseConfig({ ...validEnv(), PORT: "70000" }), /PORT must be an integer/);
   assert.throws(() => parseConfig({ ...validEnv(), PG_POOL_MAX: "0" }), /PG_POOL_MAX must be an integer/);
+});
+
+test("DATABASE_URL can come from a Docker secret without exposing it", () => {
+  const path = join(tmpdir(), `wai-database-url-${process.pid}`);
+  writeFileSync(path, "postgresql://wai:secret@postgres:5432/wai\n", { mode: 0o600 });
+  const config = parseConfig({ DATABASE_URL_FILE: path, WAI_ALLOWED_ORIGIN: "https://waar.me" });
+  assert.equal(config.databaseUrl, "postgresql://wai:secret@postgres:5432/wai");
+  assert.throws(
+    () => parseConfig({ ...validEnv(), DATABASE_URL_FILE: path }),
+    /mutually exclusive/
+  );
 });
