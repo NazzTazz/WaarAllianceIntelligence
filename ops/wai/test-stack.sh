@@ -44,7 +44,10 @@ docker compose -p "$project" -f "$compose_file" up -d --no-deps --wait api
 for service in postgres api; do
   container=$(docker compose -p "$project" -f "$compose_file" ps -q "$service")
   bindings=$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$container")
-  [ "$bindings" = null ] || { echo "$service unexpectedly publishes ports: $bindings" >&2; exit 1; }
+  [ "$bindings" = null ] || [ "$bindings" = '{}' ] || {
+    echo "$service unexpectedly publishes ports: $bindings" >&2
+    exit 1
+  }
 done
 docker compose -p "$project" -f "$compose_file" exec -T api node -e \
   "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1);return r.json()}).then(console.log)"

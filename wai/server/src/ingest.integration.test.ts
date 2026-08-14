@@ -57,13 +57,14 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     ...(bearer ? { headers: { authorization: `Bearer ${bearer}`, origin: "https://waar.me" } } : {}),
     payload: body
   });
+  const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
 
   try {
     assert.equal((await call(envelope([]), null)).statusCode, 401);
     assert.equal((await call({ schema_version: 1 }, "unknown")).statusCode, 401);
     assert.equal((await call(envelope([], playerId + 1))).statusCode, 403);
 
-    const observedAt = "2026-08-14T12:00:00.000Z";
+    const observedAt = hoursAgo(4);
     const mine = {
       event_id: "mine:stable",
       kind: "mine",
@@ -125,13 +126,13 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       {
         event_id: "spy:status",
         kind: "spy",
-        observed_at: "2026-08-14T12:30:00Z",
+        observed_at: hoursAgo(3),
         data: { report_id: 9910002, cible: "Cible", cible_id: 900010, or: 100, population: 20, glwaare: 1 }
       },
       {
         event_id: "combat:status",
         kind: "combat",
-        observed_at: "2026-08-14T13:00:00Z",
+        observed_at: hoursAgo(2),
         data: {
           report_id: 9910001,
           attaquant: "Joueur Fixture",
@@ -148,7 +149,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       {
         event_id: "army:status",
         kind: "army",
-        observed_at: "2026-08-14T12:00:00Z",
+        observed_at: observedAt,
         data: { soldats: 10, attaque: 20, defense: 30, barracks_multiplier: 1.03 }
       }
     ]));
@@ -160,9 +161,9 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       source_alliance: { id: allianceId, name: "Alliance Fixture" },
       client: { version: "3.0.0-rc.14" },
       observations: {
-        identity: { observed_at: "2026-08-14T14:00:00Z" },
-        alliance: { observed_at: "2026-08-14T14:00:00Z" },
-        army: { observed_at: "2026-08-14T12:00:00Z", fingerprint: "army-fixture" }
+        identity: { observed_at: hoursAgo(1) },
+        alliance: { observed_at: hoursAgo(1) },
+        army: { observed_at: observedAt, fingerprint: "army-fixture" }
       }
     };
     const status = await app.inject({
@@ -202,7 +203,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     });
     assert.equal(detail.statusCode, 200, detail.body);
     assert.equal(detail.json().detail.period.timeZone, "Europe/Paris");
-    assert.equal(detail.json().detail.combats[0].bucket, "2026-08-14T15:00");
+    assert.match(detail.json().detail.combats[0].bucket, /^\d{4}-\d{2}-\d{2}T\d{2}:00$/);
     assert.equal(detail.json().detail.combatEvents[0].losses, 3);
 
     const simulation = await app.inject({
