@@ -4,7 +4,7 @@ set -Eeuo pipefail
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 
-bash -n "$script_dir/publish-release.sh" "$script_dir/activate-release.sh"
+bash -n "$script_dir/publish-release.sh" "$script_dir/activate-release.sh" "$script_dir/initialize-secrets.sh"
 
 if WAI_RELEASE_SHA=invalid "$script_dir/publish-release.sh" >/dev/null 2>&1; then
   echo "publish-release.sh accepted incomplete configuration" >&2
@@ -20,3 +20,24 @@ fi
 grep -q 'git fetch --depth=1 origin main' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'environment: wai-candidate' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'cancel-in-progress: false' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
+
+secret_test=$(mktemp -d)
+cleanup() { rm -rf -- "$secret_test"; }
+trap cleanup EXIT
+WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh"
+for name in postgres_password app_password database_url backup_passphrase; do
+  test -s "$secret_test/secrets/$name"
+done
+test "$(stat -c %a "$secret_test/secrets/postgres_password")" = 644
+test "$(stat -c %a "$secret_test/secrets/app_password")" = 644
+test "$(stat -c %a "$secret_test/secrets/database_url")" = 644
+test "$(stat -c %a "$secret_test/secrets/backup_passphrase")" = 600
+before=$(sha256sum "$secret_test"/secrets/*)
+WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh"
+test "$before" = "$(sha256sum "$secret_test"/secrets/*)"
+rm "$secret_test/secrets/app_password"
+if WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh" >/dev/null 2>&1; then
+  echo "initialize-secrets.sh accepted a partial secret set" >&2
+  exit 1
+fi
