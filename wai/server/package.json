@@ -21,7 +21,6 @@
     "pg": "8.22.0"
   },
   "devDependencies": {
-    "@eslint/js": "10.8.1",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.18.0",
     "eslint": "10.8.1",
