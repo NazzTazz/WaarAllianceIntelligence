@@ -4,12 +4,16 @@ Le workflow complet et normatif est décrit dans
 [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md). Cette page en est la
 checklist courte.
 
+Toute contribution respecte aussi la frontière définie dans
+[`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md) : WAI est indépendant de Waar et
+ne redistribue aucun élément privé du jeu.
+
 ## Avant de modifier
 
 1. Partir de `main` et créer une branche dédiée.
 2. Identifier toutes les surfaces concernées par le changement.
-3. Vérifier la source de vérité applicable avant de recopier une constante ou une
-   règle métier.
+3. Vérifier la source de vérité applicable et le niveau de preuve avant de
+   recopier une constante ou une règle métier.
 
 ## Pendant le changement
 

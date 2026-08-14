@@ -12,6 +12,10 @@ modèle de combat.
 | `tests/` | vérification | validation du corpus du moteur courant |
 | `legacy/` | archive immuable | snapshots historiques destinés uniquement à la comparaison |
 
+Ces simulateurs sont des composants de WAI, pas des composants de Waar. Ils
+reproduisent un modèle documenté du jeu et ne dépendent ni à l'exécution ni au
+build de l'accès à son moteur privé.
+
 L'API serveur correspondante se trouve dans
 `../wai/supabase/functions/waar-simulate/`. Une règle actuelle doit rester
 cohérente sur l'API, `waar-sim`, le preset courant du Lab, les vecteurs et les
@@ -37,7 +41,9 @@ npm run check
 ```
 
 Les facteurs météo par catégorie restent une approximation documentée tant que
-Waar n'expose pas le taux d'impact exact. Les autres règles du preset courant sont
-issues du moteur Symfony et des paramètres SQL vérifiés.
+Waar n'expose pas le taux d'impact exact. Les autres règles du preset courant ont
+été vérifiées le 2026-08-14 par consultation autorisée du moteur Symfony et des
+paramètres SQL alors disponibles.
 
-Voir `../DEVELOPMENT-WORKFLOW.md` avant toute évolution du moteur.
+Voir `../PROJECT-BOUNDARIES.md` et `../DEVELOPMENT-WORKFLOW.md` avant toute
+évolution du modèle.

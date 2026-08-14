@@ -1,8 +1,13 @@
-# Waar
+# Waar Alliance Intelligence (WAI)
 
-Dépôt commun du projet Waar Alliance Intelligence (WAI) et de ses simulateurs.
-WAI collecte les observations visibles dans Waar, les consolide dans Supabase et
-ouvre un simulateur de combat public sans automatiser d'action dans le jeu.
+WAI est un outil poweruser indépendant pour le jeu Waar. Il collecte les
+observations visibles par le joueur, les consolide dans Supabase et ouvre un
+simulateur de combat public sans automatiser d'action dans le jeu.
+
+Ce dépôt héberge WAI et ses simulateurs. Il n'héberge pas Waar, ne fait pas partie
+du jeu et ne doit pas fusionner avec son code. La frontière normative, y compris
+le statut d'un éventuel accès ponctuel au moteur, est définie dans
+[`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md).
 
 ## Composants actifs
 
@@ -17,9 +22,11 @@ ouvre un simulateur de combat public sans automatiser d'action dans le jeu.
 | `simulator/scenarios/` | scénarios reproductibles communs au public et au Lab |
 | `simulator/legacy/` | snapshots historiques immuables |
 
-Le moteur Symfony réellement utilisé par Waar est l'autorité métier. Les facteurs
-météo restent une approximation documentée lorsque l'interface du jeu n'expose pas
-le taux d'impact exact.
+Les règles reproduites par WAI sont accompagnées d'un niveau de preuve et d'une
+date. Certaines ont été vérifiées ponctuellement contre des sources autorisées du
+moteur Waar ; cet accès externe, révocable et non redistribuable n'est requis ni
+au build ni au fonctionnement de WAI. Les facteurs météo restent une approximation
+documentée lorsque l'interface du jeu n'expose pas le taux d'impact exact.
 
 ## Démarrage rapide
 
@@ -51,6 +58,8 @@ npm run check
 
 - [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md) — workflow normatif,
   sources de vérité, artefacts, migrations, tests et releases ;
+- [`PROJECT-BOUNDARIES.md`](PROJECT-BOUNDARIES.md) — périmètre de WAI,
+  indépendance vis-à-vis de Waar et statut des sources externes ;
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — checklist courte pour contribuer ;
 - [`ARCHITECTURE-WAI.md`](ARCHITECTURE-WAI.md) — composants et frontières ;
 - [`WAI-SIMULATOR-CONTRACT.md`](WAI-SIMULATOR-CONTRACT.md) — contrat entre le

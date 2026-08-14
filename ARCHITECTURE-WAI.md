@@ -1,10 +1,14 @@
 # Architecture WAI
 
-Statut : architecture active du projet Waar / WAI.
+Statut : architecture active de WAI.
 
 ## Vue d'ensemble
 
 WAI est le produit qui relie les informations observées dans le jeu, l'API serveur et le simulateur public. Le simulateur n'est pas un produit séparé : c'est un sous-projet de WAI.
+
+Waar demeure un produit externe. WAI n'intègre aucun composant du jeu et aucun de
+ses builds, tests ou déploiements ne dépend d'un accès aux sources privées de
+Waar. Voir `PROJECT-BOUNDARIES.md`.
 
 | Composant | Rôle | Déploiement |
 |---|---|---|
@@ -36,7 +40,7 @@ Le bouton de simulation lance les simulations parallèles pour les météos déf
 
 1. L'userscript WAI lit la météo actuellement affichée dans le jeu.
 2. Il envoie cette météo en JSON avec les informations de la cible et les données connues du camp A.
-3. L'API Supabase enrichit les données disponibles et applique les règles fixes du moteur réel de Waar.
+3. L'API Supabase enrichit les données disponibles et applique le modèle de combat Waar versionné par WAI.
 4. L'interface Vercel affiche le résultat et compare les météos prévues par les simulations parallèles.
 5. Le simulateur ne lance aucune action dans le jeu.
 
@@ -44,7 +48,8 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 
 ## Sources de vérité
 
-- Le moteur de combat réellement utilisé par Waar est l'autorité métier.
+- `PROJECT-BOUNDARIES.md` définit le périmètre et l'indépendance du projet.
+- Les règles dérivées du moteur Waar constituent une référence externe datée ; elles ne sont ni du code WAI ni une dépendance de disponibilité.
 - wai/supabase/functions/waar-simulate/ est l'implémentation serveur.
 - simulator/waar-sim/ est l'implémentation publique côté navigateur.
 - Les vecteurs de simulator/ et les tests associés protègent leur cohérence.
@@ -55,6 +60,8 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 ## Frontières actuelles
 
 - Le userscript fournit les observations et la météo actuelle ; il ne recalcule pas les règles du combat.
+- Aucun composant WAI n'importe, ne publie ou n'appelle le code privé du moteur Waar.
+- Une règle issue d'un accès autorisé au moteur porte une date de vérification ; sans nouvel accès, elle reste la dernière référence vérifiée et n'est pas déclarée éternellement actuelle.
 - L'API et l'interface publique doivent conserver le même contrat et les mêmes règles fixes.
 - Les snapshots legacy et les presets expérimentaux du Lab ne définissent aucune règle publique.
 - Toute modification du contrat met à jour WAI-SIMULATOR-CONTRACT.md, les tests et la CI concernés.

@@ -6,7 +6,8 @@ juridiction, ni une file de tâches.
 
 ## Invariants protégés
 
-- le moteur Symfony et ses paramètres SQL actifs sont l'autorité métier ;
+- WAI reste indépendant du code, de l'infrastructure et du dépôt privé de Waar ;
+- les règles externes portent un niveau de preuve et une date de vérification ;
 - API, public et preset courant du Lab appliquent les mêmes règles ;
 - les vecteurs et scénarios communs couvrent victoire et défaite ;
 - le userscript généré correspond exactement à ses sources modulaires ;
@@ -38,4 +39,5 @@ npm test
 
 Voir `CI-MINIMAL.md` pour les workflows automatisés,
 `COVERAGE-AND-DEBT.md` pour les limites actives et
-`../DEVELOPMENT-WORKFLOW.md` pour la procédure normative.
+`../PROJECT-BOUNDARIES.md` et `../DEVELOPMENT-WORKFLOW.md` pour les procédures
+normatives.
