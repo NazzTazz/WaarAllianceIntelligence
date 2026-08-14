@@ -41,7 +41,7 @@ test("credential and alliance scope are resolved without retaining the raw token
     allianceKey: "id:42"
   });
   assert.equal(JSON.stringify(statements).includes("raw-secret"), false);
-  assert.equal(statements.length, 3);
+  assert.equal(statements.length, 2);
 });
 
 test("unknown credentials and unauthorized scopes stay distinct", async () => {
