@@ -35,8 +35,8 @@ explicite ; l'architecture cible et ses garde-fous sont définis dans
 
 ## Démarrage rapide
 
-Prérequis : Node.js 22 pour reproduire la CI ; Docker, Deno et la CLI Supabase pour
-les tests serveur complets.
+Prérequis : Node.js 22 pour les sous-projets historiques, Node.js 24 pour
+`wai/server/` ; Docker, Deno et la CLI Supabase pour les tests serveur complets.
 
 ```bash
 cd wai

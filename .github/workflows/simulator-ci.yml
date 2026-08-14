@@ -107,3 +107,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm run test:postgres
+
+  wai-server:
+    name: WAI Node 24 server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wai/server
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: wai
+          POSTGRES_USER: wai
+          POSTGRES_PASSWORD: wai_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wai -d wai"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://wai:wai_ci_only@localhost:5432/wai
+      WAI_ALLOWED_ORIGIN: https://waar.me
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --package-lock-only --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-server-lockfile
+          path: wai/server/package-lock.json
+      - run: npm ci
+      - run: npm run check

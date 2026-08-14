@@ -132,6 +132,7 @@ les rôles SQL, la gestion des secrets, la bascule et le rollback.
 | Lab | `cd simulator/waar-lab && npm ci && npm run check` |
 | Supabase | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
 | Cible VPS | tests Node.js 24 concernés, reconstruction PostgreSQL 17 vide et tests d'intégration décrits par la PR |
+| API Fastify | `cd wai/server && npm ci && npm run check` sous Node.js 24 |
 
 Une PR purement documentaire peut omettre les suites non concernées, mais doit
 vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
