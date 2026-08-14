@@ -18,7 +18,7 @@ if [ ! -e "$1" ]; then
 fi
 
 {
-  echo '\set ON_ERROR_STOP on'
+  printf '%s\n' '\set ON_ERROR_STOP on'
   echo 'create schema if not exists wai_internal;'
   echo 'revoke all on schema wai_internal from public;'
   echo 'create table if not exists wai_internal.schema_migrations ('
@@ -46,18 +46,18 @@ fi
         ;;
     esac
 
-    printf "\\echo 'Checking migration %s'\n" "$version"
+    printf '%s\n' "\\echo 'Checking migration $version'"
     echo 'begin;'
     echo "set local lock_timeout = '10s';"
     echo "set local statement_timeout = '5min';"
     echo "select pg_advisory_xact_lock(hashtextextended('wai:migrations', 0));"
-    printf "select exists (select 1 from wai_internal.schema_migrations where version = '%s') as already_applied \\gset\n" "$version"
-    echo '\if :already_applied'
-    printf "\\echo 'Already applied: %s'\n" "$version"
-    echo '\else'
-    printf "\\i '%s'\n" "$migration"
-    printf "insert into wai_internal.schema_migrations (version) values ('%s');\n" "$version"
-    echo '\endif'
+    printf '%s\n' "select exists (select 1 from wai_internal.schema_migrations where version = '$version') as already_applied \\gset"
+    printf '%s\n' '\if :already_applied'
+    printf '%s\n' "\\echo 'Already applied: $version'"
+    printf '%s\n' '\else'
+    printf '%s\n' "\\i '$migration'"
+    printf '%s\n' "insert into wai_internal.schema_migrations (version) values ('$version');"
+    printf '%s\n' '\endif'
     echo 'commit;'
   done
 } | psql "$DATABASE_URL" -X
