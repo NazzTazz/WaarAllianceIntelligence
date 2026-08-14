@@ -26,9 +26,9 @@ test("credential and alliance scope are resolved without retaining the raw token
   const database = {
     async query<Row extends QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<Row>> {
       statements.push(values ? { text, values } : { text });
-      if (text.startsWith("select 1")) return result([{ one: 1 }] as Row[]);
+      if (text.startsWith("select 1")) return result([{ one: 1 }] as unknown as Row[]);
       if (text.includes("ingestion_credential_scopes")) {
-        return result([{ source_player_id: "958", alliance_key: "id:42" }] as Row[]);
+        return result([{ source_player_id: "958", alliance_key: "id:42" }] as unknown as Row[]);
       }
       return result([] as Row[]);
     }
@@ -55,7 +55,7 @@ test("unknown credentials and unauthorized scopes stay distinct", async () => {
   const missingScope = {
     async query<Row extends QueryResultRow>(): Promise<QueryResult<Row>> {
       queryNumber += 1;
-      return queryNumber === 1 ? result([{ one: 1 }] as Row[]) : result([]);
+      return queryNumber === 1 ? result([{ one: 1 }] as unknown as Row[]) : result([]);
     }
   };
   await assert.rejects(

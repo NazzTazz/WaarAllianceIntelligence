@@ -71,7 +71,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     if (error instanceof AppError) {
       return reply.status(error.statusCode).send(errorBody(request, error.code, error.message));
     }
-    request.log.error({ request_id: request.id, error_type: error.constructor.name }, "Unhandled request error");
+    const errorType = error instanceof Error ? error.constructor.name : "UnknownError";
+    request.log.error({ request_id: request.id, error_type: errorType }, "Unhandled request error");
     return reply.status(500).send(errorBody(request, "internal_error", "erreur interne"));
   });
 
