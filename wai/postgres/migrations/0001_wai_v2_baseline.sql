@@ -231,7 +231,9 @@ begin
     end if;
 
     perform pg_advisory_xact_lock(hashtextextended(v_raw->>'event_id', 0));
-    select * into v_prior from public.raw_events_v2 where event_id = v_raw->>'event_id' for update;
+    -- The event-scoped advisory lock serializes every WAI writer for this key.
+    -- A second row lock would require UPDATE rights on otherwise immutable raw data.
+    select * into v_prior from public.raw_events_v2 where event_id = v_raw->>'event_id';
 
     if not found then
       insert into public.raw_events_v2 (
