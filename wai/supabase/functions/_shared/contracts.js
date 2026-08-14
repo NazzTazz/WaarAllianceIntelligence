@@ -167,10 +167,24 @@ export function validateSimulationRequests(body) {
     const targetId = Number(item?.target_id);
     const rawViewedReportId = item?.viewed_report_id;
     const viewedReportId = rawViewedReportId === null || rawViewedReportId === undefined ? null : Number(rawViewedReportId);
+    const rawDefenderMode = item?.defender_mode;
+    const defenderMode = rawDefenderMode === null || rawDefenderMode === undefined || rawDefenderMode === ""
+      ? "intelligence"
+      : rawDefenderMode === "npc" || rawDefenderMode === "intelligence"
+        ? rawDefenderMode
+        : null;
+    const rawDefenderPopulation = item?.defender_population;
+    const defenderPopulation = rawDefenderPopulation === null || rawDefenderPopulation === undefined
+      ? null
+      : Number(rawDefenderPopulation);
     if (!Number.isSafeInteger(attackerId) || attackerId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return null;
+    if (defenderMode === null) return null;
     if (viewedReportId !== null && (!Number.isSafeInteger(viewedReportId) || viewedReportId <= 0)) return null;
-    const requestKey = viewedReportId === null ? `${attackerId}:${targetId}` : `${attackerId}:${targetId}:${viewedReportId}`;
-    return [requestKey, { attackerId, targetId, viewedReportId, requestKey }];
+    if (defenderPopulation !== null && (!Number.isSafeInteger(defenderPopulation) || defenderPopulation < 0)) return null;
+    const reportKey = viewedReportId === null ? "" : `:${viewedReportId}`;
+    const defenderKey = defenderMode === "npc" ? `:npc:${defenderPopulation ?? "stored"}` : "";
+    const requestKey = `${attackerId}:${targetId}${reportKey}${defenderKey}`;
+    return [requestKey, { attackerId, targetId, viewedReportId, defenderMode, defenderPopulation, requestKey }];
   }).filter(Boolean)).values()];
   if (!requests.length) throw new Error("couple attaquant/cible invalide");
   return requests;

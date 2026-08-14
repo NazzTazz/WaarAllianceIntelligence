@@ -78,6 +78,8 @@ export const COMPOSITION_TEMPLATES = Object.freeze([
   Object.freeze({ label: "Chevaliers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.15, archers: 0.10, chevaliers: 0.55 }) }),
 ]);
 
+export const NPC_SHARES = Object.freeze({ soldats: 0.60, lanciers: 0.30, archers: 0, chevaliers: 0.10 });
+
 function compositionFromShares(total, shares) {
   const exact = UNIT_KEYS.map((unit) => ({ unit, value: nonNegative(total) * shares[unit] }));
   const composition = Object.fromEntries(exact.map(({ unit, value }) => [unit, Math.floor(value)]));
@@ -87,6 +89,10 @@ function compositionFromShares(total, shares) {
     composition[unit] += 1;
   }
   return composition;
+}
+
+export function npcComposition(population) {
+  return compositionFromShares(population, NPC_SHARES);
 }
 
 function templateHypotheses(total) {
@@ -182,11 +188,33 @@ export function moralFactor(moral) {
   return 1;
 }
 
-export function simulateSpy({ spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" }, weather = "clear" }) {
-  const inferred = inferComposition(spy.population, combats, spy.cible_id);
+export function simulateSpy({
+  spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" }, weather = "clear",
+  defenderMode = "intelligence", defenderPopulation = null,
+}) {
+  const population = defenderMode === "npc" && defenderPopulation !== null
+    ? nonNegative(defenderPopulation)
+    : nonNegative(spy.population);
+  const inferred = defenderMode === "npc"
+    ? {
+      kind: "known",
+      origin: "npc_population",
+      composition: npcComposition(population),
+      hypotheses: [{
+        label: "Composition PNJ",
+        source: "npc_population",
+        composition: npcComposition(population),
+        proportions: NPC_SHARES,
+      }],
+      confidence: "exacte",
+      proportions: NPC_SHARES,
+      proportions_snapped: true,
+      evidence: { combats: 0, observations: 0, total_losses: 0, report_ids: [], source_player_ids: [] },
+    }
+    : inferComposition(population, combats, spy.cible_id);
   const base = {
     report_id: Number(spy.report_id),
-    target: { id: spy.cible_id == null ? null : Number(spy.cible_id), name: spy.cible, population: nonNegative(spy.population), gold: nonNegative(spy.or_cible), moral: spy.moral },
+    target: { id: spy.cible_id == null ? null : Number(spy.cible_id), name: spy.cible, population, gold: nonNegative(spy.or_cible), moral: spy.moral },
     attacker: army ? {
       id: attacker.id == null ? null : Number(attacker.id), name: attacker.name || "Attaquant",
       soldats: nonNegative(army.soldats), lanciers: nonNegative(army.lanciers),

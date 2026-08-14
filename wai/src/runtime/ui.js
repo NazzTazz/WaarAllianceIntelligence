@@ -33,15 +33,19 @@
     if (!link) {
       link = document.createElement('a');
       link.className = `waar-sim-link waar-npc-sim-link${className ? ` ${className}` : ''}`;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
     }
     const knownPopulation = number(population ?? result.target?.population);
     link.textContent = 'PNJ';
     link.title = knownPopulation !== null
       ? `Simuler ${result.target?.name || targetName || 'cette cible'} comme PNJ (${knownPopulation} habitants)`
       : 'Simuler cette cible comme PNJ (population à saisir)';
-    link.href = simulationLink(result, targetName, { npc: true, population: knownPopulation });
+    link.href = '#wai-simulation';
+    link.target = '';
+    link.rel = '';
+    link.onclick = event => {
+      event.preventDefault();
+      runInlineSimulation(container, result, { npc: true, population: knownPopulation });
+    };
     return link;
   }
 
@@ -207,14 +211,20 @@
     renderPanelSimulation(result);
   }
 
-  async function runInlineSimulation(card, result) {
+  async function runInlineSimulation(card, result, options = {}) {
     if (!sourcePlayer || !result?.target_id) return;
+    const population = number(options.population ?? result.target?.population);
+    if (options.npc && population === null) {
+      showPanelSimulation({ error: 'Population du PNJ inconnue', target: result.target });
+      return;
+    }
     showPanelSimulation({ loading: true, target: result.target, target_id: result.target_id });
     try {
       const request = {
         attacker_id: sourcePlayer.id,
         target_id: result.target_id,
-        viewed_report_id: result.source_spy_report_id || result.report_id || null
+        viewed_report_id: result.source_spy_report_id || result.report_id || null,
+        ...(options.npc ? { defender_mode: 'npc', defender_population: population } : {})
       };
       const response = await requestSimulations([request], {
         mode: 'full',
@@ -226,7 +236,6 @@
       })] || response.results?.[sourcePlayer.id + ':' + result.target_id];
       if (!full) throw new Error('Simulation complète indisponible');
       showPanelSimulation(full);
-      openSimulationView(full);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Simulation indisponible';
       showPanelSimulation({ error: message, target: result.target });
@@ -270,7 +279,9 @@
   function simulationScenarios(result) {
     const sim = result?.simulation || {};
     const confidence = result?.inference?.confidence;
-    const uncertainty = confidence === 'haute' ? 0.08 : confidence === 'moyenne' ? 0.15 : 0.25;
+    const uncertainty = result?.inference?.origin === 'npc_population'
+      ? 0
+      : confidence === 'haute' ? 0.08 : confidence === 'moyenne' ? 0.15 : 0.25;
     const attack = Number(sim.attacker_attack) || Number(result?.attacker?.attack) || 0;
     const baseDefense = Number(sim.defender_defense) || 0;
     const attacker = normalizedSimulationArmy(result?.attacker, sourceArmy);
@@ -581,6 +592,8 @@
   function scheduleDecoration() {
     window.clearTimeout(decorateTimer);
     decorateTimer = window.setTimeout(async () => {
+      installStatsNavigation();
+      await installWaiPanel();
       await decorateReportAcks();
       await decorateSpyCards(false);
       await decorateAttackPage(false);
@@ -1091,7 +1104,13 @@
       </div>`;
     document.body.append(panel);
     const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));
+    const evolutionExpanded = Boolean(await GM.getValue(EVOLUTION_EXPANDED_KEY, false));
     panel.classList.toggle('wai-panel-collapsed', collapsed);
+    const evolution = panel.querySelector('.wai-evolution');
+    evolution.open = evolutionExpanded;
+    evolution.addEventListener('toggle', async () => {
+      await GM.setValue(EVOLUTION_EXPANDED_KEY, evolution.open);
+    });
     const toggle = panel.querySelector('.wai-collapse');
     const syncToggle = () => {
       const isCollapsed = panel.classList.contains('wai-panel-collapsed');
@@ -1115,7 +1134,7 @@
         }
       });
     });
-    renderWaiPanel({ connection: { status: 'connecting' } });
+    renderWaiPanel(waiStatus || { connection: { status: 'connecting' } });
   }
 
   async function refreshWaiStatus() {

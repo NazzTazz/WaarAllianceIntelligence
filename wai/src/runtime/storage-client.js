@@ -101,5 +101,9 @@
 
   function simulationRequestKey(request) {
     const base = `${request.attacker_id}:${request.target_id}`;
-    return request.viewed_report_id ? `${base}:${request.viewed_report_id}` : base;
+    const report = request.viewed_report_id ? `:${request.viewed_report_id}` : '';
+    const npc = request.defender_mode === 'npc'
+      ? `:npc:${request.defender_population ?? 'stored'}`
+      : '';
+    return `${base}${report}${npc}`;
   }

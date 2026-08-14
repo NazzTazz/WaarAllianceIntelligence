@@ -2,7 +2,7 @@
   const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
   const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.14';
+  const CLIENT_VERSION = '3.0.0-rc.15';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;
@@ -13,6 +13,7 @@
   const MAX_JOURNAL_PAGES = 100;
   const REPORT_ACK_VERSION = 1;
   const PANEL_COLLAPSED_KEY = 'waar-alliance-intel:panel-collapsed:v1';
+  const EVOLUTION_EXPANDED_KEY = 'waar-alliance-intel:evolution-expanded:v1';
   const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
   let collecting = false;
   let decorating = false;

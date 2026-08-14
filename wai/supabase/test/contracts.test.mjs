@@ -95,12 +95,30 @@ test("waar-status validates schema, action, player, and alliance isolation", () 
 test("waar-simulate rejects invalid batches and deterministically deduplicates requests", () => {
   assert.throws(() => validateSimulationRequests({ requests: [] }), /1 à 100/);
   assert.throws(() => validateSimulationRequests({ requests: [{ attacker_id: 0, target_id: 2 }] }), /invalide/);
+  assert.throws(() => validateSimulationRequests({ requests: [{ attacker_id: 1, target_id: 2, defender_mode: "dragon" }] }), /invalide/);
   const requests = validateSimulationRequests({ requests: [
     { attacker_id: 1, target_id: 2 },
     { attacker_id: 1, target_id: 2 },
     { attacker_id: 1, target_id: 2, viewed_report_id: 3 },
+    { attacker_id: 1, target_id: 2, viewed_report_id: 3, defender_mode: "npc", defender_population: 100 },
   ] });
-  assert.deepEqual(requests.map(({ requestKey }) => requestKey), ["1:2", "1:2:3"]);
+  assert.deepEqual(requests.map(({ requestKey }) => requestKey), ["1:2", "1:2:3", "1:2:3:npc:100"]);
+  assert.equal(requests[2].defenderMode, "npc");
+  assert.equal(requests[2].defenderPopulation, 100);
+});
+
+test("waar-simulate applique la composition canonique des PNJ sur demande", () => {
+  const simulation = simulateSpy({
+    spy: { report_id: 5, cible_id: 2, cible: "PNJ Fixture", population: 999, or_cible: 10000, moral: "normal" },
+    army: { soldats: 200, lanciers: 0, archers: 0, chevaliers: 0, observed_at: "2026-08-09T00:00:00Z" },
+    combats: [{ report_id: 1, attaquant_id: 2, pertes_attaquant_archers: 100 }],
+    attacker: { id: 1, name: "Attaquant Fixture" },
+    defenderMode: "npc",
+    defenderPopulation: 101,
+  });
+  assert.equal(simulation.inference.origin, "npc_population");
+  assert.equal(simulation.target.population, 101);
+  assert.deepEqual(simulation.inference.composition, { soldats: 61, lanciers: 30, archers: 0, chevaliers: 10 });
 });
 
 test("waar-simulate keeps evidence deduplicated by report and scoped to supplied combat rows", () => {

@@ -179,7 +179,9 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
         mine: mineRow,
         combats: targetCombats,
         attacker: { id: item.attackerId, name: realPlayerName },
-        weather: parsed.weather
+        weather: parsed.weather,
+        defenderMode: item.defenderMode,
+        defenderPopulation: item.defenderPopulation
       }));
       const simulatedAttacker = asOptionalObject(simulation.attacker);
       const safeAttacker = simulatedAttacker ? {
