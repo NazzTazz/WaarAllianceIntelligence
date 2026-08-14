@@ -32,8 +32,11 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
   await admin.query("create role wai_api_test login password 'wai_api_test_only'");
   await admin.query("grant wai_app to wai_api_test");
   await admin.query(
-    `insert into public.ingestion_credentials (token_hash) values ($1);
-     insert into public.ingestion_credential_scopes (token_hash, source_player_id, alliance_key)
+    "insert into public.ingestion_credentials (token_hash) values ($1)",
+    [hashBearerToken(token)]
+  );
+  await admin.query(
+    `insert into public.ingestion_credential_scopes (token_hash, source_player_id, alliance_key)
      values ($1, $2, $3)`,
     [hashBearerToken(token), playerId, `id:${allianceId}`]
   );
