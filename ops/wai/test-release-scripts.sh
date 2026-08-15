@@ -10,12 +10,21 @@ bash -n \
   "$script_dir/initialize-secrets.sh" \
   "$script_dir/finalize-release.sh" \
   "$script_dir/finalize-candidate.sh" \
+  "$script_dir/migrate-from-supabase.sh" \
   "$script_dir/verify-after-reboot.sh"
 sh -n \
   "$script_dir/runtime-env.sh" \
   "$script_dir/backup.sh" \
   "$script_dir/restore-test.sh" \
   "$script_dir/diagnose.sh"
+
+if WAI_SUPABASE_HOST=pooler.invalid WAI_SUPABASE_USER=postgres.fixture \
+  "$script_dir/migrate-from-supabase.sh" cutover >/dev/null 2>&1; then
+  echo "Migration script accepted a cutover without explicit confirmation" >&2
+  exit 1
+fi
+grep -q 'repeatable read read only' "$script_dir/migration/export-supabase.sql"
+grep -q 'full join wai_actual_manifest' "$script_dir/migration/import-postgres.sql"
 
 if WAI_RELEASE_SHA=invalid "$script_dir/publish-release.sh" >/dev/null 2>&1; then
   echo "publish-release.sh accepted incomplete configuration" >&2

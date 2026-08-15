@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.15
+// @version      3.0.0-rc.16
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @match        https://waar.me/*
 // @grant        GM.xmlHttpRequest
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.notification
-// @connect      zrbgkicasdegckqegvpm.supabase.co
+// @connect      api.waar-tools.fr
 // @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js#sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ
 // @run-at       document-idle
 // ==/UserScript==
@@ -16,11 +16,11 @@
 (async function () {
   'use strict';
 
-  const API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-ingest';
-  const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
-  const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
+  const API_URL = 'https://api.waar-tools.fr/v1/ingest';
+  const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
+  const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.15';
+  const CLIENT_VERSION = '3.0.0-rc.16';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;

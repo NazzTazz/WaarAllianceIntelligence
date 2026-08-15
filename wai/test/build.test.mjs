@@ -35,3 +35,15 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
   assert.match(read('src/userscript.meta.js'), /==UserScript==/);
   assert.match(read('src/runtime/config.js'), /REPLACE_WITH_WAI_TOKEN/);
 });
+
+
+test('la release de bascule utilise exclusivement l API VPS publique', () => {
+  const config = read('src/runtime/config.js');
+  const metadata = read('src/userscript.meta.js');
+  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/ingest/);
+  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
+  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
+  assert.doesNotMatch(config, /supabase\.co/);
+  assert.match(metadata, /@connect\s+api\.waar-tools\.fr/);
+  assert.doesNotMatch(metadata, /@connect\s+.*supabase\.co/);
+});

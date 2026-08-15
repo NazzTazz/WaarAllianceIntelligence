@@ -168,6 +168,13 @@ Après comparaison des compteurs et invariants, supprimer manuellement cette
 base de contrôle. Ne jamais transformer ce test en restauration de production
 implicite.
 
+## Migration finale Supabase
+
+La procédure opérateur de #63 est décrite dans
+[`MIGRATION-SUPABASE.md`](MIGRATION-SUPABASE.md). Le dry-run utilise une base
+jetable et le mode de bascule refuse toute cible non vide ; les deux modes
+vérifient les comptes et empreintes avant de conserver l import.
+
 ## Vérification locale et CI
 
 `test-stack.sh` construit l'image, crée une base vide et des secrets jetables,
