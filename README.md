@@ -18,7 +18,7 @@ le statut d'un éventuel accès ponctuel au moteur, est définie dans
 | `wai/supabase/` | schéma, migrations, Edge Functions et tests serveur |
 | `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes candidats |
 | `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack candidate |
-| `simulator/waar-sim/` | simulateur public TypeScript déployé sur Vercel |
+| `simulator/waar-sim/` | simulateur public TypeScript servi par le VPS |
 | `simulator/waar-lab/` | reproduction du moteur courant et presets expérimentaux |
 | `simulator/vectors/` | corpus canonique des règles de combat vérifiées |
 | `simulator/scenarios/` | scénarios reproductibles communs au public et au Lab |

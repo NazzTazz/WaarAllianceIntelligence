@@ -2,10 +2,13 @@
 set -Eeuo pipefail
 
 [[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "finalize-candidate.sh must run as root" >&2; exit 1; }
-[[ $# -eq 1 ]] || { echo "Usage: finalize-candidate.sh <candidate-domain>" >&2; exit 1; }
+[[ $# -eq 2 ]] || { echo "Usage: finalize-candidate.sh <api-domain> <simulator-domain>" >&2; exit 1; }
 
-domain=$1
-[[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid candidate domain" >&2; exit 1; }
+api_domain=$1
+simulator_domain=$2
+[[ "$api_domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid API domain" >&2; exit 1; }
+[[ "$simulator_domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid simulator domain" >&2; exit 1; }
+[[ "$api_domain" != "$simulator_domain" ]] || { echo "API and simulator domains must differ" >&2; exit 1; }
 
 current=/opt/wai/current
 caddy_root=${WAI_CADDY_ROOT:-/opt/gateway/caddy}
@@ -19,6 +22,8 @@ caddy_compose_backup=""
 caddy_migrated=false
 
 [[ -L "$current" ]] || { echo "$current is not an active release link" >&2; exit 1; }
+. "$current/ops/wai/runtime-env.sh"
+wai_load_runtime_env "$current/ops/wai"
 [[ -x "$current/ops/wai/backup.sh" && -x "$current/ops/wai/restore-test.sh" ]] || {
   echo "The active release does not contain executable backup and restore scripts" >&2
   exit 1
@@ -85,16 +90,20 @@ WAI_RESTORE_FILE="$latest_backup" WAI_RESTORE_DATABASE="$restore_database" \
 cleanup_restore
 trap - EXIT
 
-echo "Installing the managed Caddy route for $domain"
+echo "Installing the managed Caddy routes for $api_domain and $simulator_domain"
 begin_count=$(grep -Fxc "$begin_marker" "$caddy_file" || true)
 end_count=$(grep -Fxc "$end_marker" "$caddy_file" || true)
 [[ "$begin_count" -eq "$end_count" && "$begin_count" -le 1 ]] || {
   echo "Malformed managed WAI block in $caddy_file" >&2
   exit 1
 }
-if [[ "$begin_count" -eq 0 ]] && grep -Fq "$domain" "$caddy_file"; then
-  echo "$domain already appears outside the managed WAI block" >&2
-  exit 1
+if [[ "$begin_count" -eq 0 ]]; then
+  for managed_domain in "$api_domain" "$simulator_domain"; do
+    if grep -Fq "$managed_domain" "$caddy_file"; then
+      echo "$managed_domain already appears outside the managed WAI block" >&2
+      exit 1
+    fi
+  done
 fi
 
 previous_caddy_running=false
@@ -140,7 +149,7 @@ awk -v begin="$begin_marker" -v end="$end_marker" '
 cat >> "$caddy_temporary" <<EOF
 
 $begin_marker
-$domain {
+$api_domain {
   encode zstd gzip
   reverse_proxy wai-api:3000 {
     health_uri /ready
@@ -151,6 +160,28 @@ $domain {
     Strict-Transport-Security "max-age=31536000; includeSubDomains"
     X-Content-Type-Options nosniff
     Referrer-Policy no-referrer
+    -Server
+  }
+  log {
+    output stdout
+    format json
+  }
+}
+
+$simulator_domain {
+  encode zstd gzip
+  reverse_proxy wai-sim:8080 {
+    health_uri /
+    health_interval 30s
+    health_timeout 3s
+  }
+  @immutable path /assets/*
+  header @immutable Cache-Control "public, max-age=31536000, immutable"
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    Content-Security-Policy "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'"
     -Server
   }
   log {

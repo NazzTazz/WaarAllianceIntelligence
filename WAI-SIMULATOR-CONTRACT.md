@@ -9,7 +9,7 @@ l'infrastructure du jeu. Voir `PROJECT-BOUNDARIES.md`.
 
 ## Cible
 
-WAI ouvre le simulateur public à l’adresse https://waar-sim.vercel.app/.
+WAI ouvre le simulateur public à l’adresse https://sim.waar-tools.fr/.
 L’API Supabase `waar-simulate` applique les mêmes règles de combat que cette interface.
 
 ## Paramètres transmis

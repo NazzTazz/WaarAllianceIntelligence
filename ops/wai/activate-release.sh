@@ -71,6 +71,7 @@ rollback_link() {
 trap rollback_link ERR
 
 export WAI_API_IMAGE="wai-api:$release_sha"
+export WAI_SIM_IMAGE="wai-sim:$release_sha"
 export WAI_SECRETS_DIR=/opt/wai/secrets
 "$release_dir/ops/wai/initialize-secrets.sh"
 chown root:root /opt/wai/secrets /opt/wai/secrets/*

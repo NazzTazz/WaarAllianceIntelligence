@@ -93,6 +93,33 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  sim:
+    image: ${WAI_SIM_IMAGE:?WAI_SIM_IMAGE must identify an immutable release}
+    build:
+      context: ../..
+      dockerfile: ops/wai/Simulator.Dockerfile
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks:
+      wai-edge:
+        aliases:
+          - wai-sim
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    mem_limit: 96m
+    cpus: 0.5
+    pids_limit: 100
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 secrets:
   postgres_password:
     file: ${WAI_SECRETS_DIR:-./secrets}/postgres_password
