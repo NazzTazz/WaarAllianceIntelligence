@@ -59,7 +59,7 @@ if grep -q 'container_name:' "$script_dir/caddy-compose.yaml"; then
   exit 1
 fi
 caddy_adapted=$(printf '%s\n' 'api.example.invalid {' '  respond "ok"' '}' | \
-  docker run --rm -i caddy:2.10.2-alpine adapt --config - --adapter caddyfile)
+  docker run --rm -i caddy:2.10.2-alpine caddy adapt --config - --adapter caddyfile)
 printf '%s\n' "$caddy_adapted" | grep -Eq '"listen":[[:space:]]*\[[[:space:]]*":443"'
 grep -q 'gateway_supports_https' "$script_dir/finalize-candidate.sh"
 grep -q 'contains unmanaged topology; refusing automatic migration' "$script_dir/finalize-candidate.sh"
