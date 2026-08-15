@@ -1,6 +1,6 @@
 # Contrat WAI ↔ Simulateur
 
-Statut : contrat versionné 1.2.0 — modèle de combat vérifié le 2026-08-14 par
+Statut : contrat versionné 1.3.0 — modèle de combat vérifié le 2026-08-14 par
 consultation autorisée de sources Symfony externes.
 
 Ce contrat lie uniquement des composants de WAI. Il n'intègre pas le moteur Waar,
@@ -39,15 +39,17 @@ L’API reçoit la météo actuelle observée par WAI dans chaque requête. Elle
 
 La composition du camp B reste une inférence à partir des rapports de combat. Son moral catégoriel est appliqué lorsqu’il figure dans le rapport d’espionnage ; sa caserne et son boost privés ne sont pas inventés. Les constantes fixes du moteur s’appliquent de façon identique au simulateur public.
 
+Le mode explicite `defender_mode: "npc"` ignore les renseignements militaires de la cible et applique à la population transmise la composition canonique des PNJ : 60 % de soldats, 30 % de lanciers, aucun archer et 10 % de chevaliers. `defender_population` est alors un entier positif ou nul ; en son absence, la population du renseignement stocké est utilisée.
+
 Le snapshot d’armée conserve `moral` avec sa valeur réelle (normalement 90–110), `boosted`, `barracks_level` et `barracks_multiplier`. Le score `attaque` observé est une donnée de contrôle : les effectifs et modificateurs connus restent la source du calcul.
 
-La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id?, weather? }` et renvoie une entrée par clé de requête. Elle conserve l’authentification par jeton de collecteur.
+La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id?, defender_mode?, defender_population? }` dans une enveloppe portant notamment `weather`. Elle renvoie une entrée par clé de requête et conserve l’authentification par jeton de collecteur.
 
 ## Compatibilité
 
 Les champs d’intelligence, d’inférence, de rentabilité et de notification de rapport restent disponibles. Les anciens champs décrivant des exposants ou des paramètres configurables ne font plus partie du modèle renvoyé.
 
-Les changements de contrat sont additifs ou documentés par cette version 1.2.0.
+Les changements de contrat sont additifs ou documentés par cette version 1.3.0.
 
 Toute évolution suit la procédure transverse de `DEVELOPMENT-WORKFLOW.md` : mise à
 jour atomique du producteur, des consommateurs, des vecteurs, des scénarios et des

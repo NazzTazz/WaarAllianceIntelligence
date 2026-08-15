@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
       combats = combatRows ?? [];
     }
 
-    const results = Object.fromEntries(requests.map(({ attackerId, targetId, viewedReportId, requestKey }) => {
+    const results = Object.fromEntries(requests.map(({ attackerId, targetId, viewedReportId, defenderMode, defenderPopulation, requestKey }) => {
       const key = requestKey;
       const army = armies.get(attackerId);
       if (!army) return [key, { attacker_id: attackerId, target_id: targetId, status: "unknown", icon: "⚪", label: "Armée de l’attaquant inconnue" }];
@@ -100,6 +100,8 @@ Deno.serve(async (req: Request) => {
         combats: targetCombats,
         attacker: { id: attackerId, name: player?.source_player_name || `Joueur ${attackerId}` },
         weather,
+        defenderMode,
+        defenderPopulation,
       });
       const safeAttacker = simulation.attacker ? {
         id: simulation.attacker.id,

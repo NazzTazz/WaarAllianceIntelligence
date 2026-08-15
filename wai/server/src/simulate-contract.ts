@@ -6,6 +6,8 @@ export interface SimulationRequest {
   readonly attackerId: number;
   readonly targetId: number;
   readonly viewedReportId: number | null;
+  readonly defenderMode: "intelligence" | "npc";
+  readonly defenderPopulation: number | null;
   readonly requestKey: string;
 }
 
@@ -36,15 +38,27 @@ export function validateSimulationEnvelope(value: unknown): SimulationEnvelope {
     const viewedReportId = rawViewedReportId === null || rawViewedReportId === undefined
       ? null
       : Number(rawViewedReportId);
+    const rawDefenderMode = item?.defender_mode;
+    const defenderMode = rawDefenderMode === null || rawDefenderMode === undefined || rawDefenderMode === ""
+      ? "intelligence"
+      : rawDefenderMode === "npc" || rawDefenderMode === "intelligence"
+        ? rawDefenderMode
+        : null;
+    const rawDefenderPopulation = item?.defender_population;
+    const defenderPopulation = rawDefenderPopulation === null || rawDefenderPopulation === undefined
+      ? null
+      : Number(rawDefenderPopulation);
     if (!Number.isSafeInteger(attackerId) || attackerId <= 0
       || !Number.isSafeInteger(targetId) || targetId <= 0
-      || (viewedReportId !== null && (!Number.isSafeInteger(viewedReportId) || viewedReportId <= 0))) {
+      || defenderMode === null
+      || (viewedReportId !== null && (!Number.isSafeInteger(viewedReportId) || viewedReportId <= 0))
+      || (defenderPopulation !== null && (!Number.isSafeInteger(defenderPopulation) || defenderPopulation < 0))) {
       return [];
     }
-    const requestKey = viewedReportId === null
-      ? `${attackerId}:${targetId}`
-      : `${attackerId}:${targetId}:${viewedReportId}`;
-    return [[requestKey, { attackerId, targetId, viewedReportId, requestKey }]];
+    const reportKey = viewedReportId === null ? "" : `:${viewedReportId}`;
+    const defenderKey = defenderMode === "npc" ? `:npc:${defenderPopulation ?? "stored"}` : "";
+    const requestKey = `${attackerId}:${targetId}${reportKey}${defenderKey}`;
+    return [[requestKey, { attackerId, targetId, viewedReportId, defenderMode, defenderPopulation, requestKey }]];
   });
   const requests = [...new Map(entries).values()];
   if (requests.length === 0) throw new Error("couple attaquant/cible invalide");

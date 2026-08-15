@@ -48,6 +48,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   let collectedArmy = null;
   const detailPeriods = [];
   const chartConfigs = [];
+  const simulationPayloads = [];
   window.Chart = class {
     constructor(_canvas, config) { this.config = config; chartConfigs.push(config); }
     destroy() {}
@@ -139,15 +140,25 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
         }));
         return;
       }
+      simulationPayloads.push(payload);
       const results = Object.fromEntries(payload.requests.map((request, index) => {
-        const key = `${request.attacker_id}:${request.target_id}:${request.viewed_report_id}`;
+        const reportKey = request.viewed_report_id ? `:${request.viewed_report_id}` : '';
+        const defenderKey = request.defender_mode === 'npc'
+          ? `:npc:${request.defender_population ?? 'stored'}`
+          : '';
+        const key = `${request.attacker_id}:${request.target_id}${reportKey}${defenderKey}`;
         const known = index === 0;
+        const npc = request.defender_mode === 'npc';
         return [key, {
           report_id: request.viewed_report_id,
           target_id: request.target_id,
-          target: { id: request.target_id, name: 'Ville', population: 4598 },
+          target: { id: request.target_id, name: 'Ville', population: request.defender_population ?? 4598 },
           status: 'unknown', icon: '⚪', label: 'Composition inférée',
-          inference: { composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 }, confidence: 'haute' },
+          inference: {
+            composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 },
+            confidence: npc ? 'exacte' : 'haute',
+            origin: npc ? 'npc_population' : 'combat_reports'
+          },
           attacker: { soldats: 4144, lanciers: 771, archers: 2173, chevaliers: 56, attack: 190000 },
           simulation: payload.mode === 'full'
             ? {
@@ -186,7 +197,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     && window.document.querySelector('.wai-army-known')
     && window.document.querySelector('.wai-connection-ok'));
 
-  const panel = window.document.querySelector('#wai-panel');
+  let panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
   assert.equal(collectedArmy?.moral, 100);
   assert.equal(collectedArmy?.moral_progress, 50);
@@ -206,6 +217,17 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.equal(panel.querySelectorAll('.wai-chart-line').length, 3);
   assert.ok(panel.querySelectorAll('.wai-combat-win').length >= 2);
   assert.ok(panel.querySelectorAll('.wai-combat-loss').length >= 1);
+  const evolution = panel.querySelector('.wai-evolution');
+  assert.equal(evolution.open, false);
+  evolution.open = true;
+  evolution.dispatchEvent(new window.Event('toggle'));
+  await waitFor(() => store.get('waar-alliance-intel:evolution-expanded:v1') === true);
+  const removedPanel = panel;
+  removedPanel.remove();
+  await waitFor(() => window.document.querySelector('#wai-panel') && window.document.querySelector('#wai-panel') !== removedPanel);
+  panel = window.document.querySelector('#wai-panel');
+  assert.equal(panel.querySelector('.wai-evolution').open, true);
+  assert.equal(panel.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
   const statsNav = window.document.querySelector('.wai-stats-nav-link');
   const nativeActive = window.document.querySelector('#menu_principal .nav-link.active');
   const normalContent = window.document.querySelector('#flashMessages');
@@ -267,12 +289,11 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     assert.equal(link.getAttribute('href'), '#wai-simulation');
     assert.equal(link.target, '');
   }
-  const publicSimulationLinks = [...window.document.querySelectorAll('.waar-sim-link:not(.waar-report-sim-link)')];
-  assert.ok(publicSimulationLinks.length > 0);
-  for (const link of publicSimulationLinks) {
-    const url = new URL(link.href);
-    assert.equal(url.searchParams.get('weather'), 'clear');
-    assert.equal(url.searchParams.has('forecast'), false);
+  const npcSimulationLinks = [...window.document.querySelectorAll('.waar-npc-sim-link')];
+  assert.ok(npcSimulationLinks.length > 0);
+  for (const link of npcSimulationLinks) {
+    assert.equal(link.getAttribute('href'), '#wai-simulation');
+    assert.equal(link.target, '');
   }
 
   assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 2);
@@ -281,7 +302,24 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);
   assert.equal(obsolete.querySelector('.toast-body').hidden, true);
 
+  spy.querySelector('.waar-npc-sim-link').click();
+  await waitFor(() => simulationPayloads.some(payload => payload.requests.some(request => request.defender_mode === 'npc')));
+  const npcRequest = simulationPayloads.flatMap(payload => payload.requests).find(request => request.defender_mode === 'npc');
+  assert.equal(npcRequest.defender_population, 4598);
+  assert.equal(window.document.querySelector('#wai-stats-view'), null);
+  await waitFor(() => !panel.querySelector('.wai-simulation-details').disabled);
+  panel.querySelector('.wai-simulation-details').click();
+  await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
+  assert.equal(
+    window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-b .wai-combat-score strong').textContent,
+    window.document.querySelector('.wai-combat-card-favorable .wai-combat-side-b .wai-combat-score strong').textContent,
+  );
+  window.document.querySelector('.wai-detail-close').click();
+
   inlineSimulationLinks[0].click();
+  await waitFor(() => !panel.querySelector('.wai-simulation-details').disabled);
+  assert.equal(window.document.querySelector('#wai-stats-view'), null);
+  panel.querySelector('.wai-simulation-details').click();
   await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
   assert.ok(window.document.querySelector('.wai-combat-card-unfavorable'));
   assert.ok(window.document.querySelector('.wai-combat-card-favorable'));
