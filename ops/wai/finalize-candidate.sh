@@ -22,16 +22,23 @@ timestamp=$(date -u +%Y%m%dT%H%M%SZ)
   exit 1
 }
 
-if [[ ! -e "$caddy_compose" && ! -e "$caddy_file" ]]; then
-  [[ -f "$caddy_template" ]] || { echo "Missing versioned Caddy gateway template" >&2; exit 1; }
-  install -d -m 0750 -o root -g root "$caddy_root"
+[[ -f "$caddy_template" ]] || { echo "Missing versioned Caddy gateway template" >&2; exit 1; }
+install -d -m 0750 -o root -g root "$caddy_root"
+
+for gateway_path in "$caddy_compose" "$caddy_file"; do
+  if [[ (-e "$gateway_path" || -L "$gateway_path") && ! -f "$gateway_path" ]]; then
+    echo "Caddy gateway path is not a regular file: $gateway_path" >&2
+    exit 1
+  fi
+done
+
+if [[ ! -e "$caddy_compose" ]]; then
   install -m 0644 -o root -g root "$caddy_template" "$caddy_compose"
-  printf '%s\n' '# Candidate gateway managed from /opt/wai/current/ops/wai' > "$caddy_file"
-  chmod 0644 "$caddy_file"
-  echo "Provisioned the versioned Caddy gateway under $caddy_root"
-elif [[ ! -f "$caddy_compose" || ! -f "$caddy_file" ]]; then
-  echo "Incomplete Caddy gateway under $caddy_root; refusing to replace it" >&2
-  exit 1
+  if [[ -f "$caddy_file" ]]; then
+    echo "Installed the missing versioned Caddy Compose file; preserved the existing Caddyfile"
+  else
+    echo "Installed the versioned Caddy Compose file"
+  fi
 fi
 
 docker network inspect wai-edge >/dev/null
@@ -43,6 +50,12 @@ docker compose -f "$caddy_compose" config | grep 'wai-edge' >/dev/null || {
   echo "The Caddy Compose project is not persistently attached to wai-edge" >&2
   exit 1
 }
+
+if [[ ! -e "$caddy_file" ]]; then
+  printf '%s\n' '# Candidate gateway managed from /opt/wai/current/ops/wai' > "$caddy_file"
+  chmod 0644 "$caddy_file"
+  echo "Created the missing Caddyfile after validating the existing Compose project"
+fi
 
 echo "Installing and exercising the encrypted local backup"
 install -m 0644 "$current/ops/wai/systemd/wai-backup.service" /etc/systemd/system/
