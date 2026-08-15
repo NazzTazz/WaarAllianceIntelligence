@@ -150,11 +150,14 @@ vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
 5. Injecter le jeton hors Git avec `npm run release:build` selon
    `wai/DISTRIBUTION.md`.
 
-### Vercel et Supabase
+### Simulateur public et Supabase
 
-Le simulateur public est déployé depuis `simulator/waar-sim/`. Les migrations et
-fonctions Supabase suivent la procédure explicite staging → production de
-`wai/supabase/README.md`. Un preview vert ne vaut pas validation de production.
+Le simulateur public est construit depuis `simulator/waar-sim/` dans une image
+immuable rattachée au SHA de release, puis servi par Caddy sous
+`sim.waar-tools.fr`. L’ancien déploiement Vercel reste un rollback temporaire.
+Les migrations et fonctions Supabase suivent la procédure explicite staging →
+production de `wai/supabase/README.md`. Un preview vert ne vaut pas validation
+de production.
 
 ### VPS candidat
 

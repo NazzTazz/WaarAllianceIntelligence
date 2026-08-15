@@ -10,6 +10,7 @@ userscript ne doit pointer ici avant la bascule #63.
   `caddy-compose.yaml` publie uniquement 80/443.
 - `postgres` vit uniquement sur le réseau interne `wai-data`.
 - `api` rejoint `wai-data` et le réseau Caddy externe `wai-edge`.
+- `sim` rejoint uniquement `wai-edge`, sert le build statique sans privilèges et ne publie aucun port hôte.
 - les trois secrets montés sont hors Git, dans un répertoire hôte `0700 root` ;
   leurs fichiers sont `0644` car Compose conserve les permissions des bind
   mounts et l'API s'exécute sans privilèges. Le répertoire interdit leur lecture
@@ -53,7 +54,7 @@ et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défau
 
 Après validation, la finalisation explicite du workflow **Deploy WAI candidate**
 provisionne `caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
-un bloc géré pour `api.waar-tools.fr`, valide la configuration avant démarrage
+un bloc géré pour `api.waar-tools.fr` et `sim.waar-tools.fr`, valide la configuration avant démarrage
 ou rechargement et restaure le Caddyfile précédent si l'opération échoue. Si une
 passerelle est déjà présente, ses fichiers sont d'abord préservés. Un fichier
 manquant est complété sans remplacer l'autre, puis le service Compose `caddy`,
@@ -64,7 +65,7 @@ unique service et que le Caddyfile ne contient aucune configuration hors du bloc
 WAI. Le Compose précédent est sauvegardé et restauré avec le Caddyfile sur échec.
 
 Le conteneur Caddy doit être attaché de façon persistante au même réseau externe
-`wai-edge`. La cible interne est `wai-api:3000`; elle n'est jamais accessible
+`wai-edge`. Les cibles internes sont `wai-api:3000` et `wai-sim:8080`; elles ne sont jamais accessibles
 depuis Internet par un port Docker publié.
 
 ## Déploiement versionné
@@ -74,15 +75,16 @@ Depuis un checkout propre du commit à promouvoir :
 ```bash
 cd /opt/wai/current
 export WAI_API_IMAGE="wai-api:$(git rev-parse --verify HEAD)"
+export WAI_SIM_IMAGE="wai-sim:$(git rev-parse --verify HEAD)"
 export WAI_SECRETS_DIR=/opt/wai/secrets
-sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/deploy.sh
-sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/diagnose.sh
+sudo --preserve-env=WAI_API_IMAGE,WAI_SIM_IMAGE,WAI_SECRETS_DIR ops/wai/deploy.sh
+sudo --preserve-env=WAI_API_IMAGE,WAI_SIM_IMAGE,WAI_SECRETS_DIR ops/wai/diagnose.sh
 ```
 
-`deploy.sh` valide Compose, construit l'image, attend PostgreSQL, exécute les
-migrations verrouillées et idempotentes, puis remplace seulement l'API. Il
-attend `/ready`. Si la nouvelle image échoue, il restaure automatiquement
-l'image applicative précédente. Les migrations doivent donc rester compatibles
+`deploy.sh` valide Compose, construit les images API et simulateur, attend
+PostgreSQL, exécute les migrations verrouillées et idempotentes, puis remplace
+atomiquement les deux services. Il attend `/ready` et la racine statique. Si une
+nouvelle image échoue, il restaure automatiquement les deux images précédentes. Les migrations doivent donc rester compatibles
 avec la version N-1 ; elles ne sont jamais annulées automatiquement.
 
 ### Livraison depuis GitHub Actions

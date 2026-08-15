@@ -1,6 +1,6 @@
 # Waar Sim
 
-Sous-projet public de WAI, déployable sur Vercel.
+Sous-projet public de WAI, construit dans une image immuable et servi sur le VPS à l’adresse https://sim.waar-tools.fr/. L’ancien déploiement Vercel reste temporairement disponible pour le rollback.
 
 Le moteur de combat est fixe et suit le moteur réellement utilisé par Waar. Les paramètres de jeu ne sont pas configurables dans l'interface. Le joueur renseigne :
 

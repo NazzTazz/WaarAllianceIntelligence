@@ -81,6 +81,7 @@ jobs:
         if: ${{ inputs.finalize_candidate }}
         env:
           WAI_CANDIDATE_DOMAIN: api.waar-tools.fr
+          WAI_SIMULATOR_DOMAIN: sim.waar-tools.fr
           WAI_REBOOT_VPS: ${{ inputs.reboot_vps }}
           WAI_VPS_HOST: ${{ secrets.WAI_VPS_HOST }}
           WAI_VPS_USER: ${{ secrets.WAI_VPS_USER }}

@@ -43,6 +43,8 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/ingest/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
+  assert.match(config, /https:\/\/sim\.waar-tools\.fr\//);
+  assert.doesNotMatch(config, /waar-sim\.vercel\.app/);
   assert.doesNotMatch(config, /supabase\.co/);
   assert.match(metadata, /@connect\s+api\.waar-tools\.fr/);
   assert.doesNotMatch(metadata, /@connect\s+.*supabase\.co/);

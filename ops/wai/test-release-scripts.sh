@@ -13,6 +13,9 @@ bash -n \
   "$script_dir/migrate-from-supabase.sh" \
   "$script_dir/verify-after-reboot.sh"
 sh -n \
+  "$script_dir/deploy.sh" \
+  "$script_dir/test-stack.sh" \
+ \
   "$script_dir/runtime-env.sh" \
   "$script_dir/backup.sh" \
   "$script_dir/restore-test.sh" \
@@ -49,6 +52,7 @@ grep -q 'environment: wai-candidate' "$repo_root/.github/workflows/deploy-wai-ca
 grep -q 'cancel-in-progress: false' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'finalize_candidate:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'reboot_vps:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'WAI_SIMULATOR_DOMAIN: sim.waar-tools.fr' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
 grep -q 'mktemp /tmp/wai-remote.XXXXXX' "$script_dir/finalize-release.sh"
 grep -q 'run_remote_root_script "$script_dir/verify-after-reboot.sh"' "$script_dir/finalize-release.sh"
@@ -83,7 +87,7 @@ cleanup() { rm -rf -- "$runtime_test" "$secret_test"; }
 trap cleanup EXIT
 printf '%s\n' '0123456789abcdef0123456789abcdef01234567' > "$runtime_test/release"
 env -u WAI_API_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
-  '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"' \
+  '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"; test "$WAI_SIM_IMAGE" = "wai-sim:0123456789abcdef0123456789abcdef01234567"' \
   sh "$script_dir"
 
 WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh"
