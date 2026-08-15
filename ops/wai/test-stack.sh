@@ -31,7 +31,6 @@ chmod 0644 "$test_dir/postgres_password" "$test_dir/app_password" "$test_dir/dat
 docker network create "$edge_network" >/dev/null
 
 export WAI_API_IMAGE="$project-api:ci"
-export
 export WAI_SECRETS_DIR="$test_dir"
 export WAI_EDGE_NETWORK="$edge_network"
 export WAI_POSTGRES_VOLUME="$volume"
