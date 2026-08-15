@@ -54,6 +54,15 @@ caddy_config=$(docker compose -f "$script_dir/caddy-compose.yaml" config)
 printf '%s\n' "$caddy_config" | grep -q 'wai-edge'
 printf '%s\n' "$caddy_config" | grep -q 'published: "80"'
 printf '%s\n' "$caddy_config" | grep -q 'published: "443"'
+if grep -q 'container_name:' "$script_dir/caddy-compose.yaml"; then
+  echo "The canonical gateway must not retain a legacy fixed container name" >&2
+  exit 1
+fi
+caddy_adapted=$(printf '%s\n' 'api.example.invalid {' '  respond "ok"' '}' | \
+  docker run --rm -i caddy:2.10.2-alpine caddy adapt --config - --adapter caddyfile)
+printf '%s\n' "$caddy_adapted" | grep -Eq '"listen":[[:space:]]*\[[[:space:]]*":443"'
+grep -q 'gateway_supports_https' "$script_dir/finalize-candidate.sh"
+grep -q 'contains unmanaged topology; refusing automatic migration' "$script_dir/finalize-candidate.sh"
 if grep -F '\tencode' "$script_dir/finalize-candidate.sh"; then
   echo "The generated Caddyfile must not contain literal backslash-t indentation" >&2
   exit 1

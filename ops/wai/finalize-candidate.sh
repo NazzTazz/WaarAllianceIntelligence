@@ -15,6 +15,8 @@ caddy_template="$current/ops/wai/caddy-compose.yaml"
 begin_marker='# BEGIN WAI CANDIDATE - managed by ops/wai/finalize-candidate.sh'
 end_marker='# END WAI CANDIDATE'
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+caddy_compose_backup=""
+caddy_migrated=false
 
 [[ -L "$current" ]] || { echo "$current is not an active release link" >&2; exit 1; }
 [[ -x "$current/ops/wai/backup.sh" && -x "$current/ops/wai/restore-test.sh" ]] || {
@@ -106,12 +108,26 @@ caddy_temporary=$(mktemp "$caddy_root/.Caddyfile.wai.XXXXXX")
 cp --preserve=mode,ownership -- "$caddy_file" "$caddy_backup"
 cleanup_caddy() { rm -f -- "$caddy_temporary"; }
 rollback_caddy() {
+  if [[ "$caddy_migrated" == true ]]; then
+    docker compose -f "$caddy_compose" stop caddy >/dev/null 2>&1 || true
+    cp --preserve=mode,ownership -- "$caddy_compose_backup" "$caddy_compose"
+  fi
   cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
   if [[ "$previous_caddy_running" == true ]]; then
+    docker compose -f "$caddy_compose" up -d caddy >/dev/null 2>&1 || true
     docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   else
     docker compose -f "$caddy_compose" stop caddy >/dev/null 2>&1 || true
   fi
+}
+
+gateway_supports_https() {
+  local rendered_compose adapted_caddy
+  rendered_compose=$(docker compose -f "$caddy_compose" config) || return 1
+  printf '%s\n' "$rendered_compose" | grep -Eq 'published:[[:space:]]*"?443"?' || return 1
+  adapted_caddy=$(docker compose -f "$caddy_compose" run --rm --no-deps --entrypoint caddy caddy \
+    adapt --config /etc/caddy/Caddyfile 2>/dev/null) || return 1
+  printf '%s\n' "$adapted_caddy" | grep -Eq '"listen":[[:space:]]*\[[[:space:]]*":443"' || return 1
 }
 trap cleanup_caddy EXIT
 
@@ -149,6 +165,42 @@ chmod --reference="$caddy_file" "$caddy_temporary"
 mv -- "$caddy_temporary" "$caddy_file"
 trap - EXIT
 
+if ! gateway_supports_https; then
+  mapfile -t gateway_services < <(docker compose -f "$caddy_compose" config --services)
+  unmanaged_caddy=$(awk -v begin="$begin_marker" -v end="$end_marker" '
+    $0 == begin { managed = 1; next }
+    $0 == end { managed = 0; next }
+    !managed && $0 !~ /^[[:space:]]*($|#)/ { print }
+    END { if (managed) exit 42 }
+  ' "$caddy_file")
+
+  if [[ "${#gateway_services[@]}" -ne 1 || "${gateway_services[0]:-}" != caddy || -n "$unmanaged_caddy" ]]; then
+    rollback_caddy
+    echo "The existing gateway does not provide HTTPS and contains unmanaged topology; refusing automatic migration" >&2
+    exit 1
+  fi
+
+  caddy_compose_backup="$caddy_root/compose.yaml.pre-wai-$timestamp"
+  cp --preserve=mode,ownership -- "$caddy_compose" "$caddy_compose_backup"
+  caddy_migrated=true
+  if ! docker compose -f "$caddy_compose" stop caddy; then
+    rollback_caddy
+    echo "Could not stop the legacy HTTP-only Caddy service" >&2
+    exit 1
+  fi
+  if ! install -m 0644 -o root -g root "$caddy_template" "$caddy_compose"; then
+    rollback_caddy
+    echo "Could not install the canonical HTTPS gateway Compose file" >&2
+    exit 1
+  fi
+  if ! gateway_supports_https; then
+    rollback_caddy
+    echo "The canonical gateway failed to expose and configure HTTPS; the previous Compose file was restored" >&2
+    exit 1
+  fi
+  echo "Migrated the exclusive HTTP-only gateway to the canonical HTTPS Compose project"
+fi
+
 if ! docker compose -f "$caddy_compose" run --rm --no-deps --entrypoint caddy caddy \
   validate --config /etc/caddy/Caddyfile; then
   rollback_caddy
@@ -169,3 +221,6 @@ fi
 echo "Candidate finalization completed"
 echo "backup=$(basename -- "$latest_backup")"
 echo "caddy_backup=$(basename -- "$caddy_backup")"
+if [[ "$caddy_migrated" == true ]]; then
+  echo "caddy_compose_backup=$(basename -- "$caddy_compose_backup")"
+fi
