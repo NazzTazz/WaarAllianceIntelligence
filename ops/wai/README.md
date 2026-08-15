@@ -173,7 +173,7 @@ implicite.
 La procédure opérateur de #63 est décrite dans
 [`MIGRATION-SUPABASE.md`](MIGRATION-SUPABASE.md). Le dry-run utilise une base
 jetable et le mode de bascule refuse toute cible non vide ; les deux modes
-vérifient les comptes et empreintes avant de conserver l import.
+vérifient les comptes et empreintes avant de conserver l’import.
 
 ## Vérification locale et CI
 

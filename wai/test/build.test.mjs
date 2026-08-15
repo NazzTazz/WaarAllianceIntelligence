@@ -37,7 +37,7 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
 });
 
 
-test('la release de bascule utilise exclusivement l API VPS publique', () => {
+test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   const config = read('src/runtime/config.js');
   const metadata = read('src/userscript.meta.js');
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/ingest/);
