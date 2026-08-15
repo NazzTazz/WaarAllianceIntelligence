@@ -5,8 +5,9 @@ userscript ne doit pointer ici avant la bascule #63.
 
 ## Invariants
 
-- Caddy est le seul service publiant des ports hôte ; ce Compose ne contient
-  aucune section `ports`.
+- Caddy est le seul service publiant des ports hôte ; le Compose applicatif ne
+  contient aucune section `ports`. La passerelle versionnée
+  `caddy-compose.yaml` publie uniquement 80/443.
 - `postgres` vit uniquement sur le réseau interne `wai-data`.
 - `api` rejoint `wai-data` et le réseau Caddy externe `wai-edge`.
 - les trois secrets montés sont hors Git, dans un répertoire hôte `0700 root` ;
@@ -20,12 +21,14 @@ userscript ne doit pointer ici avant la bascule #63.
 
 ## Préparation unique du VPS
 
-Les commandes supposent le réseau `wai-edge` déjà créé par la passerelle Caddy.
+Le réseau externe `wai-edge` doit exister avant le démarrage de l'API. La
+finalisation provisionne ensuite la passerelle Caddy versionnée sous
+`/opt/gateway/caddy` si aucune passerelle n'y existe encore.
 
 ```bash
 sudo install -d -m 0750 -o root -g docker /opt/wai/releases
 sudo install -d -m 0700 -o root -g root /opt/backups/wai
-sudo docker network inspect wai-edge >/dev/null
+sudo docker network create wai-edge 2>/dev/null || true
 ```
 
 Au premier déploiement, `initialize-secrets.sh` génère directement sur le VPS
@@ -49,8 +52,12 @@ et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défau
 `api.example.invalid` précisément pour empêcher une activation accidentelle.
 
 Après validation, la finalisation explicite du workflow **Deploy WAI candidate**
-installe un bloc géré pour `api.waar-tools.fr`, valide la configuration avant
-rechargement et restaure le Caddyfile précédent si l'opération échoue.
+provisionne `caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
+un bloc géré pour `api.waar-tools.fr`, valide la configuration avant démarrage
+ou rechargement et restaure le Caddyfile précédent si l'opération échoue. Si une
+passerelle est déjà présente, ses fichiers doivent être complets et exposer un
+service Compose `caddy` raccordé à `wai-edge` ; aucun remplacement implicite
+d'une installation partielle n'est tenté.
 
 Le conteneur Caddy doit être attaché de façon persistante au même réseau externe
 `wai-edge`. La cible interne est `wai-api:3000`; elle n'est jamais accessible

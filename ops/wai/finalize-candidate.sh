@@ -11,6 +11,7 @@ current=/opt/wai/current
 caddy_root=${WAI_CADDY_ROOT:-/opt/gateway/caddy}
 caddy_compose="$caddy_root/compose.yaml"
 caddy_file="$caddy_root/Caddyfile"
+caddy_template="$current/ops/wai/caddy-compose.yaml"
 begin_marker='# BEGIN WAI CANDIDATE - managed by ops/wai/finalize-candidate.sh'
 end_marker='# END WAI CANDIDATE'
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -20,12 +21,24 @@ timestamp=$(date -u +%Y%m%dT%H%M%SZ)
   echo "The active release does not contain executable backup and restore scripts" >&2
   exit 1
 }
-[[ -f "$caddy_compose" && -f "$caddy_file" ]] || {
-  echo "Missing Caddy gateway files under $caddy_root" >&2
+
+if [[ ! -e "$caddy_compose" && ! -e "$caddy_file" ]]; then
+  [[ -f "$caddy_template" ]] || { echo "Missing versioned Caddy gateway template" >&2; exit 1; }
+  install -d -m 0750 -o root -g root "$caddy_root"
+  install -m 0644 -o root -g root "$caddy_template" "$caddy_compose"
+  printf '%s\n' '# Candidate gateway managed from /opt/wai/current/ops/wai' > "$caddy_file"
+  chmod 0644 "$caddy_file"
+  echo "Provisioned the versioned Caddy gateway under $caddy_root"
+elif [[ ! -f "$caddy_compose" || ! -f "$caddy_file" ]]; then
+  echo "Incomplete Caddy gateway under $caddy_root; refusing to replace it" >&2
   exit 1
-}
+fi
 
 docker network inspect wai-edge >/dev/null
+docker compose -f "$caddy_compose" config --services | grep -Fx 'caddy' >/dev/null || {
+  echo "The Caddy Compose project has no caddy service" >&2
+  exit 1
+}
 docker compose -f "$caddy_compose" config | grep 'wai-edge' >/dev/null || {
   echo "The Caddy Compose project is not persistently attached to wai-edge" >&2
   exit 1
@@ -69,10 +82,24 @@ if [[ "$begin_count" -eq 0 ]] && grep -Fq "$domain" "$caddy_file"; then
   exit 1
 fi
 
+previous_caddy_running=false
+caddy_container=$(docker compose -f "$caddy_compose" ps -q caddy)
+if [[ -n "$caddy_container" && "$(docker inspect --format '{{.State.Running}}' "$caddy_container")" == true ]]; then
+  previous_caddy_running=true
+fi
+
 caddy_backup="$caddy_root/Caddyfile.pre-wai-$timestamp"
 caddy_temporary=$(mktemp "$caddy_root/.Caddyfile.wai.XXXXXX")
 cp --preserve=mode,ownership -- "$caddy_file" "$caddy_backup"
 cleanup_caddy() { rm -f -- "$caddy_temporary"; }
+rollback_caddy() {
+  cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
+  if [[ "$previous_caddy_running" == true ]]; then
+    docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+  else
+    docker compose -f "$caddy_compose" stop caddy >/dev/null 2>&1 || true
+  fi
+}
 trap cleanup_caddy EXIT
 
 awk -v begin="$begin_marker" -v end="$end_marker" '
@@ -85,22 +112,22 @@ cat >> "$caddy_temporary" <<EOF
 
 $begin_marker
 $domain {
-	encode zstd gzip
-	reverse_proxy wai-api:3000 {
-		health_uri /ready
-		health_interval 30s
-		health_timeout 3s
-	}
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options nosniff
-		Referrer-Policy no-referrer
-		-Server
-	}
-	log {
-		output stdout
-		format json
-	}
+  encode zstd gzip
+  reverse_proxy wai-api:3000 {
+    health_uri /ready
+    health_interval 30s
+    health_timeout 3s
+  }
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    -Server
+  }
+  log {
+    output stdout
+    format json
+  }
 }
 $end_marker
 EOF
@@ -109,14 +136,19 @@ chmod --reference="$caddy_file" "$caddy_temporary"
 mv -- "$caddy_temporary" "$caddy_file"
 trap - EXIT
 
-if ! docker compose -f "$caddy_compose" exec -T caddy caddy validate --config /etc/caddy/Caddyfile; then
-  cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
+if ! docker compose -f "$caddy_compose" run --rm --no-deps --entrypoint caddy caddy \
+  validate --config /etc/caddy/Caddyfile; then
+  rollback_caddy
   echo "Caddy validation failed; the previous configuration was restored" >&2
   exit 1
 fi
+if ! docker compose -f "$caddy_compose" up -d caddy; then
+  rollback_caddy
+  echo "Caddy start failed; the previous configuration was restored" >&2
+  exit 1
+fi
 if ! docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
-  cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
-  docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
+  rollback_caddy
   echo "Caddy reload failed; the previous configuration was restored" >&2
   exit 1
 fi

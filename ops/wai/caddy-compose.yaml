@@ -1,0 +1,36 @@
+name: wai-gateway
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - wai-caddy-data:/data
+      - wai-caddy-config:/config
+    networks:
+      - wai-edge
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  wai-edge:
+    external: true
+    name: wai-edge
+
+volumes:
+  wai-caddy-data:
+    name: wai-caddy-data
+  wai-caddy-config:
+    name: wai-caddy-config

@@ -42,6 +42,17 @@ grep -q 'finalize_candidate:' "$repo_root/.github/workflows/deploy-wai-candidate
 grep -q 'reboot_vps:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
 
+docker compose -f "$script_dir/caddy-compose.yaml" config --quiet
+test "$(docker compose -f "$script_dir/caddy-compose.yaml" config --services)" = caddy
+caddy_config=$(docker compose -f "$script_dir/caddy-compose.yaml" config)
+printf '%s\n' "$caddy_config" | grep -q 'wai-edge'
+printf '%s\n' "$caddy_config" | grep -q 'published: "80"'
+printf '%s\n' "$caddy_config" | grep -q 'published: "443"'
+if grep -F '\tencode' "$script_dir/finalize-candidate.sh"; then
+  echo "The generated Caddyfile must not contain literal backslash-t indentation" >&2
+  exit 1
+fi
+
 runtime_test=$(mktemp -d)
 secret_test=$(mktemp -d)
 cleanup() { rm -rf -- "$runtime_test" "$secret_test"; }
