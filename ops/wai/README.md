@@ -48,18 +48,13 @@ Ne pas activer le vhost tant que le domaine n'est pas validé par l'équipe Waar
 et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défaut
 `api.example.invalid` précisément pour empêcher une activation accidentelle.
 
-Après validation, intégrer le bloc au Caddyfile de `/opt/gateway/caddy`, fournir
-`WAI_CANDIDATE_DOMAIN` et `ACME_EMAIL` au conteneur Caddy, puis vérifier avant
-rechargement :
+Après validation, la finalisation explicite du workflow **Deploy WAI candidate**
+installe un bloc géré pour `api.waar-tools.fr`, valide la configuration avant
+rechargement et restaure le Caddyfile précédent si l'opération échoue.
 
-```bash
-sudo docker compose -f /opt/gateway/caddy/compose.yaml exec caddy caddy validate --config /etc/caddy/Caddyfile
-sudo docker compose -f /opt/gateway/caddy/compose.yaml exec caddy caddy reload --config /etc/caddy/Caddyfile
-```
-
-Le conteneur Caddy doit être attaché au même réseau externe `wai-edge`. La cible
-interne est `wai-api:3000`; elle n'est jamais accessible depuis Internet par un
-port Docker publié.
+Le conteneur Caddy doit être attaché de façon persistante au même réseau externe
+`wai-edge`. La cible interne est `wai-api:3000`; elle n'est jamais accessible
+depuis Internet par un port Docker publié.
 
 ## Déploiement versionné
 
@@ -103,6 +98,12 @@ remplacé atomiquement, puis le déploiement existant est exécuté. En cas d'é
 l'image applicative et le lien de release précédents sont restaurés. Ce workflow
 ne modifie ni le userscript de production ni Supabase.
 
+Pour achever l'installation candidate après validation du DNS, déclencher le
+workflow avec `finalize_candidate` et `reboot_vps` cochés. Il installe et
+éprouve la sauvegarde locale, restaure celle-ci dans une base jetable, raccorde
+Caddy, vérifie les endpoints HTTPS, redémarre le VPS puis répète les diagnostics.
+Un reboot sans finalisation préalable est refusé.
+
 La sortie reste visible en direct dans GitHub Actions et est simultanément
 conservée sur le VPS. Depuis une session SSH séparée, suivre le déploiement avec :
 
@@ -125,7 +126,7 @@ sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR \
 Docker `restart: unless-stopped` redémarre API et PostgreSQL avec le VPS. Le job
 `migrate` est ponctuel et doit réussir avant chaque démarrage de nouvelle image.
 
-## Sauvegarde, hors-site et restauration
+## Sauvegarde locale et restauration
 
 Installer l'unité et son timer, puis déclencher une première sauvegarde :
 
@@ -139,9 +140,10 @@ sudo systemctl status wai-backup.service --no-pager
 ```
 
 `backup.sh` produit un dump custom chiffré AES-256/PBKDF2 et son SHA-256 dans
-`/opt/backups/wai`, avec 14 jours de rétention par défaut. Un snapshot OVH ne
-suffit pas : configurer `WAI_BACKUP_REMOTE` vers un remote `rclone` hors VPS et
-surveiller l'échec de l'unité systemd.
+`/opt/backups/wai`, avec 14 jours de rétention par défaut. La finalisation de
+#77 vérifie cette sauvegarde locale et sa restauration. Une éventuelle copie
+hors-site reste une décision d'exploitation distincte à prendre avant la bascule
+#63 ; elle n'est pas improvisée pendant le déploiement candidat.
 
 La restauration de contrôle refuse la base `wai` et toute base déjà existante :
 

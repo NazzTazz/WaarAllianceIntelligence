@@ -4,15 +4,33 @@ set -Eeuo pipefail
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 
-bash -n "$script_dir/publish-release.sh" "$script_dir/activate-release.sh" "$script_dir/initialize-secrets.sh"
+bash -n \
+  "$script_dir/publish-release.sh" \
+  "$script_dir/activate-release.sh" \
+  "$script_dir/initialize-secrets.sh" \
+  "$script_dir/finalize-release.sh" \
+  "$script_dir/finalize-candidate.sh" \
+  "$script_dir/verify-after-reboot.sh"
+sh -n \
+  "$script_dir/runtime-env.sh" \
+  "$script_dir/backup.sh" \
+  "$script_dir/restore-test.sh" \
+  "$script_dir/diagnose.sh"
 
 if WAI_RELEASE_SHA=invalid "$script_dir/publish-release.sh" >/dev/null 2>&1; then
   echo "publish-release.sh accepted incomplete configuration" >&2
   exit 1
 fi
 
+if WAI_CANDIDATE_DOMAIN=invalid_domain "$script_dir/finalize-release.sh" >/dev/null 2>&1; then
+  echo "finalize-release.sh accepted an invalid domain" >&2
+  exit 1
+fi
+
 if grep -R --fixed-strings 'StrictHostKeyChecking=no' \
-  "$script_dir/publish-release.sh" "$repo_root/.github/workflows/deploy-wai-candidate.yml"; then
+  "$script_dir/publish-release.sh" \
+  "$script_dir/finalize-release.sh" \
+  "$repo_root/.github/workflows/deploy-wai-candidate.yml"; then
   echo "Host-key verification must never be disabled" >&2
   exit 1
 fi
@@ -20,11 +38,19 @@ fi
 grep -q 'git fetch --depth=1 origin main' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'environment: wai-candidate' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'cancel-in-progress: false' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'finalize_candidate:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'reboot_vps:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
 
+runtime_test=$(mktemp -d)
 secret_test=$(mktemp -d)
-cleanup() { rm -rf -- "$secret_test"; }
+cleanup() { rm -rf -- "$runtime_test" "$secret_test"; }
 trap cleanup EXIT
+printf '%s\n' '0123456789abcdef0123456789abcdef01234567' > "$runtime_test/release"
+env -u WAI_API_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
+  '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"' \
+  sh "$script_dir"
+
 WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh"
 for name in postgres_password app_password database_url backup_passphrase; do
   test -s "$secret_test/secrets/$name"

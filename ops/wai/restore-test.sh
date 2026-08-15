@@ -8,6 +8,9 @@ case "$WAI_RESTORE_DATABASE" in
 esac
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/runtime-env.sh"
+wai_load_runtime_env "$script_dir"
+
 compose_file="$script_dir/compose.yaml"
 passphrase_file=${WAI_BACKUP_PASSPHRASE_FILE:-/opt/wai/secrets/backup_passphrase}
 [ -r "$WAI_RESTORE_FILE" ] || { echo "Unreadable backup: $WAI_RESTORE_FILE" >&2; exit 1; }
