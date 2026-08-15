@@ -39,6 +39,40 @@ docker compose -p "$project" -f "$compose_file" build api
 docker compose -p "$project" -f "$compose_file" up -d postgres
 docker compose -p "$project" -f "$compose_file" run --rm migrate
 docker compose -p "$project" -f "$compose_file" run --rm migrate
+
+migration_dir="$test_dir/migration"
+fixture_database="wai_supabase_fixture"
+mkdir -m 0700 "$migration_dir"
+docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec createdb -U wai_migrator "$1"' sh "$fixture_database"
+docker compose -p "$project" -f "$compose_file" run --rm --no-deps \
+  -e PGDATABASE="$fixture_database" \
+  -v "$script_dir/migration:/workspace/migration:ro" \
+  --entrypoint sh migrate -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -f /workspace/migration/test-source.sql'
+docker compose -p "$project" -f "$compose_file" run --rm --no-deps \
+  -e PGDATABASE="$fixture_database" \
+  -v "$migration_dir:/migration:rw" \
+  -v "$script_dir/migration:/workspace/migration:ro" \
+  --entrypoint sh migrate -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -f /workspace/migration/export-supabase.sql'
+docker compose -p "$project" -f "$compose_file" run --rm --no-deps \
+  -e PGDATABASE=wai \
+  -v "$migration_dir:/migration:ro" \
+  -v "$script_dir/migration:/workspace/migration:ro" \
+  --entrypoint sh migrate -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -f /workspace/migration/import-postgres.sql'
+
+raw_count=$(docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -XAt -U wai_migrator -d wai -c "select count(*) from public.raw_events_v2"')
+[ "$raw_count" = 4 ]
+army_defaults=$(docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -XAt -U wai_migrator -d wai -c "select boosted, coalesce(barracks_level::text, '\''null'\''), barracks_multiplier from public.army_snapshots_v2"')
+[ "$army_defaults" = "f|null|1.0000" ]
+conflict_sequence=$(docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -XAt -U wai_migrator -d wai -c "select last_value, is_called from public.observation_conflicts_v2_id_seq"')
+[ "$conflict_sequence" = "7|t" ]
+
 docker compose -p "$project" -f "$compose_file" up -d --no-deps --wait api
 
 for service in postgres api; do
