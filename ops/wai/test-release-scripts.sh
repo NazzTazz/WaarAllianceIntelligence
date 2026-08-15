@@ -41,6 +41,12 @@ grep -q 'cancel-in-progress: false' "$repo_root/.github/workflows/deploy-wai-can
 grep -q 'finalize_candidate:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'reboot_vps:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
+grep -q 'mktemp /tmp/wai-remote.XXXXXX' "$script_dir/finalize-release.sh"
+grep -q 'run_remote_root_script "$script_dir/verify-after-reboot.sh"' "$script_dir/finalize-release.sh"
+if grep -q 'sudo /bin/bash -s' "$script_dir/finalize-release.sh"; then
+  echo "Remote scripts must be staged before execution so children cannot consume their source from stdin" >&2
+  exit 1
+fi
 
 docker compose -f "$script_dir/caddy-compose.yaml" config --quiet
 test "$(docker compose -f "$script_dir/caddy-compose.yaml" config --services)" = caddy

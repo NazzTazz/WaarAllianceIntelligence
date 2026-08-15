@@ -18,8 +18,21 @@ remote="$WAI_VPS_USER@$WAI_VPS_HOST"
 ssh_options=(-i "$WAI_SSH_KEY_FILE" -o BatchMode=yes -o ConnectTimeout=10 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$WAI_SSH_KNOWN_HOSTS_FILE")
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-ssh "${ssh_options[@]}" -p "$port" "$remote" \
-  "sudo /bin/bash -s -- '$WAI_CANDIDATE_DOMAIN'" < "$script_dir/finalize-candidate.sh"
+run_remote_root_script() {
+  local local_script=$1
+  local remote_argument=${2:-}
+  local remote_command
+
+  if [[ -n "$remote_argument" ]]; then
+    remote_command="set -eu; script=\$(mktemp /tmp/wai-remote.XXXXXX); trap 'rm -f -- \"\$script\"' 0 1 2 15; cat > \"\$script\"; chmod 0600 \"\$script\"; sudo /bin/bash \"\$script\" '$remote_argument'"
+  else
+    remote_command="set -eu; script=\$(mktemp /tmp/wai-remote.XXXXXX); trap 'rm -f -- \"\$script\"' 0 1 2 15; cat > \"\$script\"; chmod 0600 \"\$script\"; sudo /bin/bash \"\$script\""
+  fi
+
+  ssh "${ssh_options[@]}" -p "$port" "$remote" "$remote_command" < "$local_script"
+}
+
+run_remote_root_script "$script_dir/finalize-candidate.sh" "$WAI_CANDIDATE_DOMAIN"
 
 curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
   "https://$WAI_CANDIDATE_DOMAIN/health" >/dev/null
@@ -50,7 +63,7 @@ done
 
 for _ in {1..60}; do
   if ssh "${ssh_options[@]}" -p "$port" "$remote" 'sudo systemctl is-active --quiet docker' >/dev/null 2>&1; then
-    ssh "${ssh_options[@]}" -p "$port" "$remote" 'sudo /bin/bash -s' < "$script_dir/verify-after-reboot.sh"
+    run_remote_root_script "$script_dir/verify-after-reboot.sh"
     curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
       "https://$WAI_CANDIDATE_DOMAIN/health" >/dev/null
     curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
