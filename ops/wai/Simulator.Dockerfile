@@ -12,6 +12,7 @@ COPY simulator/waar-sim/src ./src
 RUN npm run build
 
 FROM caddy:2.10.2-alpine AS runtime
+RUN setcap -r /usr/bin/caddy
 ENV XDG_CONFIG_HOME=/tmp/caddy/config
 ENV XDG_DATA_HOME=/tmp/caddy/data
 WORKDIR /srv
