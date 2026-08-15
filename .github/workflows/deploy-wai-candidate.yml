@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Publish main to the candidate VPS
+    name: Publish WAI main to the candidate VPS
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: wai-candidate

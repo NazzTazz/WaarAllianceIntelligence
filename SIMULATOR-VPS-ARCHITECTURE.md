@@ -1,41 +1,48 @@
 # Hébergement VPS du simulateur public
 
-Statut : décision d’architecture pour l’issue #84.
+Statut : architecture corrigée après la mise en production de l’issue #84.
 
 ## Topologie
 
-Le build Vite de `simulator/waar-sim/` est produit dans une image Docker taguée
-avec le SHA complet de la release. Un Caddy non privilégié sert les fichiers
-statiques sur le port interne 8080. Ce conteneur rejoint uniquement le réseau
-externe `wai-edge` et ne publie aucun port sur l’hôte.
+Le build Vite de `simulator/waar-sim/` est produit dans l’image immuable
+`waar-sim:<sha>`. Son projet Compose `sim-candidate` et ses releases sous
+`/opt/sim` sont indépendants de la stack WAI.
 
-Le gateway Caddy existant reste le seul point d’entrée Internet :
+Le gateway Caddy partagé reste le seul point d’entrée Internet :
 
 - `api.waar-tools.fr` → `wai-api:3000` ;
 - `sim.waar-tools.fr` → `wai-sim:8080`.
 
-Le simulateur public exécute son moteur dans le navigateur. La route métier
-`POST /v1/simulate` reste servie par l’API Fastify et n’est pas déplacée.
+Le simulateur ne publie aucun port hôte, ne contient aucun secret et ne possède
+aucune donnée persistante. La route métier `POST /v1/simulate` reste servie par
+l’API Fastify.
 
-## Construction et promotion
+## Tests et déploiements
 
-- Node.js 24 construit le projet Vite avec `npm ci` puis `npm run build` ;
-- l’image finale ne contient ni sources TypeScript, ni npm, ni secrets ;
-- API et simulateur portent le même SHA et sont promus atomiquement ;
-- les deux services doivent devenir sains avant validation du déploiement ;
-- les ports internes restent invisibles depuis l’hôte.
+Les tests de règles, scénarios et parité restent communs : une modification
+WAI ou SIM peut révéler une divergence fonctionnelle. Cette dépendance de
+validation n’est pas une dépendance d’exploitation.
 
-## Caddy et sécurité
+- **Deploy WAI candidate** construit et remplace uniquement l’API WAI ;
+- **Deploy SIM candidate** construit et remplace uniquement Waar Sim ;
+- chaque sous-projet possède son image, son pointeur de release, son journal et
+  son rollback ;
+- un SHA identique peut apparaître dans les deux historiques sans imposer leur
+  promotion simultanée.
 
-Le vhost du simulateur est installé dans le même bloc géré et réversible que
-l’API. La configuration est validée avant rechargement. Les assets Vite
-empreintés reçoivent un cache immuable ; le document HTML reste revalidable.
-Les en-têtes HSTS, nosniff, Referrer-Policy et une CSP restrictive sont posés
-par la passerelle.
+## Gateway Caddy
 
-## Rollback
+Les routes sont de l’infrastructure partagée et restent dans le Caddyfile
+commun. Le finalizer valide la nouvelle configuration puis force la recréation
+du conteneur Caddy : le Caddyfile est remplacé atomiquement sur l’hôte, et une
+simple commande `reload` conserverait sinon l’ancien inode monté par Docker.
 
-Un échec de santé restaure ensemble les images API et simulateur précédentes.
-Un échec Caddy restaure le Caddyfile sauvegardé. Pendant l’observation,
-`https://waar-sim.vercel.app/` reste disponible : le rollback client consiste
-à republier la configuration modulaire précédente puis à régénérer le userscript.
+## Migration et rollback
+
+Le premier déploiement SIM indépendant démarre et valide `sim-candidate`, puis
+retire seulement l’ancien conteneur SIM du projet `wai-candidate`. API et
+PostgreSQL restent actifs.
+
+Un échec SIM restaure uniquement l’image SIM précédente. Un échec WAI restaure
+uniquement l’image API précédente. Pendant l’observation,
+`https://waar-sim.vercel.app/` demeure un repli externe.

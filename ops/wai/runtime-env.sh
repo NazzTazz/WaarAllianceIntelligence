@@ -3,10 +3,10 @@
 wai_load_runtime_env() {
   wai_runtime_script_dir=$1
 
-  if [ -z "${WAI_API_IMAGE:-}" ] || [ -z "${WAI_SIM_IMAGE:-}" ]; then
+  if [ -z "${WAI_API_IMAGE:-}" ]; then
     wai_runtime_release_file=${WAI_RELEASE_FILE:-"$wai_runtime_script_dir/../../.wai-release-sha"}
     [ -r "$wai_runtime_release_file" ] || {
-      echo "Cannot infer immutable images: unreadable $wai_runtime_release_file" >&2
+      echo "Cannot infer WAI_API_IMAGE: unreadable $wai_runtime_release_file" >&2
       return 1
     }
     wai_runtime_release_sha=$(cat "$wai_runtime_release_file")
@@ -17,9 +17,8 @@ wai_load_runtime_env() {
       echo "Invalid WAI release SHA" >&2
       return 1
     }
-    WAI_API_IMAGE=${WAI_API_IMAGE:-"wai-api:$wai_runtime_release_sha"}
-    WAI_SIM_IMAGE=${WAI_SIM_IMAGE:-"wai-sim:$wai_runtime_release_sha"}
-    export WAI_API_IMAGE WAI_SIM_IMAGE
+    WAI_API_IMAGE="wai-api:$wai_runtime_release_sha"
+    export WAI_API_IMAGE
   fi
 
   WAI_SECRETS_DIR=${WAI_SECRETS_DIR:-/opt/wai/secrets}

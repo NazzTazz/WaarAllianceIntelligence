@@ -123,7 +123,7 @@ rollback_caddy() {
   fi
   cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
   if [[ "$previous_caddy_running" == true ]]; then
-    docker compose -f "$caddy_compose" up -d caddy >/dev/null 2>&1 || true
+    docker compose -f "$caddy_compose" up -d --force-recreate caddy >/dev/null 2>&1 || true
     docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   else
     docker compose -f "$caddy_compose" stop caddy >/dev/null 2>&1 || true
@@ -238,7 +238,7 @@ if ! docker compose -f "$caddy_compose" run --rm --no-deps --entrypoint caddy ca
   echo "Caddy validation failed; the previous configuration was restored" >&2
   exit 1
 fi
-if ! docker compose -f "$caddy_compose" up -d caddy; then
+if ! docker compose -f "$caddy_compose" up -d --force-recreate caddy; then
   rollback_caddy
   echo "Caddy start failed; the previous configuration was restored" >&2
   exit 1

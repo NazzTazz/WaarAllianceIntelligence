@@ -80,6 +80,7 @@ caddy_adapted=$(printf '%s\n' 'api.example.invalid {' '  respond "ok"' '}' | \
   docker run --rm -i caddy:2.10.2-alpine caddy adapt --config - --adapter caddyfile)
 printf '%s\n' "$caddy_adapted" | grep -Eq '"listen":[[:space:]]*\[[[:space:]]*":443"'
 grep -q 'gateway_supports_https' "$script_dir/finalize-candidate.sh"
+grep -q -- '--force-recreate caddy' "$script_dir/finalize-candidate.sh"
 grep -q 'contains unmanaged topology; refusing automatic migration' "$script_dir/finalize-candidate.sh"
 if grep -F '\tencode' "$script_dir/finalize-candidate.sh"; then
   echo "The generated Caddyfile must not contain literal backslash-t indentation" >&2
@@ -91,8 +92,8 @@ secret_test=$(mktemp -d)
 cleanup() { rm -rf -- "$runtime_test" "$secret_test"; }
 trap cleanup EXIT
 printf '%s\n' '0123456789abcdef0123456789abcdef01234567' > "$runtime_test/release"
-env -u WAI_API_IMAGE -u WAI_SIM_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
-  '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"; test "$WAI_SIM_IMAGE" = "wai-sim:0123456789abcdef0123456789abcdef01234567"' \
+env -u WAI_API_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
+  '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"' \
   sh "$script_dir"
 
 WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh"
@@ -111,3 +112,5 @@ if WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh" >/
   echo "initialize-secrets.sh accepted a partial secret set" >&2
   exit 1
 fi
+
+"$repo_root/ops/sim/test-release-scripts.sh"

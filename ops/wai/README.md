@@ -10,7 +10,6 @@ userscript ne doit pointer ici avant la bascule #63.
   `caddy-compose.yaml` publie uniquement 80/443.
 - `postgres` vit uniquement sur le réseau interne `wai-data`.
 - `api` rejoint `wai-data` et le réseau Caddy externe `wai-edge`.
-- `sim` rejoint uniquement `wai-edge`, sert le build statique sans privilèges et ne publie aucun port hôte.
 - les trois secrets montés sont hors Git, dans un répertoire hôte `0700 root` ;
   leurs fichiers sont `0644` car Compose conserve les permissions des bind
   mounts et l'API s'exécute sans privilèges. Le répertoire interdit leur lecture
@@ -75,16 +74,12 @@ Depuis un checkout propre du commit à promouvoir :
 ```bash
 cd /opt/wai/current
 export WAI_API_IMAGE="wai-api:$(git rev-parse --verify HEAD)"
-export WAI_SIM_IMAGE="wai-sim:$(git rev-parse --verify HEAD)"
 export WAI_SECRETS_DIR=/opt/wai/secrets
-sudo --preserve-env=WAI_API_IMAGE,WAI_SIM_IMAGE,WAI_SECRETS_DIR ops/wai/deploy.sh
-sudo --preserve-env=WAI_API_IMAGE,WAI_SIM_IMAGE,WAI_SECRETS_DIR ops/wai/diagnose.sh
+sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/deploy.sh
+sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR ops/wai/diagnose.sh
 ```
 
-`deploy.sh` valide Compose, construit les images API et simulateur, attend
-PostgreSQL, exécute les migrations verrouillées et idempotentes, puis remplace
-atomiquement les deux services. Il attend `/ready` et la racine statique. Si une
-nouvelle image échoue, il restaure automatiquement les deux images précédentes. Les migrations doivent donc rester compatibles
+`deploy.sh` valide Compose, construit uniquement l’image API, attend PostgreSQL, exécute les migrations verrouillées et idempotentes, puis remplace seulement l’API. Il attend `/ready`. Si la nouvelle image échoue, il restaure automatiquement l’image API précédente. Les migrations doivent donc rester compatibles
 avec la version N-1 ; elles ne sont jamais annulées automatiquement.
 
 ### Livraison depuis GitHub Actions
@@ -179,7 +174,7 @@ vérifient les comptes et empreintes avant de conserver l’import.
 
 ## Vérification locale et CI
 
-`test-stack.sh` construit l'image, crée une base vide et des secrets jetables,
+`test-stack.sh` construit l’image API, crée une base vide et des secrets jetables,
 exécute deux fois les migrations, attend `/ready` et prouve que ni l'API ni
 PostgreSQL ne publient de port hôte :
 
@@ -189,3 +184,6 @@ ops/wai/test-stack.sh
 
 Le script détruit uniquement son projet, son volume et son réseau de test à la
 fin. Il ne manipule jamais la stack candidate persistante.
+
+
+Le simulateur possède désormais sa propre unité de déploiement sous `ops/sim/`. Les tests transversaux restent communs, mais aucun déploiement WAI ne construit ni ne remplace SIM.

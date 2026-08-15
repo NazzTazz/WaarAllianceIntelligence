@@ -8,11 +8,10 @@ current=/opt/wai/current
 release_sha=$(cat "$current/.wai-release-sha")
 [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid active release SHA" >&2; exit 1; }
 export WAI_API_IMAGE="wai-api:$release_sha"
-export WAI_SIM_IMAGE="wai-sim:$release_sha"
 export WAI_SECRETS_DIR=/opt/wai/secrets
 
 compose_file="$current/ops/wai/compose.yaml"
-for service in postgres api sim; do
+for service in postgres api; do
   container=$(docker compose -f "$compose_file" ps -q "$service")
   [[ -n "$container" ]] || { echo "$service did not restart" >&2; exit 1; }
   for _ in {1..60}; do
