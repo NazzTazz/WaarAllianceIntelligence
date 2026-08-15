@@ -24,7 +24,8 @@ container=$(docker compose -f "$compose_file" ps -q sim)
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
-  if [ "$health" = healthy ]; then
+  if [ "$health" = healthy ] && docker exec "$container" wget -q -O - http://127.0.0.1:8080/ |
+    grep -q '<title>Waar Combat Lab</title>'; then
     legacy_containers=$(docker ps -aq \
       --filter label=com.docker.compose.project=wai-candidate \
       --filter label=com.docker.compose.service=sim)
