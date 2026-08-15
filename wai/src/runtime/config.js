@@ -1,8 +1,8 @@
-  const API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-ingest';
-  const SIMULATE_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-simulate';
-  const STATUS_API_URL = 'https://zrbgkicasdegckqegvpm.supabase.co/functions/v1/waar-status';
+  const API_URL = 'https://api.waar-tools.fr/v1/ingest';
+  const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
+  const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://waar-sim.vercel.app/';
-  const CLIENT_VERSION = '3.0.0-rc.15';
+  const CLIENT_VERSION = '3.0.0-rc.16';
   // Injected manually in the distributable. Never commit the shared credential.
   const TOKEN = 'REPLACE_WITH_WAI_TOKEN';
   const POLL_MS = 120000;

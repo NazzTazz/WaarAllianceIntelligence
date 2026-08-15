@@ -61,7 +61,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     notification: () => {},
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
-      if (options.url.includes('waar-ingest')) {
+      if (/\/(?:waar-)?ingest$/.test(new URL(options.url).pathname)) {
         collectedArmy = payload.events.find(event => event.kind === 'army')?.data || collectedArmy;
         const results = payload.events.map(event => ({
           event_id: event.event_id,
@@ -72,7 +72,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
         queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
         return;
       }
-      if (options.url.includes('waar-status')) {
+      if (/\/(?:waar-)?status$/.test(new URL(options.url).pathname)) {
         if (payload.action === 'evolution_detail') {
           detailPolls += 1;
           detailPeriods.push(payload.period);
@@ -366,7 +366,7 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
     notification: () => {},
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
-      if (options.url.includes('waar-ingest')) {
+      if (/\/(?:waar-)?ingest$/.test(new URL(options.url).pathname)) {
         queueMicrotask(() => options.onload({
           status: 200,
           responseText: JSON.stringify({
@@ -376,7 +376,7 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
         }));
         return;
       }
-      if (options.url.includes('waar-status')) {
+      if (/\/(?:waar-)?status$/.test(new URL(options.url).pathname)) {
         statusSourcePlayer = payload.source_player;
         if (statusFails) {
           queueMicrotask(options.onerror);
