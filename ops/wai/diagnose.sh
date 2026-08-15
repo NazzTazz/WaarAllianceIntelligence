@@ -2,6 +2,9 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/runtime-env.sh"
+wai_load_runtime_env "$script_dir"
+
 compose_file="$script_dir/compose.yaml"
 
 docker compose -f "$compose_file" ps

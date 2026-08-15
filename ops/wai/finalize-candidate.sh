@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+[[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "finalize-candidate.sh must run as root" >&2; exit 1; }
+[[ $# -eq 1 ]] || { echo "Usage: finalize-candidate.sh <candidate-domain>" >&2; exit 1; }
+
+domain=$1
+[[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid candidate domain" >&2; exit 1; }
+
+current=/opt/wai/current
+caddy_root=${WAI_CADDY_ROOT:-/opt/gateway/caddy}
+caddy_compose="$caddy_root/compose.yaml"
+caddy_file="$caddy_root/Caddyfile"
+begin_marker='# BEGIN WAI CANDIDATE - managed by ops/wai/finalize-candidate.sh'
+end_marker='# END WAI CANDIDATE'
+timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+
+[[ -L "$current" ]] || { echo "$current is not an active release link" >&2; exit 1; }
+[[ -x "$current/ops/wai/backup.sh" && -x "$current/ops/wai/restore-test.sh" ]] || {
+  echo "The active release does not contain executable backup and restore scripts" >&2
+  exit 1
+}
+[[ -f "$caddy_compose" && -f "$caddy_file" ]] || {
+  echo "Missing Caddy gateway files under $caddy_root" >&2
+  exit 1
+}
+
+docker network inspect wai-edge >/dev/null
+docker compose -f "$caddy_compose" config | grep 'wai-edge' >/dev/null || {
+  echo "The Caddy Compose project is not persistently attached to wai-edge" >&2
+  exit 1
+}
+
+echo "Installing and exercising the encrypted local backup"
+install -m 0644 "$current/ops/wai/systemd/wai-backup.service" /etc/systemd/system/
+install -m 0644 "$current/ops/wai/systemd/wai-backup.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now wai-backup.timer
+systemctl start wai-backup.service
+systemctl --quiet is-enabled wai-backup.timer
+systemctl --quiet is-active wai-backup.timer
+
+latest_backup=$(find /opt/backups/wai -maxdepth 1 -type f -name 'wai-*.dump.enc' -print | sort | tail -n 1)
+[[ -n "$latest_backup" && -f "$latest_backup.sha256" ]] || { echo "No complete WAI backup found" >&2; exit 1; }
+sha256sum --check --status "$latest_backup.sha256"
+
+restore_database="wai_restore_${timestamp//[^0-9A-Za-z]/_}_$$"
+compose_file="$current/ops/wai/compose.yaml"
+cleanup_restore() {
+  docker compose -f "$compose_file" exec -T -e WAI_RESTORE_DATABASE="$restore_database" postgres sh -c \
+    'export PGPASSWORD=$(cat /run/secrets/postgres_password); dropdb --if-exists -U wai_migrator "$WAI_RESTORE_DATABASE"' \
+    >/dev/null 2>&1 || true
+}
+trap cleanup_restore EXIT
+WAI_RESTORE_FILE="$latest_backup" WAI_RESTORE_DATABASE="$restore_database" \
+  "$current/ops/wai/restore-test.sh"
+cleanup_restore
+trap - EXIT
+
+echo "Installing the managed Caddy route for $domain"
+begin_count=$(grep -Fxc "$begin_marker" "$caddy_file" || true)
+end_count=$(grep -Fxc "$end_marker" "$caddy_file" || true)
+[[ "$begin_count" -eq "$end_count" && "$begin_count" -le 1 ]] || {
+  echo "Malformed managed WAI block in $caddy_file" >&2
+  exit 1
+}
+if [[ "$begin_count" -eq 0 ]] && grep -Fq "$domain" "$caddy_file"; then
+  echo "$domain already appears outside the managed WAI block" >&2
+  exit 1
+fi
+
+caddy_backup="$caddy_root/Caddyfile.pre-wai-$timestamp"
+caddy_temporary=$(mktemp "$caddy_root/.Caddyfile.wai.XXXXXX")
+cp --preserve=mode,ownership -- "$caddy_file" "$caddy_backup"
+cleanup_caddy() { rm -f -- "$caddy_temporary"; }
+trap cleanup_caddy EXIT
+
+awk -v begin="$begin_marker" -v end="$end_marker" '
+  $0 == begin { managed = 1; next }
+  $0 == end { managed = 0; next }
+  !managed { print }
+  END { if (managed) exit 42 }
+' "$caddy_file" > "$caddy_temporary"
+cat >> "$caddy_temporary" <<EOF
+
+$begin_marker
+$domain {
+	encode zstd gzip
+	reverse_proxy wai-api:3000 {
+		health_uri /ready
+		health_interval 30s
+		health_timeout 3s
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+$end_marker
+EOF
+chown --reference="$caddy_file" "$caddy_temporary"
+chmod --reference="$caddy_file" "$caddy_temporary"
+mv -- "$caddy_temporary" "$caddy_file"
+trap - EXIT
+
+if ! docker compose -f "$caddy_compose" exec -T caddy caddy validate --config /etc/caddy/Caddyfile; then
+  cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
+  echo "Caddy validation failed; the previous configuration was restored" >&2
+  exit 1
+fi
+if ! docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
+  cp --preserve=mode,ownership -- "$caddy_backup" "$caddy_file"
+  docker compose -f "$caddy_compose" exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
+  echo "Caddy reload failed; the previous configuration was restored" >&2
+  exit 1
+fi
+
+echo "Candidate finalization completed"
+echo "backup=$(basename -- "$latest_backup")"
+echo "caddy_backup=$(basename -- "$caddy_backup")"

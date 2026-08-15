@@ -2,6 +2,9 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/runtime-env.sh"
+wai_load_runtime_env "$script_dir"
+
 compose_file="$script_dir/compose.yaml"
 backup_dir=${WAI_BACKUP_DIR:-/opt/backups/wai}
 passphrase_file=${WAI_BACKUP_PASSPHRASE_FILE:-/opt/wai/secrets/backup_passphrase}
