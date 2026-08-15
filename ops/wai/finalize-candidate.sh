@@ -112,22 +112,22 @@ cat >> "$caddy_temporary" <<EOF
 
 $begin_marker
 $domain {
-\tencode zstd gzip
-\treverse_proxy wai-api:3000 {
-\t\thealth_uri /ready
-\t\thealth_interval 30s
-\t\thealth_timeout 3s
-\t}
-\theader {
-\t\tStrict-Transport-Security "max-age=31536000; includeSubDomains"
-\t\tX-Content-Type-Options nosniff
-\t\tReferrer-Policy no-referrer
-\t\t-Server
-\t}
-\tlog {
-\t\toutput stdout
-\t\tformat json
-\t}
+  encode zstd gzip
+  reverse_proxy wai-api:3000 {
+    health_uri /ready
+    health_interval 30s
+    health_timeout 3s
+  }
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    -Server
+  }
+  log {
+    output stdout
+    format json
+  }
 }
 $end_marker
 EOF
