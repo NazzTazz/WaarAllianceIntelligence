@@ -6,9 +6,7 @@ repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 
 bash -n "$script_dir/publish-release.sh" "$script_dir/activate-release.sh"
 sh -n "$script_dir/deploy.sh" "$script_dir/diagnose.sh" "$script_dir/runtime-env.sh" "$script_dir/test-stack.sh"
-docker compose -f "$script_dir/compose.yaml" config --quiet 2>/dev/null || {
-  SIM_IMAGE=waar-sim:ci docker compose -f "$script_dir/compose.yaml" config --quiet
-}
+SIM_IMAGE=waar-sim:ci docker compose -f "$script_dir/compose.yaml" config --quiet
 
 if SIM_RELEASE_SHA=invalid "$script_dir/publish-release.sh" >/dev/null 2>&1; then
   echo "publish-release.sh accepted incomplete configuration" >&2
