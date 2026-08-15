@@ -55,9 +55,9 @@ Après validation, la finalisation explicite du workflow **Deploy WAI candidate*
 provisionne `caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
 un bloc géré pour `api.waar-tools.fr`, valide la configuration avant démarrage
 ou rechargement et restaure le Caddyfile précédent si l'opération échoue. Si une
-passerelle est déjà présente, ses fichiers doivent être complets et exposer un
-service Compose `caddy` raccordé à `wai-edge` ; aucun remplacement implicite
-d'une installation partielle n'est tenté.
+passerelle est déjà présente, ses fichiers sont préservés. Un fichier manquant
+est complété sans remplacer l'autre, puis le service Compose `caddy`, le
+raccordement à `wai-edge` et le Caddyfile sont validés avant tout démarrage.
 
 Le conteneur Caddy doit être attaché de façon persistante au même réseau externe
 `wai-edge`. La cible interne est `wai-api:3000`; elle n'est jamais accessible
