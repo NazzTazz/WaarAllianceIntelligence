@@ -1,0 +1,68 @@
+name: Deploy SIM candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-candidate-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish SIM main to the candidate VPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: wai-candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Prove the release is current main
+        run: |
+          git fetch --depth=1 origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+          git show --no-patch --format='release=%H'
+
+      - name: Test the independent SIM stack
+        run: |
+          ops/sim/test-release-scripts.sh
+          ops/sim/test-stack.sh
+
+      - name: Prepare pinned SSH identity
+        env:
+          SIM_VPS_SSH_PRIVATE_KEY: ${{ secrets.WAI_VPS_SSH_PRIVATE_KEY }}
+          SIM_VPS_KNOWN_HOSTS: ${{ secrets.WAI_VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$SIM_VPS_SSH_PRIVATE_KEY"
+          test -n "$SIM_VPS_KNOWN_HOSTS"
+          install -d -m 0700 "$RUNNER_TEMP/sim-ssh"
+          printf '%s\n' "$SIM_VPS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/sim-ssh/id_ed25519"
+          printf '%s\n' "$SIM_VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/sim-ssh/known_hosts"
+          chmod 0600 "$RUNNER_TEMP/sim-ssh/id_ed25519" "$RUNNER_TEMP/sim-ssh/known_hosts"
+
+      - name: Build immutable SIM release archive
+        run: |
+          git archive --format=tar --output="$RUNNER_TEMP/sim-$GITHUB_SHA.tar" "$GITHUB_SHA"
+          sha256sum "$RUNNER_TEMP/sim-$GITHUB_SHA.tar" > "$RUNNER_TEMP/sim-$GITHUB_SHA.tar.sha256"
+
+      - name: Publish and activate SIM candidate
+        env:
+          SIM_RELEASE_SHA: ${{ github.sha }}
+          SIM_RELEASE_ARCHIVE: ${{ runner.temp }}/sim-${{ github.sha }}.tar
+          SIM_RELEASE_CHECKSUM: ${{ runner.temp }}/sim-${{ github.sha }}.tar.sha256
+          SIM_VPS_HOST: ${{ secrets.WAI_VPS_HOST }}
+          SIM_VPS_USER: ${{ secrets.WAI_VPS_USER }}
+          SIM_SSH_KEY_FILE: ${{ runner.temp }}/sim-ssh/id_ed25519
+          SIM_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/sim-ssh/known_hosts
+        run: ops/sim/publish-release.sh
+
+      - name: Verify public SIM endpoint
+        run: |
+          curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
+            https://sim.waar-tools.fr/ |
+            grep -q '<title>Waar Combat Lab</title>'

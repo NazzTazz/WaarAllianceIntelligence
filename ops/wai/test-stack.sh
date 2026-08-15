@@ -2,6 +2,7 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 compose_file="$script_dir/compose.yaml"
 test_dir=$(mktemp -d)
 project="wai-stack-test-$$"
@@ -11,10 +12,10 @@ volume="$project-postgres"
 cleanup() {
   exit_code=$?
   if [ "$exit_code" -ne 0 ]; then
-    WAI_API_IMAGE="$project-api:ci" WAI_SIM_IMAGE="$project-sim:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
+    WAI_API_IMAGE="$project-api:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
       WAI_POSTGRES_VOLUME="$volume" docker compose -p "$project" -f "$compose_file" logs --tail=150 || true
   fi
-  WAI_API_IMAGE="$project-api:ci" WAI_SIM_IMAGE="$project-sim:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
+  WAI_API_IMAGE="$project-api:ci" WAI_SECRETS_DIR="$test_dir" WAI_EDGE_NETWORK="$edge_network" \
     WAI_POSTGRES_VOLUME="$volume" docker compose -p "$project" -f "$compose_file" down --volumes --remove-orphans || true
   docker network rm "$edge_network" >/dev/null 2>&1 || true
   rm -rf "$test_dir"
@@ -30,13 +31,12 @@ chmod 0644 "$test_dir/postgres_password" "$test_dir/app_password" "$test_dir/dat
 docker network create "$edge_network" >/dev/null
 
 export WAI_API_IMAGE="$project-api:ci"
-export WAI_SIM_IMAGE="$project-sim:ci"
 export WAI_SECRETS_DIR="$test_dir"
 export WAI_EDGE_NETWORK="$edge_network"
 export WAI_POSTGRES_VOLUME="$volume"
 
 docker compose -p "$project" -f "$compose_file" config --quiet
-docker compose -p "$project" -f "$compose_file" build api sim
+docker compose -p "$project" -f "$compose_file" build api
 docker compose -p "$project" -f "$compose_file" up -d postgres
 docker compose -p "$project" -f "$compose_file" run --rm migrate
 docker compose -p "$project" -f "$compose_file" run --rm migrate
@@ -74,9 +74,9 @@ conflict_sequence=$(docker compose -p "$project" -f "$compose_file" exec -T post
   'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -XAt -U wai_migrator -d wai -c "select last_value, is_called from public.observation_conflicts_v2_id_seq"')
 [ "$conflict_sequence" = "7|t" ]
 
-docker compose -p "$project" -f "$compose_file" up -d --no-deps --wait api sim
+docker compose -p "$project" -f "$compose_file" up -d --no-deps --wait api
 
-for service in postgres api sim; do
+for service in postgres api; do
   container=$(docker compose -p "$project" -f "$compose_file" ps -q "$service")
   bindings=$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$container")
   [ "$bindings" = null ] || [ "$bindings" = '{}' ] || {
@@ -86,5 +86,5 @@ for service in postgres api sim; do
 done
 docker compose -p "$project" -f "$compose_file" exec -T api node -e \
   "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1);return r.json()}).then(console.log)"
-docker compose -p "$project" -f "$compose_file" exec -T sim wget -q -O - http://127.0.0.1:8080/ | \
-  grep -q '<title>Waar Combat Lab</title>'
+
+"$repo_root/ops/sim/test-stack.sh"

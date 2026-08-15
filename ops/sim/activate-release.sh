@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+[[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "activate-release.sh must run as root" >&2; exit 1; }
+[[ $# -eq 3 ]] || { echo "Usage: activate-release.sh <sha> <checksum> <archive>" >&2; exit 1; }
+
+release_sha=$1
+expected_checksum=$2
+archive=$3
+[[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release SHA" >&2; exit 1; }
+[[ "$expected_checksum" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid release checksum" >&2; exit 1; }
+[[ "$archive" = "/tmp/sim-release-$release_sha.tar" ]] || { echo "Invalid archive path" >&2; exit 1; }
+[[ -f "$archive" ]] || { echo "Release archive is missing" >&2; exit 1; }
+printf '%s  %s\n' "$expected_checksum" "$archive" | sha256sum --check --status
+
+release_root=/opt/sim/releases
+release_dir="$release_root/$release_sha"
+incoming="$release_root/.incoming-$release_sha-$$"
+current=/opt/sim/current
+next_link="/opt/sim/.current-$release_sha-$$"
+log_root=/var/log/sim
+log_file="$log_root/deploy-$release_sha.log"
+previous=""
+
+cleanup() {
+  rm -rf -- "$incoming"
+  rm -f -- "$next_link" "$archive"
+}
+trap cleanup EXIT
+
+install -d -m 0750 -o root -g docker "$release_root"
+install -d -m 0750 -o root -g docker "$log_root"
+touch "$log_file"
+chown root:docker "$log_file"
+chmod 0640 "$log_file"
+ln -sfn -- "deploy-$release_sha.log" "$log_root/current.log"
+exec > >(tee -a "$log_file") 2>&1
+
+if [[ ! -e "$release_dir" ]]; then
+  install -d -m 0750 -o root -g docker "$incoming"
+  tar -xf "$archive" -C "$incoming"
+  printf '%s\n' "$release_sha" > "$incoming/.sim-release-sha"
+  chown -R root:docker "$incoming"
+  mv -- "$incoming" "$release_dir"
+elif [[ "$(cat "$release_dir/.sim-release-sha" 2>/dev/null || true)" != "$release_sha" ]]; then
+  echo "Existing SIM release directory is not trustworthy: $release_dir" >&2
+  exit 1
+fi
+
+if [[ -L "$current" ]]; then
+  previous=$(readlink -f -- "$current")
+  [[ "$previous" = "$release_root/"* ]] || { echo "Current SIM release points outside $release_root" >&2; exit 1; }
+elif [[ -e "$current" ]]; then
+  echo "$current must be a symbolic link" >&2
+  exit 1
+fi
+
+ln -s -- "$release_dir" "$next_link"
+mv -Tf -- "$next_link" "$current"
+
+rollback_link() {
+  status=$?
+  if [[ -n "$previous" ]]; then
+    ln -s -- "$previous" "$next_link"
+    mv -Tf -- "$next_link" "$current"
+  elif [[ -L "$current" && "$(readlink -f -- "$current")" = "$release_dir" ]]; then
+    rm -f -- "$current"
+  fi
+  exit "$status"
+}
+trap rollback_link ERR
+
+export SIM_IMAGE="waar-sim:$release_sha"
+"$release_dir/ops/sim/deploy.sh"
+"$release_dir/ops/sim/diagnose.sh"
+
+trap - ERR
+echo "Activated SIM candidate release $release_sha"
