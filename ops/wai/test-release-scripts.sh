@@ -15,7 +15,6 @@ bash -n \
 sh -n \
   "$script_dir/deploy.sh" \
   "$script_dir/test-stack.sh" \
- \
   "$script_dir/runtime-env.sh" \
   "$script_dir/backup.sh" \
   "$script_dir/restore-test.sh" \
@@ -34,8 +33,14 @@ if WAI_RELEASE_SHA=invalid "$script_dir/publish-release.sh" >/dev/null 2>&1; the
   exit 1
 fi
 
-if WAI_CANDIDATE_DOMAIN=invalid_domain "$script_dir/finalize-release.sh" >/dev/null 2>&1; then
-  echo "finalize-release.sh accepted an invalid domain" >&2
+if WAI_CANDIDATE_DOMAIN=invalid_domain WAI_SIMULATOR_DOMAIN=sim.example.invalid \
+  "$script_dir/finalize-release.sh" >/dev/null 2>&1; then
+  echo "finalize-release.sh accepted an invalid API domain" >&2
+  exit 1
+fi
+if WAI_CANDIDATE_DOMAIN=api.example.invalid WAI_SIMULATOR_DOMAIN=invalid_domain \
+  "$script_dir/finalize-release.sh" >/dev/null 2>&1; then
+  echo "finalize-release.sh accepted an invalid simulator domain" >&2
   exit 1
 fi
 
@@ -86,7 +91,7 @@ secret_test=$(mktemp -d)
 cleanup() { rm -rf -- "$runtime_test" "$secret_test"; }
 trap cleanup EXIT
 printf '%s\n' '0123456789abcdef0123456789abcdef01234567' > "$runtime_test/release"
-env -u WAI_API_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
+env -u WAI_API_IMAGE -u WAI_SIM_IMAGE WAI_RELEASE_FILE="$runtime_test/release" sh -c \
   '. "$1/runtime-env.sh"; wai_load_runtime_env "$1"; test "$WAI_API_IMAGE" = "wai-api:0123456789abcdef0123456789abcdef01234567"; test "$WAI_SIM_IMAGE" = "wai-sim:0123456789abcdef0123456789abcdef01234567"' \
   sh "$script_dir"
 
