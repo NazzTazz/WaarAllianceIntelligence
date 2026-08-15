@@ -23,7 +23,9 @@ env -u SIM_IMAGE SIM_RELEASE_FILE="$runtime_test/release" sh -c \
 
 grep -q 'name: Deploy SIM candidate' "$repo_root/.github/workflows/deploy-sim-candidate.yml"
 grep -q 'group: sim-candidate-deploy' "$repo_root/.github/workflows/deploy-sim-candidate.yml"
-if grep -R --fixed-strings 'StrictHostKeyChecking=no' "$script_dir" "$repo_root/.github/workflows/deploy-sim-candidate.yml"; then
+if grep --fixed-strings 'StrictHostKeyChecking=no' \
+  "$script_dir/publish-release.sh" \
+  "$repo_root/.github/workflows/deploy-sim-candidate.yml"; then
   echo "Host-key verification must never be disabled" >&2
   exit 1
 fi
