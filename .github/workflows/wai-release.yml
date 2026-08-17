@@ -45,8 +45,8 @@ jobs:
       - name: Publish public userscript
         env:
           WAI_RELEASE_SHA: ${{ github.sha }}
-          WAI_USER_SCRIPT: ${{ github.workspace }}/wai/waar-nazz-collector.user.js
-          WAI_USER_SCRIPT_META: ${{ github.workspace }}/wai/waar-nazz-collector.meta.js
+          WAI_USER_SCRIPT: ${{ github.workspace }}/wai/waar-wai-collector.user.js
+          WAI_USER_SCRIPT_META: ${{ github.workspace }}/wai/waar-wai-collector.meta.js
           WAI_VPS_HOST: ${{ secrets.WAI_VPS_HOST }}
           WAI_VPS_USER: ${{ secrets.WAI_VPS_USER }}
           WAI_SSH_KEY_FILE: ${{ runner.temp }}/wai-ssh/id_ed25519
@@ -56,14 +56,14 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 \
             -H 'Accept: text/x-userscript-meta' \
-            https://static.waar-tools.fr/wai/waar-nazz-collector.meta.js \
-            --output "$RUNNER_TEMP/waar-nazz-collector.meta.js"
+            https://static.waar-tools.fr/wai/waar-wai-collector.meta.js \
+            --output "$RUNNER_TEMP/waar-wai-collector.meta.js"
           curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 \
-            https://static.waar-tools.fr/wai/waar-nazz-collector.user.js \
-            --output "$RUNNER_TEMP/waar-nazz-collector.user.js"
-          cmp waar-nazz-collector.meta.js "$RUNNER_TEMP/waar-nazz-collector.meta.js"
-          cmp waar-nazz-collector.user.js "$RUNNER_TEMP/waar-nazz-collector.user.js"
+            https://static.waar-tools.fr/wai/waar-wai-collector.user.js \
+            --output "$RUNNER_TEMP/waar-wai-collector.user.js"
+          cmp waar-wai-collector.meta.js "$RUNNER_TEMP/waar-wai-collector.meta.js"
+          cmp waar-wai-collector.user.js "$RUNNER_TEMP/waar-wai-collector.user.js"
       - name: Create sanitized GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" waar-nazz-collector.user.js --verify-tag --generate-notes --title "WAI ${GITHUB_REF_NAME#wai-v}"
+        run: gh release create "$GITHUB_REF_NAME" waar-wai-collector.user.js --verify-tag --generate-notes --title "WAI ${GITHUB_REF_NAME#wai-v}"

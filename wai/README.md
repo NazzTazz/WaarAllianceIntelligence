@@ -16,7 +16,7 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 |---|---|
 | `src/userscript.meta.js` | métadonnées Tampermonkey et dépendances verrouillées |
 | `src/runtime/` | sources modulaires du collecteur, du client, de l'UI et de l'orchestration |
-| `waar-nazz-collector.user.js` | artefact assaini généré par `npm run build` |
+| `waar-wai-collector.user.js` | artefact assaini généré par `npm run build` |
 | `supabase/functions/` | ingestion, statut et simulation côté serveur |
 | `supabase/migrations/` | schéma append-only, contraintes, index et RLS |
 | `supabase/test/` et `supabase/functions/tests/` | contrats Node, pgTAP et intégration HTTP/DB |

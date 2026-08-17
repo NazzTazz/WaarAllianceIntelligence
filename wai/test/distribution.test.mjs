@@ -9,7 +9,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const expectedTag = `wai-v${packageJson.version}`;
 
 test('the published userscript provisions its credential at runtime', () => {
-  const script = fs.readFileSync(path.join(root, 'waar-nazz-collector.user.js'), 'utf8');
+  const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
   assert.doesNotMatch(script, /REPLACE_WITH_WAI_TOKEN|const TOKEN/);
   assert.match(script, /waar-alliance-intel:credential:v1/);
   assert.match(script, /\/v1\/register/);
@@ -24,8 +24,8 @@ test('metadata applies the pinned SHA-384 to the resource actually loaded', () =
 
 test('metadata uses the public WAI distribution without exposing GitHub', () => {
   const metadata = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
-  assert.match(metadata, /@updateURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-nazz-collector\.meta\.js/);
-  assert.match(metadata, /@downloadURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-nazz-collector\.user\.js/);
+  assert.match(metadata, /@updateURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-wai-collector\.meta\.js/);
+  assert.match(metadata, /@downloadURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-wai-collector\.user\.js/);
   assert.doesNotMatch(metadata, /github\.com/i);
 });
 

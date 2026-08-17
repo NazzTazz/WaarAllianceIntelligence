@@ -21,8 +21,8 @@ metadata_version=$(sed -n 's|^// @version[[:space:]]*||p' "$WAI_USER_SCRIPT_META
   echo "Userscript and metadata versions differ" >&2
   exit 1
 }
-grep -Eq '^// @updateURL[[:space:]]+https://static\.waar-tools\.fr/wai/waar-nazz-collector\.meta\.js$' "$WAI_USER_SCRIPT_META"
-grep -Eq '^// @downloadURL[[:space:]]+https://static\.waar-tools\.fr/wai/waar-nazz-collector\.user\.js$' "$WAI_USER_SCRIPT_META"
+grep -Eq '^// @updateURL[[:space:]]+https://static\.waar-tools\.fr/wai/waar-wai-collector\.meta\.js$' "$WAI_USER_SCRIPT_META"
+grep -Eq '^// @downloadURL[[:space:]]+https://static\.waar-tools\.fr/wai/waar-wai-collector\.user\.js$' "$WAI_USER_SCRIPT_META"
 
 script_checksum=$(sha256sum "$WAI_USER_SCRIPT" | awk '{ print $1 }')
 metadata_checksum=$(sha256sum "$WAI_USER_SCRIPT_META" | awk '{ print $1 }')

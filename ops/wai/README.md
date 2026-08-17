@@ -69,8 +69,8 @@ Le conteneur Caddy doit être attaché de façon persistante au même réseau ex
 depuis Internet par un port Docker publié.
 
 `static.waar-tools.fr` sert uniquement les fichiers
-`/wai/waar-nazz-collector.meta.js` et
-`/wai/waar-nazz-collector.user.js` depuis le volume persistant Caddy. La
+`/wai/waar-wai-collector.meta.js` et
+`/wai/waar-wai-collector.user.js` depuis le volume persistant Caddy. La
 racine et tout autre chemin répondent `404`. Le workflow tagué **WAI release**
 installe les deux fichiers dans un répertoire immuable puis bascule
 atomiquement le lien `current`. Une vérification de mise à jour ne peut donc

@@ -85,7 +85,7 @@ Statut : décidé.
 Statut : décidé.
 
 - `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` sont les sources maintenues du userscript.
-- `wai/waar-nazz-collector.user.js` est un artefact généré, assaini et committé pour distribution ; il n'est jamais modifié directement.
+- `wai/waar-wai-collector.user.js` est un artefact généré, assaini et committé pour distribution ; il n'est jamais modifié directement.
 - Toute évolution du userscript modifie les sources, exécute `npm run build`, puis committe ensemble sources et artefact.
 - `npm run build:check`, `npm run check` et la CI bloquent toute divergence.
 - Les sorties `dist/`, les userscripts configurés, les secrets et les données réelles restent hors Git.

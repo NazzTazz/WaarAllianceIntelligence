@@ -3,8 +3,8 @@
 // @namespace    community.waar.intelligence
 // @version      3.0.0-rc.19
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
-// @updateURL    https://static.waar-tools.fr/wai/waar-nazz-collector.meta.js
-// @downloadURL  https://static.waar-tools.fr/wai/waar-nazz-collector.user.js
+// @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
+// @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
 // @match        https://waar.me/*
 // @grant        GM.xmlHttpRequest
 // @grant        GM.getValue

@@ -8,8 +8,8 @@ const metadata = `${read('src/userscript.meta.js')}\n`;
 const body = fragments.map(file => read(`src/runtime/${file}`)).join('\n\n');
 const output = `${metadata}\n(async function () {\n  'use strict';\n\n${body}\n})();\n`;
 const artifacts = new Map([
-  [path.join(root, 'waar-nazz-collector.meta.js'), metadata],
-  [path.join(root, 'waar-nazz-collector.user.js'), output],
+  [path.join(root, 'waar-wai-collector.meta.js'), metadata],
+  [path.join(root, 'waar-wai-collector.user.js'), output],
 ]);
 
 if (process.argv.includes('--check')) {

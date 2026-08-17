@@ -13,7 +13,7 @@ Le périmètre et l'indépendance de WAI sont définis dans
 |---|---|---|
 | Comportement du produit WAI | code et documentation versionnés dans ce dépôt | releases et déploiements rattachés à un commit |
 | Modèle de combat Waar reproduit | dernière référence externe vérifiée et datée, complétée par les observations et inférences documentées | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
-| Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-nazz-collector.user.js`, généré et committé |
+| Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-wai-collector.user.js`, généré et committé |
 | Serveur WAI actif | migrations et Edge Functions dans `wai/supabase/` jusqu'à la bascule #63 | pile Supabase locale et tests d'intégration |
 | Serveur WAI cible | `wai/server/` et `wai/postgres/migrations/`, selon `VPS-MIGRATION-ARCHITECTURE.md` | PostgreSQL 17, API Fastify et stack candidate VPS |
 | Contrat WAI ↔ simulateur | `WAI-SIMULATOR-CONTRACT.md` | tests URL, tests API et scénarios communs |
@@ -49,7 +49,7 @@ Les changements fonctionnels et leur documentation voyagent dans la même PR.
 
 ### Userscript WAI
 
-`wai/waar-nazz-collector.user.js` est un livrable généré. Il n'est jamais une
+`wai/waar-wai-collector.user.js` est un livrable généré. Il n'est jamais une
 surface d'édition.
 
 ```bash

@@ -13,7 +13,7 @@ ordre explicite :
 6. `application.js` — orchestration, flush et cycle de collecte.
 
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
-`waar-nazz-collector.user.js`. `npm run build:check` échoue si le livrable a été
+`waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été
 modifié à la main. La clé demeure un placeholder : l'injection d'un credential
 réel se fait uniquement hors Git sur une copie distribuée.
 
@@ -27,5 +27,5 @@ npm test
 ```
 
 Les sources et l'artefact régénéré sont committés ensemble. Une correction
-appliquée uniquement dans `waar-nazz-collector.user.js` sera écrasée au prochain
+appliquée uniquement dans `waar-wai-collector.user.js` sera écrasée au prochain
 build et doit être refusée en review.

@@ -44,15 +44,15 @@ docker run --rm --network none --read-only --cap-drop ALL \
     mkdir -p "$release_root"
     if [ ! -d "$release_dir" ]; then
       mkdir "$incoming"
-      cp /incoming/userscript.user.js "$incoming/waar-nazz-collector.user.js"
-      cp /incoming/userscript.meta.js "$incoming/waar-nazz-collector.meta.js"
-      chmod 0644 "$incoming/waar-nazz-collector.user.js" "$incoming/waar-nazz-collector.meta.js"
-      printf "%s  %s\n" "$WAI_SCRIPT_CHECKSUM" "$incoming/waar-nazz-collector.user.js" | sha256sum -c - >/dev/null
-      printf "%s  %s\n" "$WAI_METADATA_CHECKSUM" "$incoming/waar-nazz-collector.meta.js" | sha256sum -c - >/dev/null
+      cp /incoming/userscript.user.js "$incoming/waar-wai-collector.user.js"
+      cp /incoming/userscript.meta.js "$incoming/waar-wai-collector.meta.js"
+      chmod 0644 "$incoming/waar-wai-collector.user.js" "$incoming/waar-wai-collector.meta.js"
+      printf "%s  %s\n" "$WAI_SCRIPT_CHECKSUM" "$incoming/waar-wai-collector.user.js" | sha256sum -c - >/dev/null
+      printf "%s  %s\n" "$WAI_METADATA_CHECKSUM" "$incoming/waar-wai-collector.meta.js" | sha256sum -c - >/dev/null
       mv -- "$incoming" "$release_dir"
     else
-      printf "%s  %s\n" "$WAI_SCRIPT_CHECKSUM" "$release_dir/waar-nazz-collector.user.js" | sha256sum -c - >/dev/null
-      printf "%s  %s\n" "$WAI_METADATA_CHECKSUM" "$release_dir/waar-nazz-collector.meta.js" | sha256sum -c - >/dev/null
+      printf "%s  %s\n" "$WAI_SCRIPT_CHECKSUM" "$release_dir/waar-wai-collector.user.js" | sha256sum -c - >/dev/null
+      printf "%s  %s\n" "$WAI_METADATA_CHECKSUM" "$release_dir/waar-wai-collector.meta.js" | sha256sum -c - >/dev/null
     fi
     ln -s "releases/$WAI_RELEASE_SHA" "$next_link"
     mv -Tf -- "$next_link" "$static_root/current"

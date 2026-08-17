@@ -8,7 +8,7 @@ privé n'est pas exposé aux utilisateurs.
 ## Installation
 
 1. Installer
-   `https://static.waar-tools.fr/wai/waar-nazz-collector.user.js`.
+   `https://static.waar-tools.fr/wai/waar-wai-collector.user.js`.
 2. Ouvrir Waar normalement.
 3. WAI détecte le joueur et son alliance depuis le DOM, crée un credential local
    pour cette installation et l’enregistre automatiquement auprès de l’API.

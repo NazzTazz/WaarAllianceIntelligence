@@ -34,7 +34,7 @@
 
 ### P0 — conserver les garanties acquises
 
-- ne jamais éditer `waar-nazz-collector.user.js` directement ;
+- ne jamais éditer `waar-wai-collector.user.js` directement ;
 - ne jamais réécrire une migration fusionnée ;
 - maintenir API, public, Lab, vecteurs et contrat dans une même PR métier.
 

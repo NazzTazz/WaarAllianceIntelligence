@@ -17,7 +17,7 @@ Waar. Voir `PROJECT-BOUNDARIES.md`.
 | Composant | Rôle | Déploiement |
 |---|---|---|
 | wai/src/ | Sources modulaires du userscript WAI : collecte, enrichissement de l'interface et construction des requêtes | Assemblées en userscript |
-| wai/waar-nazz-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
+| wai/waar-wai-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
 | wai/server/ et wai/postgres/ | API WAI : registration, ingestion, statut et simulation | VPS PostgreSQL/Fastify |
 | simulator/waar-sim/ | Interface publique du simulateur | Vercel |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
