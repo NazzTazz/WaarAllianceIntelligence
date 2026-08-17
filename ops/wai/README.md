@@ -53,7 +53,8 @@ et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défau
 
 Après validation, la finalisation explicite du workflow **Deploy WAI candidate**
 provisionne `caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
-un bloc géré pour `api.waar-tools.fr` et `sim.waar-tools.fr`, valide la configuration avant démarrage
+un bloc géré pour `api.waar-tools.fr`, `sim.waar-tools.fr` et
+`static.waar-tools.fr`, valide la configuration avant démarrage
 ou rechargement et restaure le Caddyfile précédent si l'opération échoue. Si une
 passerelle est déjà présente, ses fichiers sont d'abord préservés. Un fichier
 manquant est complété sans remplacer l'autre, puis le service Compose `caddy`,
@@ -66,6 +67,14 @@ WAI. Le Compose précédent est sauvegardé et restauré avec le Caddyfile sur �
 Le conteneur Caddy doit être attaché de façon persistante au même réseau externe
 `wai-edge`. Les cibles internes sont `wai-api:3000` et `wai-sim:8080`; elles ne sont jamais accessibles
 depuis Internet par un port Docker publié.
+
+`static.waar-tools.fr` sert uniquement les fichiers
+`/wai/waar-wai-collector.meta.js` et
+`/wai/waar-wai-collector.user.js` depuis le volume persistant Caddy. La
+racine et tout autre chemin répondent `404`. Le workflow tagué **WAI release**
+installe les deux fichiers dans un répertoire immuable puis bascule
+atomiquement le lien `current`. Une vérification de mise à jour ne peut donc
+jamais observer deux versions différentes.
 
 ## Déploiement versionné
 

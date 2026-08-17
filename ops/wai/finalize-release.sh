@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 : "${WAI_CANDIDATE_DOMAIN:?WAI_CANDIDATE_DOMAIN is required}"
 : "${WAI_SIMULATOR_DOMAIN:?WAI_SIMULATOR_DOMAIN is required}"
+: "${WAI_STATIC_DOMAIN:?WAI_STATIC_DOMAIN is required}"
 : "${WAI_VPS_HOST:?WAI_VPS_HOST is required}"
 : "${WAI_VPS_USER:?WAI_VPS_USER is required}"
 : "${WAI_SSH_KEY_FILE:?WAI_SSH_KEY_FILE is required}"
@@ -10,7 +11,12 @@ set -Eeuo pipefail
 
 [[ "$WAI_CANDIDATE_DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid candidate domain" >&2; exit 1; }
 [[ "$WAI_SIMULATOR_DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid simulator domain" >&2; exit 1; }
+[[ "$WAI_STATIC_DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid static domain" >&2; exit 1; }
 [[ "$WAI_CANDIDATE_DOMAIN" != "$WAI_SIMULATOR_DOMAIN" ]] || { echo "API and simulator domains must differ" >&2; exit 1; }
+[[ "$WAI_CANDIDATE_DOMAIN" != "$WAI_STATIC_DOMAIN" && "$WAI_SIMULATOR_DOMAIN" != "$WAI_STATIC_DOMAIN" ]] || {
+  echo "API, simulator and static domains must differ" >&2
+  exit 1
+}
 [[ "$WAI_VPS_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Invalid VPS host" >&2; exit 1; }
 [[ "$WAI_VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "Invalid VPS user" >&2; exit 1; }
 [[ -r "$WAI_SSH_KEY_FILE" && -r "$WAI_SSH_KNOWN_HOSTS_FILE" ]] || { echo "SSH files are unreadable" >&2; exit 1; }
@@ -25,9 +31,12 @@ run_remote_root_script() {
   local local_script=$1
   local remote_argument=${2:-}
   local remote_argument_two=${3:-}
+  local remote_argument_three=${4:-}
   local remote_command
 
-  if [[ -n "$remote_argument_two" ]]; then
+  if [[ -n "$remote_argument_three" ]]; then
+    remote_command="set -eu; script=\$(mktemp /tmp/wai-remote.XXXXXX); trap 'rm -f -- \"\$script\"' 0 1 2 15; cat > \"\$script\"; chmod 0600 \"\$script\"; sudo /bin/bash \"\$script\" '$remote_argument' '$remote_argument_two' '$remote_argument_three'"
+  elif [[ -n "$remote_argument_two" ]]; then
     remote_command="set -eu; script=\$(mktemp /tmp/wai-remote.XXXXXX); trap 'rm -f -- \"\$script\"' 0 1 2 15; cat > \"\$script\"; chmod 0600 \"\$script\"; sudo /bin/bash \"\$script\" '$remote_argument' '$remote_argument_two'"
   elif [[ -n "$remote_argument" ]]; then
     remote_command="set -eu; script=\$(mktemp /tmp/wai-remote.XXXXXX); trap 'rm -f -- \"\$script\"' 0 1 2 15; cat > \"\$script\"; chmod 0600 \"\$script\"; sudo /bin/bash \"\$script\" '$remote_argument'"
@@ -38,7 +47,7 @@ run_remote_root_script() {
   ssh "${ssh_options[@]}" -p "$port" "$remote" "$remote_command" < "$local_script"
 }
 
-run_remote_root_script "$script_dir/finalize-candidate.sh" "$WAI_CANDIDATE_DOMAIN" "$WAI_SIMULATOR_DOMAIN"
+run_remote_root_script "$script_dir/finalize-candidate.sh" "$WAI_CANDIDATE_DOMAIN" "$WAI_SIMULATOR_DOMAIN" "$WAI_STATIC_DOMAIN"
 
 curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
   "https://$WAI_CANDIDATE_DOMAIN/health" >/dev/null
@@ -46,6 +55,9 @@ curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 
   "https://$WAI_CANDIDATE_DOMAIN/ready" >/dev/null
 curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
   "https://$WAI_SIMULATOR_DOMAIN/" >/dev/null
+static_status=$(curl --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
+  --output /dev/null --write-out '%{http_code}' "https://$WAI_STATIC_DOMAIN/")
+[[ "$static_status" = 404 ]] || { echo "Unexpected static root status: $static_status" >&2; exit 1; }
 
 if [[ ${WAI_REBOOT_VPS:-false} != true ]]; then
   echo "Candidate verified without reboot"
@@ -78,6 +90,9 @@ for _ in {1..60}; do
       "https://$WAI_CANDIDATE_DOMAIN/ready" >/dev/null
     curl --fail --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
       "https://$WAI_SIMULATOR_DOMAIN/" >/dev/null
+    static_status=$(curl --silent --show-error --retry 24 --retry-all-errors --retry-delay 5 \
+      --output /dev/null --write-out '%{http_code}' "https://$WAI_STATIC_DOMAIN/")
+    [[ "$static_status" = 404 ]] || { echo "Unexpected static root status after reboot: $static_status" >&2; exit 1; }
     echo "Candidate survived the controlled reboot"
     exit 0
   fi

@@ -11,7 +11,7 @@ La cible et les invariants du portage VPS sont fixés dans
 
 1. Partir de `main`, travailler sur une branche dédiée et livrer par pull request.
 2. Ne jamais modifier directement un artefact généré.
-   - Le userscript `wai/waar-nazz-collector.user.js` est généré depuis
+   - Le userscript `wai/waar-wai-collector.user.js` est généré depuis
      `wai/src/userscript.meta.js` et `wai/src/runtime/*.js`.
    - Modifier les sources modulaires, exécuter `npm run build` dans `wai/`, puis
      committer ensemble les sources et le userscript régénéré.

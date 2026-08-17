@@ -4,15 +4,21 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'ui.js', 'application.js'];
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').trimEnd();
+const metadata = `${read('src/userscript.meta.js')}\n`;
 const body = fragments.map(file => read(`src/runtime/${file}`)).join('\n\n');
-const output = `${read('src/userscript.meta.js')}\n\n(async function () {\n  'use strict';\n\n${body}\n})();\n`;
-const destination = path.join(root, 'waar-nazz-collector.user.js');
+const output = `${metadata}\n(async function () {\n  'use strict';\n\n${body}\n})();\n`;
+const artifacts = new Map([
+  [path.join(root, 'waar-wai-collector.meta.js'), metadata],
+  [path.join(root, 'waar-wai-collector.user.js'), output],
+]);
 
 if (process.argv.includes('--check')) {
-  if (fs.readFileSync(destination, 'utf8') !== output) {
-    console.error('Le userscript généré ne correspond pas aux sources modulaires. Lancez npm run build.');
-    process.exitCode = 1;
+  for (const [destination, expected] of artifacts) {
+    if (!fs.existsSync(destination) || fs.readFileSync(destination, 'utf8') !== expected) {
+      console.error(`${path.basename(destination)} ne correspond pas aux sources modulaires. Lancez npm run build.`);
+      process.exitCode = 1;
+    }
   }
 } else {
-  fs.writeFileSync(destination, output);
+  for (const [destination, content] of artifacts) fs.writeFileSync(destination, content);
 }

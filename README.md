@@ -14,7 +14,7 @@ le statut d'un éventuel accès ponctuel au moteur, est définie dans
 | Chemin | Rôle |
 |---|---|
 | `wai/src/` | sources modulaires du userscript Tampermonkey |
-| `wai/waar-nazz-collector.user.js` | artefact généré et assaini du userscript |
+| `wai/waar-wai-collector.user.js` | artefact généré et assaini du userscript |
 | `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes actifs |
 | `wai/supabase/` | historique immuable de l’ancien serveur Supabase |
 | `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack candidate |

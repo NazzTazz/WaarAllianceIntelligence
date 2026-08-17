@@ -5,7 +5,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
-const script = fs.readFileSync(path.join(root, 'waar-nazz-collector.user.js'), 'utf8');
+const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
 function journalHtml() {
   return fs.readFileSync(path.join(root, 'test/fixtures/Journal_synthetic.html'), 'utf8');
 }

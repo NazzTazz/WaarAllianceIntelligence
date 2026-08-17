@@ -15,7 +15,8 @@ const generated = () => {
 test('le userscript distribué correspond aux sources modulaires', () => {
   const check = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr);
-  assert.equal(read('waar-nazz-collector.user.js'), generated());
+  assert.equal(read('waar-wai-collector.user.js'), generated());
+  assert.equal(read('waar-wai-collector.meta.js'), read('src/userscript.meta.js'));
 });
 
 test('les responsabilités du runtime sont matérialisées et le secret reste hors Git', () => {
