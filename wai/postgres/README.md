@@ -1,7 +1,6 @@
 # PostgreSQL autonome WAI
 
-Statut : schéma candidat pour la migration VPS #55. Supabase reste actif jusqu'à
-la bascule #63.
+Statut : schéma PostgreSQL actif de l’API WAI sur le VPS.
 
 ## Reconstruction locale
 
@@ -41,10 +40,11 @@ Le compte qui exécute les migrations possède le schéma et crée `wai_app`.
 la production créera un compte login distinct, muni d'un mot de passe hors Git,
 et lui accordera ce rôle.
 
-L'application peut lire les credentials hachés et leurs scopes, mettre à jour
-uniquement `last_used_at`, ingérer et lire les observations nécessaires. Elle ne
-peut ni provisionner un credential, ni supprimer une observation, ni modifier le
-schéma.
+L’application peut lire les credentials hachés et leurs scopes, mettre à jour
+`last_used_at`, ingérer et lire les observations nécessaires. Elle ne possède
+aucun droit d’insert direct sur les tables d’autorisation : l’enregistrement
+idempotent passe uniquement par `wai_register_credential`. Elle ne peut ni
+supprimer une observation ni modifier le schéma.
 
 ## Production
 

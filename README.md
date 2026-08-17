@@ -1,7 +1,7 @@
 # Waar Alliance Intelligence (WAI)
 
 WAI est un outil poweruser indépendant pour le jeu Waar. Il collecte les
-observations visibles par le joueur, les consolide dans Supabase et ouvre un
+observations visibles par le joueur, les consolide dans PostgreSQL via l’API WAI et ouvre un
 simulateur de combat public sans automatiser d'action dans le jeu.
 
 Ce dépôt héberge WAI et ses simulateurs. Il n'héberge pas Waar, ne fait pas partie
@@ -15,8 +15,8 @@ le statut d'un éventuel accès ponctuel au moteur, est définie dans
 |---|---|
 | `wai/src/` | sources modulaires du userscript Tampermonkey |
 | `wai/waar-nazz-collector.user.js` | artefact généré et assaini du userscript |
-| `wai/supabase/` | schéma, migrations, Edge Functions et tests serveur |
-| `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes candidats |
+| `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes actifs |
+| `wai/supabase/` | historique immuable de l’ancien serveur Supabase |
 | `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack candidate |
 | `simulator/waar-sim/` | simulateur public TypeScript servi par le VPS |
 | `simulator/waar-lab/` | reproduction du moteur courant et presets expérimentaux |
@@ -30,9 +30,9 @@ moteur Waar ; cet accès externe, révocable et non redistribuable n'est requis 
 au build ni au fonctionnement de WAI. Les facteurs météo restent une approximation
 documentée lorsque l'interface du jeu n'expose pas le taux d'impact exact.
 
-Une migration du serveur WAI vers un PostgreSQL autonome et une API Fastify sur
-VPS est en préparation. Supabase reste la plateforme active jusqu'à la bascule
-explicite ; l'architecture cible et ses garde-fous sont définis dans
+Le serveur WAI actif utilise PostgreSQL et Fastify sur le VPS depuis la bascule
+#63. L’ancienne implémentation Supabase reste un historique immuable ; les choix
+et garde-fous de la migration sont documentés dans
 [`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md).
 
 ## Démarrage rapide

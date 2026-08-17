@@ -1,14 +1,13 @@
 {
   "name": "waar-alliance-intelligence",
-  "version": "3.0.0-rc.17",
+  "version": "3.0.0-rc.18",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node tools/build-userscript.mjs",
     "build:check": "node tools/build-userscript.mjs --check",
     "deps:verify": "node tools/verify-dependencies.mjs",
-    "release:build": "node tools/build-release.mjs",
-    "test": "node --test test/build.test.mjs test/userscript.test.mjs supabase/test/*.test.mjs",
+    "test": "node --test test/build.test.mjs test/distribution.test.mjs test/userscript.test.mjs supabase/test/*.test.mjs",
     "test:userscript": "node --test test/userscript.test.mjs",
     "test:supabase": "node --test supabase/test/*.test.mjs",
     "test:supabase:integration": "deno test --allow-env --allow-net supabase/functions/tests/integration.test.ts",

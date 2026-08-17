@@ -6,6 +6,7 @@ import type { AppConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
 import { registerIngestRoute } from "./ingest.ts";
+import { registerRegistrationRoute } from "./registration.ts";
 import { registerSimulateRoute } from "./simulate.ts";
 import { registerStatusRoute } from "./status.ts";
 
@@ -68,6 +69,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  registerRegistrationRoute(app, options.database);
   registerIngestRoute(app, options.database);
   registerStatusRoute(app, options.database);
   registerSimulateRoute(app, options.database);

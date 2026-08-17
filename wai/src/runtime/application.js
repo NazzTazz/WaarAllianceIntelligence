@@ -66,6 +66,7 @@
         sourceBarracks = state.lastBarracks;
       }
       state.lastAlliance = sourceAlliance;
+      await ensureRegistered(current, sourceAlliance);
       sourcePlayer = current;
       sourceArmy = state.lastArmyData;
       const [journalResult, army, mine, weather] = await Promise.all([

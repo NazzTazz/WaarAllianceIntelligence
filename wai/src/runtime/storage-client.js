@@ -1,3 +1,79 @@
+  let credentialPromise = null;
+  const registrationPromises = new Map();
+  const registeredScopes = new Set();
+
+  function generateCredential() {
+    const bytes = new Uint8Array(32);
+    if (!globalThis.crypto?.getRandomValues) throw new Error('Générateur aléatoire indisponible');
+    globalThis.crypto.getRandomValues(bytes);
+    return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function credentialToken() {
+    if (!credentialPromise) {
+      credentialPromise = (async () => {
+        const stored = await GM.getValue(CREDENTIAL_KEY, null);
+        if (typeof stored === 'string' && /^[0-9a-f]{64}$/.test(stored)) return stored;
+        const generated = generateCredential();
+        await GM.setValue(CREDENTIAL_KEY, generated);
+        return generated;
+      })();
+    }
+    return credentialPromise;
+  }
+
+  function registerInstallation(token, player, alliance) {
+    return new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: 'POST',
+        url: REGISTER_API_URL,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        data: JSON.stringify({
+          schema_version: 1,
+          source_player: { id: player.id, name: player.name ?? null },
+          source_alliance: { id: alliance.id ?? null, name: alliance.name ?? null },
+          client: { version: CLIENT_VERSION }
+        }),
+        timeout: 15000,
+        onload: response => {
+          if (response.status >= 200 && response.status < 300) {
+            const body = JSON.parse(response.responseText);
+            if (body?.ok) resolve(body);
+            else reject(new Error('Enregistrement WAI refusé'));
+          } else if (response.status === 401 || response.status === 403) {
+            reject(Object.assign(new Error('Enregistrement WAI refusé'), { code: 'auth' }));
+          } else {
+            reject(new Error(`Enregistrement WAI : HTTP ${response.status}`));
+          }
+        },
+        onerror: () => reject(new Error('Serveur WAI injoignable pendant l’enregistrement')),
+        ontimeout: () => reject(new Error('Délai dépassé pendant l’enregistrement WAI'))
+      });
+    });
+  }
+
+  async function ensureRegistered(player, alliance) {
+    const allianceKey = alliance.id ? `id:${alliance.id}` : `solo:${player.id}`;
+    const scopeKey = `${player.id}:${allianceKey}`;
+    if (registeredScopes.has(scopeKey)) return allianceKey;
+    let pending = registrationPromises.get(scopeKey);
+    if (!pending) {
+      pending = (async () => {
+        const token = await credentialToken();
+        const response = await registerInstallation(token, player, alliance);
+        if (response.alliance_key !== allianceKey) throw new Error('Scope WAI incohérent');
+        registeredScopes.add(scopeKey);
+        return allianceKey;
+      })();
+      registrationPromises.set(scopeKey, pending);
+    }
+    try {
+      return await pending;
+    } finally {
+      registrationPromises.delete(scopeKey);
+    }
+  }
+
   async function loadState(playerId) {
     const state = await GM.getValue(storageKey(STATE_KEY_PREFIX, playerId), {});
     return {
@@ -28,12 +104,13 @@
     await GM.setValue(storageKey(QUEUE_KEY_PREFIX, playerId), queue.slice(-MAX_QUEUE));
   }
 
-  function send(payload) {
+  async function send(payload) {
+    const token = await credentialToken();
     return new Promise((resolve, reject) => {
       GM.xmlHttpRequest({
         method: 'POST',
         url: API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         data: JSON.stringify(payload),
         timeout: 15000,
         onload: response => {
@@ -46,12 +123,13 @@
     });
   }
 
-  function requestSimulationBatch(requests, options = {}) {
+  async function requestSimulationBatch(requests, options = {}) {
+    const token = await credentialToken();
     return new Promise((resolve, reject) => {
       GM.xmlHttpRequest({
         method: 'POST',
         url: SIMULATE_API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         data: JSON.stringify({
           mode: options.mode || 'summary',
           weather: options.weather || sourceWeather?.current || 'clear',
@@ -68,12 +146,13 @@
     });
   }
 
-  function requestWaiStatus(observation) {
+  async function requestWaiStatus(observation) {
+    const token = await credentialToken();
     return new Promise((resolve, reject) => {
       GM.xmlHttpRequest({
         method: 'POST',
         url: STATUS_API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         data: JSON.stringify(observation),
         timeout: 15000,
         onload: response => {

@@ -145,9 +145,9 @@ vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
 1. Fusionner la version assainie dans `main`.
 2. Faire correspondre `wai/package.json` et le tag `wai-v<version>`.
 3. Créer le tag sur un commit intégré à `main`.
-4. Laisser le workflow `WAI release` reconstruire, vérifier et publier uniquement
-   le userscript contenant `REPLACE_WITH_WAI_TOKEN`.
-5. Injecter le jeton hors Git avec `npm run release:build` selon
+4. Laisser le workflow `WAI release` reconstruire, vérifier et publier le
+   userscript directement installable, sans credential embarqué.
+5. Le credential est généré dans le stockage GM et enregistré automatiquement selon
    `wai/DISTRIBUTION.md`.
 
 ### Simulateur public et Supabase

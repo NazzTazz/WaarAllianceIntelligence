@@ -1,7 +1,6 @@
 # API WAI autonome
 
-Statut : socle candidat de la migration VPS #55. Les routes métier restent sur
-Supabase jusqu'à leur portage et à la bascule #63.
+Statut : API WAI active sur le VPS depuis la bascule #63.
 
 ## Commandes
 
@@ -38,6 +37,9 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 
 ## Routes
 
+- `POST /v1/register` enregistre de façon idempotente le credential généré par
+  une installation pour son couple joueur/alliance ; plusieurs navigateurs
+  peuvent partager le même scope ;
 - `GET /health` vérifie seulement le processus ;
 - `GET /ready` exécute une requête minimale vers PostgreSQL ;
 - `POST /v1/ingest` conserve le contrat d'ingestion v2 : credential et scope,
@@ -52,6 +54,8 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 - toute autre route reçoit une erreur JSON homogène avec un `request_id`.
 
 Le module `auth.ts` extrait un Bearer borné, le remplace immédiatement par son
-SHA-256 et résout le credential puis le scope `(source_player_id, alliance_key)`.
-Les trois routes candidates sont branchées depuis #59 à #61. Supabase demeure
-le serveur actif jusqu'à la bascule #63.
+SHA-256 et résout ensuite le credential puis le scope `(source_player_id,
+alliance_key)`. La registration accepte un credential encore inconnu, dérive la
+clé depuis `alliance_id` et passe exclusivement par la fonction SQL bornée
+`wai_register_credential` ; l’API ne reçoit aucun droit d’insert direct sur les
+tables d’autorisation.

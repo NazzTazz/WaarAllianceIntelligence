@@ -33,13 +33,16 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     assert.doesNotMatch(source, /BEGIN (?:RSA|OPENSSH) PRIVATE KEY|eyJ[a-zA-Z0-9_-]{20,}\./);
   }
   assert.match(read('src/userscript.meta.js'), /==UserScript==/);
-  assert.match(read('src/runtime/config.js'), /REPLACE_WITH_WAI_TOKEN/);
+  assert.doesNotMatch(read('src/runtime/config.js'), /REPLACE_WITH_WAI_TOKEN|const TOKEN/);
+  assert.match(read('src/runtime/config.js'), /const REGISTER_API_URL/);
+  assert.match(read('src/runtime/storage-client.js'), /function ensureRegistered/);
 });
 
 
 test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   const config = read('src/runtime/config.js');
   const metadata = read('src/userscript.meta.js');
+  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/register/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/ingest/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
