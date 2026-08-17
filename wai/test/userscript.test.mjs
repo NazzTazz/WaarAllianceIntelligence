@@ -61,6 +61,16 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     notification: () => {},
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
+      if (/\/register$/.test(new URL(options.url).pathname)) {
+        const allianceKey = payload.source_alliance.id
+          ? `id:${payload.source_alliance.id}`
+          : `solo:${payload.source_player.id}`;
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: allianceKey }),
+        }));
+        return;
+      }
       if (/\/(?:waar-)?ingest$/.test(new URL(options.url).pathname)) {
         collectedArmy = payload.events.find(event => event.kind === 'army')?.data || collectedArmy;
         const results = payload.events.map(event => ({
@@ -199,6 +209,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 
   let panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
+  assert.match(store.get('waar-alliance-intel:credential:v1'), /^[0-9a-f]{64}$/);
   assert.equal(collectedArmy?.moral, 100);
   assert.equal(collectedArmy?.moral_progress, 50);
   assert.equal(collectedArmy?.boosted, true);
@@ -366,6 +377,16 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
     notification: () => {},
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
+      if (/\/register$/.test(new URL(options.url).pathname)) {
+        const allianceKey = payload.source_alliance.id
+          ? `id:${payload.source_alliance.id}`
+          : `solo:${payload.source_player.id}`;
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: allianceKey }),
+        }));
+        return;
+      }
       if (/\/(?:waar-)?ingest$/.test(new URL(options.url).pathname)) {
         queueMicrotask(() => options.onload({
           status: 200,

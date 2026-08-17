@@ -2,10 +2,9 @@
 
 Statut : architecture active de WAI.
 
-Cette page décrit la production actuelle. La migration PostgreSQL/Fastify de
-l'epic #55 est une cible, documentée séparément dans
-[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md). Supabase reste
-actif jusqu'à la bascule explicite de l'issue #63.
+Cette page décrit la production PostgreSQL/Fastify active depuis la bascule #63.
+L’historique et les garde-fous du portage sont documentés dans
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md).
 
 ## Vue d'ensemble
 
@@ -19,7 +18,7 @@ Waar. Voir `PROJECT-BOUNDARIES.md`.
 |---|---|---|
 | wai/src/ | Sources modulaires du userscript WAI : collecte, enrichissement de l'interface et construction des requêtes | Assemblées en userscript |
 | wai/waar-nazz-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
-| wai/supabase/functions/ | API WAI : ingestion, statut et simulation | Supabase Edge Functions |
+| wai/server/ et wai/postgres/ | API WAI : registration, ingestion, statut et simulation | VPS PostgreSQL/Fastify |
 | simulator/waar-sim/ | Interface publique du simulateur | Vercel |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
 | simulator/waar-lab/ et legacy/ | Reproduction du moteur courant et expérimentation non publique | Laboratoire de référence |
@@ -45,7 +44,7 @@ Le bouton de simulation lance les simulations parallèles pour les météos déf
 
 1. L'userscript WAI lit la météo actuellement affichée dans le jeu.
 2. Il envoie cette météo en JSON avec les informations de la cible et les données connues du camp A.
-3. L'API Supabase enrichit les données disponibles et applique le modèle de combat Waar versionné par WAI.
+3. L’API Fastify/PostgreSQL enrichit les données disponibles et applique le modèle de combat Waar versionné par WAI.
 4. L'interface Vercel affiche le résultat et compare les météos prévues par les simulations parallèles.
 5. Le simulateur ne lance aucune action dans le jeu.
 
@@ -55,7 +54,7 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 
 - `PROJECT-BOUNDARIES.md` définit le périmètre et l'indépendance du projet.
 - Les règles dérivées du moteur Waar constituent une référence externe datée ; elles ne sont ni du code WAI ni une dépendance de disponibilité.
-- wai/supabase/functions/waar-simulate/ est l'implémentation serveur.
+- `wai/server/` et `wai/postgres/` sont les implémentations serveur actives.
 - simulator/waar-sim/ est l'implémentation publique côté navigateur.
 - Les vecteurs de simulator/ et les tests associés protègent leur cohérence.
 - Le preset « Moteur actuel Symfony » du laboratoire reproduit la courbe vérifiée ; les autres presets restent expérimentaux et ne sont pas des sources métier.
@@ -72,8 +71,6 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - Toute modification du contrat met à jour WAI-SIMULATOR-CONTRACT.md, les tests et la CI concernés.
 - Toute modification du userscript part de `wai/src/`, puis régénère le livrable avec `npm run build` ; la CI refuse une divergence.
 - Les migrations Supabase partagées et les snapshots de `simulator/legacy/` sont immuables.
-- Pendant l'epic #55, aucune PR intermédiaire ne retire ni ne contourne le chemin
-  Supabase actif ; chaque nouvelle surface VPS reste candidate jusqu'à #63.
 - Les branches et PR suivent le workflow GitHub habituel, sans répartition par fil, worker ou label d'appartenance.
 
 ## Vérifications

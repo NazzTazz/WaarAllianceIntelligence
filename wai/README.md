@@ -1,8 +1,8 @@
-# Waar Alliance Intelligence 3.0 RC0.14
+# Waar Alliance Intelligence 3.0 RC0.18
 
-Le serveur actif reste dans `supabase/` jusqu'à la bascule #63. Le schéma
-PostgreSQL autonome candidat, son runner et sa pile locale sont documentés dans
-[`postgres/README.md`](postgres/README.md).
+Le serveur actif est l’API Fastify/PostgreSQL autonome déployée sur le VPS.
+Son schéma, son runner et sa pile locale sont documentés dans
+[`postgres/README.md`](postgres/README.md) ; `supabase/` est conservé comme historique de migration.
 
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
@@ -46,9 +46,11 @@ contrat versionné. Exemple synthétique :
 }
 ```
 
-Le Bearer est associé côté serveur à des couples autorisés
-`(source_player_id, alliance_key)`. L'API refuse toute lecture ou écriture hors de
-ce périmètre.
+Chaque installation génère automatiquement son Bearer et l’enregistre avec le
+couple `(source_player_id, alliance_id)` observé dans Waar. Le serveur dérive
+`alliance_key`, ne stocke que le SHA-256 du credential et autorise plusieurs
+navigateurs pour le même couple. L’API refuse ensuite toute lecture ou écriture
+hors des scopes enregistrés.
 
 L'identifiant Waar est l'identité technique. Le pseudo n'est qu'une métadonnée
 d'affichage : il n'est envoyé que lorsqu'il est réellement observé, conservé par
@@ -115,12 +117,9 @@ La pile Supabase complète nécessite Docker, Deno et la CLI Supabase. Voir
 
 ## Installation et distribution
 
-1. Utiliser l'artefact assaini d'une GitHub Release `wai-v<version>` ou le
-   reconstruire depuis le tag correspondant.
-2. Injecter le jeton distribué par l'administrateur uniquement dans une copie
-   locale avec `npm run release:build`.
-3. Installer cette copie dans Tampermonkey ou Greasemonkey.
-4. Ne jamais committer, publier ou joindre à une CI le fichier configuré.
+Installer directement l’artefact d’une GitHub Release `wai-v<version>` dans
+Tampermonkey ou Greasemonkey. Le credential propre au navigateur est généré et
+enregistré automatiquement au premier chargement de Waar.
 
 La procédure reproductible figure dans [`DISTRIBUTION.md`](DISTRIBUTION.md).
 

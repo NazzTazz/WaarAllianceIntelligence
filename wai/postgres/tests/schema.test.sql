@@ -57,6 +57,9 @@ begin
   if to_regprocedure('public.wai_ingest_v2(text,jsonb)') is null then
     raise exception 'missing wai_ingest_v2(text,jsonb)';
   end if;
+  if to_regprocedure('public.wai_register_credential(text,bigint,bigint)') is null then
+    raise exception 'missing wai_register_credential(text,bigint,bigint)';
+  end if;
 
   select * into role_row from pg_roles where rolname = 'wai_app';
   if not found then
@@ -68,7 +71,10 @@ begin
   end if;
 
   if has_table_privilege('wai_app', 'public.ingestion_credentials', 'INSERT') then
-    raise exception 'wai_app must not provision credentials';
+    raise exception 'wai_app must not insert credentials directly';
+  end if;
+  if not has_function_privilege('wai_app', 'public.wai_register_credential(text,bigint,bigint)', 'EXECUTE') then
+    raise exception 'wai_app must execute the bounded credential registration function';
   end if;
   if not has_column_privilege('wai_app', 'public.ingestion_credentials', 'last_used_at', 'UPDATE') then
     raise exception 'wai_app must update credential last-used time';
@@ -110,11 +116,41 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 1 then
-    raise exception 'migration runner did not record exactly one baseline';
+  if (select count(*) from wai_internal.schema_migrations) <> 2 then
+    raise exception 'migration runner did not record the two expected migrations';
   end if;
 end
 $$;
+
+set local role wai_app;
+
+select pg_temp.assert_true(
+  (public.wai_register_credential(repeat('c', 64), 958, 42)->>'registered')::boolean,
+  'first browser credential must be registered'
+);
+
+select pg_temp.assert_true(
+  not (public.wai_register_credential(repeat('c', 64), 958, 42)->>'registered')::boolean,
+  'registration retry must be idempotent'
+);
+
+select pg_temp.assert_true(
+  (public.wai_register_credential(repeat('d', 64), 958, 42)->>'registered')::boolean,
+  'second browser credential must share the same player/alliance scope'
+);
+
+select pg_temp.assert_true(
+  public.wai_register_credential(repeat('e', 64), 958, null)->>'alliance_key' = 'solo:958',
+  'solo scope must be derived from the player id'
+);
+
+reset role;
+
+select pg_temp.assert_true(
+  (select count(*) from public.ingestion_credential_scopes
+    where source_player_id = 958 and alliance_key = 'id:42') = 2,
+  'two browser credentials must coexist for one player/alliance scope'
+);
 
 insert into public.ingestion_credentials (token_hash)
 values (repeat('a', 64));
