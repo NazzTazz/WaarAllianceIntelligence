@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.18
+// @version      3.0.0-rc.19
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
+// @updateURL    https://static.waar-tools.fr/wai/waar-nazz-collector.meta.js
+// @downloadURL  https://static.waar-tools.fr/wai/waar-nazz-collector.user.js
 // @match        https://waar.me/*
 // @grant        GM.xmlHttpRequest
 // @grant        GM.getValue
@@ -21,7 +23,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.18';
+  const CLIENT_VERSION = '3.0.0-rc.19';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';

@@ -2,13 +2,19 @@
 set -Eeuo pipefail
 
 [[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "finalize-candidate.sh must run as root" >&2; exit 1; }
-[[ $# -eq 2 ]] || { echo "Usage: finalize-candidate.sh <api-domain> <simulator-domain>" >&2; exit 1; }
+[[ $# -eq 3 ]] || { echo "Usage: finalize-candidate.sh <api-domain> <simulator-domain> <static-domain>" >&2; exit 1; }
 
 api_domain=$1
 simulator_domain=$2
+static_domain=$3
 [[ "$api_domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid API domain" >&2; exit 1; }
 [[ "$simulator_domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid simulator domain" >&2; exit 1; }
+[[ "$static_domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Invalid static domain" >&2; exit 1; }
 [[ "$api_domain" != "$simulator_domain" ]] || { echo "API and simulator domains must differ" >&2; exit 1; }
+[[ "$api_domain" != "$static_domain" && "$simulator_domain" != "$static_domain" ]] || {
+  echo "API, simulator and static domains must differ" >&2
+  exit 1
+}
 
 current=/opt/wai/current
 caddy_root=${WAI_CADDY_ROOT:-/opt/gateway/caddy}
@@ -90,7 +96,7 @@ WAI_RESTORE_FILE="$latest_backup" WAI_RESTORE_DATABASE="$restore_database" \
 cleanup_restore
 trap - EXIT
 
-echo "Installing the managed Caddy routes for $api_domain and $simulator_domain"
+echo "Installing the managed Caddy routes for $api_domain, $simulator_domain and $static_domain"
 begin_count=$(grep -Fxc "$begin_marker" "$caddy_file" || true)
 end_count=$(grep -Fxc "$end_marker" "$caddy_file" || true)
 [[ "$begin_count" -eq "$end_count" && "$begin_count" -le 1 ]] || {
@@ -98,7 +104,7 @@ end_count=$(grep -Fxc "$end_marker" "$caddy_file" || true)
   exit 1
 }
 if [[ "$begin_count" -eq 0 ]]; then
-  for managed_domain in "$api_domain" "$simulator_domain"; do
+  for managed_domain in "$api_domain" "$simulator_domain" "$static_domain"; do
     if grep -Fq "$managed_domain" "$caddy_file"; then
       echo "$managed_domain already appears outside the managed WAI block" >&2
       exit 1
@@ -181,6 +187,37 @@ $simulator_domain {
     X-Content-Type-Options nosniff
     Referrer-Policy no-referrer
     Content-Security-Policy "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    -Server
+  }
+  log {
+    output stdout
+    format json
+  }
+}
+
+$static_domain {
+  encode zstd gzip
+  root * /data/static/current
+  handle /wai/waar-nazz-collector.meta.js {
+    header Content-Type "text/x-userscript-meta; charset=utf-8"
+    header Cache-Control "no-cache"
+    header Access-Control-Allow-Origin "*"
+    file_server
+  }
+  handle /wai/waar-nazz-collector.user.js {
+    header Content-Type "text/javascript; charset=utf-8"
+    header Cache-Control "no-cache"
+    header Access-Control-Allow-Origin "*"
+    file_server
+  }
+  handle {
+    respond 404
+  }
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    X-Robots-Tag "noindex, nofollow"
     -Server
   }
   log {

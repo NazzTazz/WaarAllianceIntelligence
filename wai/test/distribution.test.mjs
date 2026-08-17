@@ -22,6 +22,13 @@ test('metadata applies the pinned SHA-384 to the resource actually loaded', () =
   assert.match(metadata, /@require\s+https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js@4\.5\.1\/dist\/chart\.umd\.min\.js#sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe\+6DChMTBJemed7ZnvJ/);
 });
 
+test('metadata uses the public WAI distribution without exposing GitHub', () => {
+  const metadata = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
+  assert.match(metadata, /@updateURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-nazz-collector\.meta\.js/);
+  assert.match(metadata, /@downloadURL\s+https:\/\/static\.waar-tools\.fr\/wai\/waar-nazz-collector\.user\.js/);
+  assert.doesNotMatch(metadata, /github\.com/i);
+});
+
 test('official release tags are refused unless their commit is integrated into main', () => {
   const sha = 'a'.repeat(40);
   assert.equal(validateReleaseRef({ releaseTag: expectedTag, taggedSha: sha, isAncestor: true }), true);

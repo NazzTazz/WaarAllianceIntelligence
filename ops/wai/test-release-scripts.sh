@@ -6,6 +6,8 @@ repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 
 bash -n \
   "$script_dir/publish-release.sh" \
+  "$script_dir/publish-userscript.sh" \
+  "$script_dir/install-userscript.sh" \
   "$script_dir/activate-release.sh" \
   "$script_dir/initialize-secrets.sh" \
   "$script_dir/finalize-release.sh" \
@@ -43,11 +45,18 @@ if WAI_CANDIDATE_DOMAIN=api.example.invalid WAI_SIMULATOR_DOMAIN=invalid_domain 
   echo "finalize-release.sh accepted an invalid simulator domain" >&2
   exit 1
 fi
+if WAI_CANDIDATE_DOMAIN=api.example.invalid WAI_SIMULATOR_DOMAIN=sim.example.invalid \
+  WAI_STATIC_DOMAIN=invalid_domain "$script_dir/finalize-release.sh" >/dev/null 2>&1; then
+  echo "finalize-release.sh accepted an invalid static domain" >&2
+  exit 1
+fi
 
 if grep -R --fixed-strings 'StrictHostKeyChecking=no' \
   "$script_dir/publish-release.sh" \
+  "$script_dir/publish-userscript.sh" \
   "$script_dir/finalize-release.sh" \
-  "$repo_root/.github/workflows/deploy-wai-candidate.yml"; then
+  "$repo_root/.github/workflows/deploy-wai-candidate.yml" \
+  "$repo_root/.github/workflows/wai-release.yml"; then
   echo "Host-key verification must never be disabled" >&2
   exit 1
 fi
@@ -58,6 +67,11 @@ grep -q 'cancel-in-progress: false' "$repo_root/.github/workflows/deploy-wai-can
 grep -q 'finalize_candidate:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'reboot_vps:' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
 grep -q 'WAI_SIMULATOR_DOMAIN: sim.waar-tools.fr' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'WAI_STATIC_DOMAIN: static.waar-tools.fr' "$repo_root/.github/workflows/deploy-wai-candidate.yml"
+grep -q 'environment: wai-candidate' "$repo_root/.github/workflows/wai-release.yml"
+grep -q 'publish-userscript.sh' "$repo_root/.github/workflows/wai-release.yml"
+grep -q 'https://static.waar-tools.fr/wai/waar-nazz-collector.meta.js' "$repo_root/.github/workflows/wai-release.yml"
+grep -q 'https://static.waar-tools.fr/wai/waar-nazz-collector.user.js' "$repo_root/.github/workflows/wai-release.yml"
 grep -q 'exec > >(tee -a "$log_file") 2>&1' "$script_dir/activate-release.sh"
 grep -q 'mktemp /tmp/wai-remote.XXXXXX' "$script_dir/finalize-release.sh"
 grep -q 'run_remote_root_script "$script_dir/verify-after-reboot.sh"' "$script_dir/finalize-release.sh"
@@ -82,6 +96,8 @@ printf '%s\n' "$caddy_adapted" | grep -Eq '"listen":[[:space:]]*\[[[:space:]]*":
 grep -q 'gateway_supports_https' "$script_dir/finalize-candidate.sh"
 grep -q -- '--force-recreate caddy' "$script_dir/finalize-candidate.sh"
 grep -q 'contains unmanaged topology; refusing automatic migration' "$script_dir/finalize-candidate.sh"
+grep -q 'root \* /data/static/current' "$script_dir/finalize-candidate.sh"
+grep -q 'text/x-userscript-meta' "$script_dir/finalize-candidate.sh"
 if grep -F '\tencode' "$script_dir/finalize-candidate.sh"; then
   echo "The generated Caddyfile must not contain literal backslash-t indentation" >&2
   exit 1
