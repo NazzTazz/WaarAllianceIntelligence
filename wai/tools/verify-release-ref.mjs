@@ -1,7 +1,11 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expectedTag } from './build-release.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+export const expectedTag = `wai-v${packageJson.version}`;
 
 export function validateReleaseRef({ releaseTag, taggedSha, isAncestor }) {
   if (releaseTag !== expectedTag) throw new Error(`Le tag doit être exactement ${expectedTag}.`);
