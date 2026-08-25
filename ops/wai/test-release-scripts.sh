@@ -98,6 +98,8 @@ grep -q -- '--force-recreate caddy' "$script_dir/finalize-candidate.sh"
 grep -q 'contains unmanaged topology; refusing automatic migration' "$script_dir/finalize-candidate.sh"
 grep -q 'root \* /data/static/current' "$script_dir/finalize-candidate.sh"
 grep -q 'text/x-userscript-meta' "$script_dir/finalize-candidate.sh"
+test "$(grep -Fc 'uri strip_prefix /wai' "$script_dir/finalize-candidate.sh")" -eq 2
+test "$(grep -Fc 'uri strip_prefix /wai' "$script_dir/Caddyfile.example")" -eq 2
 if grep -F '\tencode' "$script_dir/finalize-candidate.sh"; then
   echo "The generated Caddyfile must not contain literal backslash-t indentation" >&2
   exit 1
