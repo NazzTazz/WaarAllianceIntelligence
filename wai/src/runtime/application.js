@@ -119,10 +119,14 @@
   await decorateReportAcks();
   await decorateSpyCards(true);
   await decorateAttackPage(true);
+  await decorateCombatCards(true);
+  await decorateProfilePage(true);
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();
     await decorateReportAcks();
     await decorateSpyCards(true);
     await decorateAttackPage(true);
+    await decorateCombatCards(true);
+    await decorateProfilePage(true);
   }, POLL_MS);

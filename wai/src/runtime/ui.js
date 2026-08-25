@@ -28,6 +28,19 @@
     return `${SIMULATOR_URL}?${params}`;
   }
 
+  function simulationActionIcon(link, classes, fallbackTitle) {
+    if (!link) return link;
+    const title = link.title || fallbackTitle;
+    const accessibleTitle = /simul/i.test(title) ? title : `${fallbackTitle} — ${title}`;
+    const icon = document.createElement('i');
+    icon.className = classes;
+    icon.setAttribute('aria-hidden', 'true');
+    link.replaceChildren(icon);
+    link.title = accessibleTitle;
+    link.setAttribute('aria-label', accessibleTitle);
+    return link;
+  }
+
   function renderNpcLink(container, result, targetName = '', population = null, className = '') {
     let link = container.querySelector(`.waar-npc-sim-link${className ? `.${className}` : ''}`);
     if (!link) {
@@ -35,7 +48,6 @@
       link.className = `waar-sim-link waar-npc-sim-link${className ? ` ${className}` : ''}`;
     }
     const knownPopulation = number(population ?? result.target?.population);
-    link.textContent = 'PNJ';
     link.title = knownPopulation !== null
       ? `Simuler ${result.target?.name || targetName || 'cette cible'} comme PNJ (${knownPopulation} habitants)`
       : 'Simuler cette cible comme PNJ (population à saisir)';
@@ -46,7 +58,7 @@
       event.preventDefault();
       runInlineSimulation(container, result, { npc: true, population: knownPopulation });
     };
-    return link;
+    return simulationActionIcon(link, 'fas fa-users', 'Simuler comme PNJ');
   }
 
   function simulationTitle(result) {
@@ -478,8 +490,8 @@
       link.rel = 'noopener noreferrer';
       (card.querySelector('.toast-header') || card).append(link);
     }
-    link.textContent = `${result.icon || '⚪'} Simuler`;
     link.title = simulationTitle(result) + ' · Cliquer pour afficher dans WAI';
+    simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
     link.dataset.status = result.status || 'unknown';
     link.href = '#wai-simulation';
     link.target = '';
@@ -518,8 +530,8 @@
       const { attackLink } = attackRowTarget(row);
       (attackLink?.parentElement || row.querySelector('td') || row).append(link);
     }
-    link.textContent = `${result.icon || '⚪'} Simuler`;
     link.title = simulationTitle(result);
+    simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
     link.dataset.status = result.status || 'unknown';
     link.href = simulationLink(result, targetName);
     const { attackLink } = attackRowTarget(row);
@@ -589,6 +601,125 @@
     }
   }
 
+  function renderContextSimulation(container, result, className) {
+    let link = container.querySelector(`.${className}`);
+    if (!link) {
+      link = document.createElement('a');
+      link.className = `waar-sim-link ${className}`;
+      container.append(link);
+    }
+    link.dataset.status = result.status || 'unknown';
+    link.href = '#wai-simulation';
+    link.target = '';
+    link.rel = '';
+    link.title = simulationTitle(result) + ' · Cliquer pour afficher dans WAI';
+    link.onclick = event => {
+      event.preventDefault();
+      runInlineSimulation(container, result);
+    };
+    return simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
+  }
+
+  function combatCardTarget(card) {
+    if (!sourcePlayer) return null;
+    const data = parseCombat(card, sourcePlayer)?.data;
+    if (!data) return null;
+    const sourceId = Number(sourcePlayer.id);
+    const attackerId = Number(data.attaquant_id);
+    const defenderId = Number(data.defenseur_id);
+    const targetId = attackerId === sourceId ? defenderId : attackerId;
+    if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === sourceId) return null;
+    return {
+      targetId,
+      targetName: attackerId === sourceId ? data.defenseur : data.attaquant
+    };
+  }
+
+  function renderCombatSimulation(card, result) {
+    renderContextSimulation(card.querySelector('.toast-header') || card, result, 'waar-combat-sim-link');
+    card.dataset.waarCombatSimDone = '1';
+    delete card.dataset.waarCombatSimLoading;
+  }
+
+  async function decorateCombatCards(force = false) {
+    if (decoratingCombatCards || !sourcePlayer) return;
+    const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rc"]')]
+      .filter(card => force || (!card.dataset.waarCombatSimDone && !card.dataset.waarCombatSimLoading))
+      .map(card => ({ card, ...combatCardTarget(card) }))
+      .filter(entry => entry.targetId);
+    if (!entries.length) return;
+    decoratingCombatCards = true;
+    entries.forEach(({ card }) => { card.dataset.waarCombatSimLoading = '1'; });
+    try {
+      const requests = entries.map(({ targetId }) => ({
+        attacker_id: sourcePlayer.id,
+        target_id: targetId,
+        weather: sourceWeather?.current || 'clear'
+      }));
+      const response = await requestSimulations(requests);
+      for (const { card, targetId, targetName } of entries) {
+        renderCombatSimulation(card, response.results?.[`${sourcePlayer.id}:${targetId}`] || {
+          attacker_id: sourcePlayer.id,
+          target_id: targetId,
+          target: { id: targetId, name: targetName },
+          status: 'unknown',
+          icon: '⚪',
+          label: 'Simulation indisponible'
+        });
+      }
+    } catch (error) {
+      console.warn('[Waar Simulator — Rapports de combat]', error);
+      entries.forEach(({ card }) => { delete card.dataset.waarCombatSimLoading; });
+    } finally {
+      decoratingCombatCards = false;
+    }
+  }
+
+  function profileSimulationTarget() {
+    const targetId = profileId(location.pathname);
+    if (!targetId || !sourcePlayer || Number(targetId) === Number(sourcePlayer.id)) return null;
+    const profileLink = document.querySelector(`a[href*="/profil/${targetId}"]`);
+    const heading = document.querySelector('#contenu_connecte h1, #contenu_connecte h2, main h1, main h2, .cadre_waar h1, .cadre_waar h2');
+    const headingName = norm(heading?.textContent).replace(/^profil(?:\s+de)?\s*/i, '');
+    const targetName = norm(profileLink?.textContent) || headingName || `Joueur ${targetId}`;
+    const attackLink = document.querySelector(`a[href*="/attaquer/${targetId}"]`);
+    const container = attackLink?.parentElement || heading;
+    return container ? { targetId, targetName, container } : null;
+  }
+
+  async function decorateProfilePage(force = false) {
+    if (decoratingProfile || !sourcePlayer) return;
+    const target = profileSimulationTarget();
+    if (!target) return;
+    const { targetId, targetName, container } = target;
+    if (!force && (container.dataset.waarProfileSimDone || container.dataset.waarProfileSimLoading)) return;
+    decoratingProfile = true;
+    container.dataset.waarProfileSimLoading = '1';
+    try {
+      const response = await requestSimulations([{
+        attacker_id: sourcePlayer.id,
+        target_id: targetId,
+        weather: sourceWeather?.current || 'clear'
+      }]);
+      const result = response.results?.[`${sourcePlayer.id}:${targetId}`] || {
+        attacker_id: sourcePlayer.id,
+        target_id: targetId,
+        target: { id: targetId, name: targetName },
+        status: 'unknown',
+        icon: '⚪',
+        label: 'Simulation indisponible'
+      };
+      renderContextSimulation(container, result, 'waar-profile-sim-link');
+      container.dataset.waarProfileSimDone = '1';
+      delete container.dataset.waarProfileSimLoading;
+    } catch (error) {
+      console.warn('[Waar Simulator — Profil]', error);
+      delete container.dataset.waarProfileSimLoading;
+    } finally {
+      decoratingProfile = false;
+    }
+  }
+
   function scheduleDecoration() {
     window.clearTimeout(decorateTimer);
     decorateTimer = window.setTimeout(async () => {
@@ -597,6 +728,8 @@
       await decorateReportAcks();
       await decorateSpyCards(false);
       await decorateAttackPage(false);
+      await decorateCombatCards(false);
+      await decorateProfilePage(false);
     }, 120);
   }
 
@@ -1172,13 +1305,20 @@
   function installSimulationStyles() {
     const style = document.createElement('style');
     style.textContent = `
-      .waar-sim-link { margin-left:auto; padding:.18rem .48rem; border:1px solid rgba(255,255,255,.28); border-radius:999px;
-        color:inherit!important; background:rgba(0,0,0,.18); font-size:.78rem; font-weight:700; text-decoration:none!important; white-space:nowrap; }
-      .waar-sim-link:hover { background:rgba(255,255,255,.14); }
-      .waar-sim-link[data-status="unknown"] { opacity:.72; }
-      .waar-npc-sim-link { margin-left:.35rem; }
-      .waar-attack-sim-link { display:inline-block; margin-left:.35rem; vertical-align:middle; }
-      .waar-attack-npc-link { display:inline-block; vertical-align:middle; }
+      .waar-sim-link {
+        display:inline-flex!important; align-items:center; justify-content:center;
+        width:auto!important; min-width:0!important; margin-left:.35rem!important; padding:0!important;
+        border:0!important; border-radius:0!important; background:transparent!important;
+        color:var(--principale)!important; font-size:inherit!important; font-weight:400!important;
+        line-height:1!important; text-decoration:none!important; opacity:.72;
+        cursor:pointer; transition:opacity var(--ease,150ms ease);
+      }
+      .waar-sim-link:hover { background:transparent!important; opacity:1; }
+      .waar-sim-link[data-status="unknown"] { opacity:.52; }
+      .waar-sim-link > i { font-size:.75rem; line-height:1; }
+      .waar-npc-sim-link { color:var(--text-muted)!important; }
+      .waar-attack-sim-link,.waar-attack-npc-link { vertical-align:middle; }
+      .waar-profile-sim-link { margin-left:.4rem!important; }
       .wai-report-status { display:inline-flex; align-items:center; gap:.3rem; margin-left:.35rem; white-space:nowrap; }
       .wai-report-status i { font-size:.75rem; line-height:1; cursor:help; opacity:.72; transition:opacity var(--ease, 150ms ease); }
       .wai-report-status i:hover { opacity:1; }

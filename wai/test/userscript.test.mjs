@@ -299,13 +299,30 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   for (const link of inlineSimulationLinks) {
     assert.equal(link.getAttribute('href'), '#wai-simulation');
     assert.equal(link.target, '');
+    assert.ok(link.querySelector('.fa-crosshairs'));
+    assert.match(link.getAttribute('aria-label'), /Simul/i);
   }
   const npcSimulationLinks = [...window.document.querySelectorAll('.waar-npc-sim-link')];
   assert.ok(npcSimulationLinks.length > 0);
   for (const link of npcSimulationLinks) {
     assert.equal(link.getAttribute('href'), '#wai-simulation');
     assert.equal(link.target, '');
+    assert.ok(link.querySelector('.fa-users'));
+    assert.match(link.getAttribute('aria-label'), /PNJ/i);
   }
+  const combatSimulationLinks = [...window.document.querySelectorAll('.waar-combat-sim-link')];
+  assert.ok(combatSimulationLinks.length > 0);
+  for (const link of combatSimulationLinks) {
+    assert.equal(link.getAttribute('href'), '#wai-simulation');
+    assert.equal(link.target, '');
+    assert.ok(link.querySelector('.fa-crosshairs'));
+    assert.match(link.getAttribute('aria-label'), /Simul/i);
+  }
+  const combatSummaryRequests = simulationPayloads
+    .filter(payload => payload.mode === 'summary')
+    .flatMap(payload => payload.requests)
+    .filter(request => !Object.hasOwn(request, 'viewed_report_id'));
+  assert.ok(combatSummaryRequests.length > 0);
 
   assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 2);
   const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
@@ -354,12 +371,12 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   dom.window.close();
 });
 
-test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreur réseau', async () => {
+test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend après une erreur réseau', async () => {
   const attackHtml = `${idOnlyAccountMenu}<table><tbody><tr id="target-row">
     <td><a href="/profil/910001">Cible Fixture</a></td>
     <td><a href="/attaquer/910001">Attaquer</a></td>
   </tr></tbody></table>`;
-  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/attaquer', runScripts: 'outside-only' });
+  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only' });
   const { window } = dom;
   const store = new Map();
   let poll = null;
@@ -460,10 +477,18 @@ test('enrichit Attaquer, parcourt la pagination AJAX et reprend après une erreu
   const row = window.document.querySelector('#target-row');
   const link = row.querySelector('.waar-attack-sim-link');
   assert.equal(new URL(link.href).searchParams.get('weather'), 'clear');
+  assert.ok(link.querySelector('.fa-crosshairs'));
+  assert.match(link.getAttribute('aria-label'), /Simul/i);
   assert.ok(row.querySelector('.waar-attack-npc-link'));
+  await waitFor(() => row.querySelector('.waar-profile-sim-link'));
+  const profileLink = row.querySelector('.waar-profile-sim-link');
+  assert.equal(profileLink.getAttribute('href'), '#wai-simulation');
+  assert.ok(profileLink.querySelector('.fa-crosshairs'));
+  assert.match(profileLink.getAttribute('aria-label'), /Simul/i);
   await poll();
   assert.equal(row.querySelectorAll('.waar-attack-sim-link').length, 1);
   assert.equal(row.querySelectorAll('.waar-attack-npc-link').length, 1);
+  assert.equal(row.querySelectorAll('.waar-profile-sim-link').length, 1);
   assert.deepEqual(statusSourcePlayer, { id: 900001, name: null });
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
 
