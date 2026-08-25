@@ -17,11 +17,10 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 | `src/userscript.meta.js` | métadonnées Tampermonkey et dépendances verrouillées |
 | `src/runtime/` | sources modulaires du collecteur, du client, de l'UI et de l'orchestration |
 | `waar-wai-collector.user.js` | artefact assaini généré par `npm run build` |
-| `supabase/functions/` | ingestion, statut et simulation côté serveur |
-| `supabase/migrations/` | schéma append-only, contraintes, index et RLS |
-| `supabase/test/` et `supabase/functions/tests/` | contrats Node, pgTAP et intégration HTTP/DB |
+| `shared/simulation.js` | moteur de simulation commun au serveur actif et à la compatibilité historique |
 | `postgres/` et `compose.local.yaml` | schéma PostgreSQL autonome candidat et reconstruction locale |
 | `server/` | socle Node.js 24, TypeScript et Fastify candidat pour l'API autonome |
+| `supabase/` | implémentation historique conservée pour migration et compatibilité |
 | `test/` | build reproductible, distribution et non-régression DOM |
 
 Le userscript monolithique n'est plus une source d'édition. Toute évolution part de
@@ -118,7 +117,13 @@ npm test
 - `build:check` refuse toute édition manuelle ou artefact oublié ;
 - `deps:verify` vérifie la version et l'intégrité SRI de Chart.js ;
 - `check` regroupe ces gardes et les contrôles de syntaxe ;
-- `test` couvre build, DOM synthétique, simulation et contrats Supabase.
+- `test` couvre build, DOM synthétique, simulation, routage CI et contrats historiques ;
+- `check:userscript` et `test:userscript` isolent le livrable navigateur ;
+- `check:legacy` et `test:legacy` isolent la compatibilité Supabase.
+
+La CI classe les chemins modifiés avant de lancer les suites. Un changement limité
+au userscript ne démarre ni PostgreSQL, ni Fastify, ni la pile Docker. Le contrôle
+final `selective CI gate` reste présent sur chaque PR et chaque push de `main`.
 
 La pile Supabase complète nécessite Docker, Deno et la CLI Supabase. Voir
 [`supabase/README.md`](supabase/README.md).

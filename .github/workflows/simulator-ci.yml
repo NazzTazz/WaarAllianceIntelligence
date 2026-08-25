@@ -2,42 +2,60 @@ name: Simulator and WAI checks
 
 on:
   pull_request:
-    paths:
-      - "simulator/**"
-      - "wai/**"
-      - "ops/**"
-      - ".github/workflows/**"
-      - "AGENTS.md"
-      - "ARCHITECTURE-WAI.md"
-      - "CONTRIBUTING.md"
-      - "DEVELOPMENT-WORKFLOW.md"
-      - "TRANSVERSE-DECISIONS.md"
-      - "WAI-SIMULATOR-CONTRACT.md"
-      - "VPS-MIGRATION-ARCHITECTURE.md"
-      - ".github/workflows/simulator-ci.yml"
   push:
     branches:
       - main
-    paths:
-      - "simulator/**"
-      - "wai/**"
-      - "ops/**"
-      - ".github/workflows/**"
-      - "AGENTS.md"
-      - "ARCHITECTURE-WAI.md"
-      - "CONTRIBUTING.md"
-      - "DEVELOPMENT-WORKFLOW.md"
-      - "TRANSVERSE-DECISIONS.md"
-      - "WAI-SIMULATOR-CONTRACT.md"
-      - "VPS-MIGRATION-ARCHITECTURE.md"
-      - ".github/workflows/simulator-ci.yml"
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: classify changed components
+    runs-on: ubuntu-latest
+    outputs:
+      vectors: ${{ steps.classify.outputs.vectors }}
+      waar_sim: ${{ steps.classify.outputs.waar_sim }}
+      waar_lab: ${{ steps.classify.outputs.waar_lab }}
+      sim_stack: ${{ steps.classify.outputs.sim_stack }}
+      wai_userscript: ${{ steps.classify.outputs.wai_userscript }}
+      wai_legacy: ${{ steps.classify.outputs.wai_legacy }}
+      wai_postgres: ${{ steps.classify.outputs.wai_postgres }}
+      wai_server: ${{ steps.classify.outputs.wai_server }}
+      wai_ops: ${{ steps.classify.outputs.wai_ops }}
+      wai_stack: ${{ steps.classify.outputs.wai_stack }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test the change classifier
+        run: node --test wai/test/ci-changes.test.mjs
+      - name: Classify changed paths
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          changed_paths="$RUNNER_TEMP/changed-paths.txt"
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --name-only --diff-filter=ACMRT "$BASE_SHA" "$HEAD_SHA" > "$changed_paths"
+          else
+            git ls-tree -r --name-only "$HEAD_SHA" > "$changed_paths"
+          fi
+          classification=$(node wai/tools/classify-ci-changes.mjs < "$changed_paths")
+          printf '%s\n' "$classification" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Changed paths'
+            sed 's/^/- /' "$changed_paths"
+            echo
+            echo '### Selected groups'
+            printf '    %s\n' "$classification"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   vectors:
     name: canonical vectors
+    needs: changes
+    if: needs.changes.outputs.vectors == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,6 +69,8 @@ jobs:
 
   waar-sim:
     name: waar-sim build and tests
+    needs: changes
+    if: needs.changes.outputs.waar_sim == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -69,6 +89,8 @@ jobs:
 
   waar-lab:
     name: waar-lab build and tests
+    needs: changes
+    if: needs.changes.outputs.waar_lab == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -83,8 +105,20 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  sim-stack:
+    name: Simulator candidate Docker stack
+    needs: changes
+    if: needs.changes.outputs.sim_stack == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ops/sim/test-release-scripts.sh
+      - run: ops/sim/test-stack.sh
+
   wai:
-    name: WAI tests and checks
+    name: WAI userscript tests and checks
+    needs: changes
+    if: needs.changes.outputs.wai_userscript == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -98,11 +132,32 @@ jobs:
           cache-dependency-path: wai/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run check
-      - run: npm test
+      - run: npm run check:userscript
+      - run: npm run test:userscript
+
+  wai-legacy:
+    name: WAI legacy compatibility
+    needs: changes
+    if: needs.changes.outputs.wai_legacy == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wai/package-lock.json
+      - run: npm ci
+      - run: npm run check:legacy
+      - run: npm run test:legacy
 
   wai-postgres:
     name: WAI PostgreSQL 17 migrations
+    needs: changes
+    if: needs.changes.outputs.wai_postgres == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -113,6 +168,8 @@ jobs:
 
   wai-server:
     name: WAI Node 24 server
+    needs: changes
+    if: needs.changes.outputs.wai_server == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -144,10 +201,56 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-  wai-stack:
-    name: WAI candidate Docker stack
+  wai-ops:
+    name: WAI release and gateway scripts
+    needs: changes
+    if: needs.changes.outputs.wai_ops == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: ops/wai/test-release-scripts.sh
+
+  wai-stack:
+    name: WAI candidate Docker stack
+    needs: changes
+    if: needs.changes.outputs.wai_stack == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - run: ops/wai/test-stack.sh
+
+  ci-gate:
+    name: selective CI gate
+    if: always()
+    needs:
+      - changes
+      - vectors
+      - waar-sim
+      - waar-lab
+      - sim-stack
+      - wai
+      - wai-legacy
+      - wai-postgres
+      - wai-server
+      - wai-ops
+      - wai-stack
+    runs-on: ubuntu-latest
+    env:
+      NEEDS_JSON: ${{ toJSON(needs) }}
+    steps:
+      - name: Require every selected job to succeed
+        run: |
+          node <<'NODE'
+          const needs = JSON.parse(process.env.NEEDS_JSON);
+          const failed = Object.entries(needs)
+            .filter(([, value]) => !['success', 'skipped'].includes(value.result))
+            .map(([name, value]) => name + '=' + value.result);
+          if (failed.length) {
+            console.error('Selected CI jobs failed: ' + failed.join(', '));
+            process.exit(1);
+          }
+          const executed = Object.entries(needs)
+            .filter(([name, value]) => name !== 'changes' && value.result === 'success')
+            .map(([name]) => name);
+          console.log(executed.length ? 'Validated: ' + executed.join(', ') : 'No heavy CI job was required.');
+          NODE

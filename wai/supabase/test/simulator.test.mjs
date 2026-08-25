@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { npcComposition, simulateSpy } from "../functions/waar-simulate/simulator.js";
+import { npcComposition, simulateSpy } from "../../shared/simulation.js";
 
 test("la composition PNJ conserve exactement la population", () => {
   assert.deepEqual(npcComposition(101), { soldats: 61, lanciers: 30, archers: 0, chevaliers: 10 });

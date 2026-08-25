@@ -16,12 +16,15 @@
 5. **Dépendances runtime distantes** — Chart.js est verrouillé et protégé par SRI,
    mais reste chargé depuis un CDN ; les fonctions Deno utilisent aussi des imports
    npm distants.
-6. **Duplication du calcul de combat** — l'API et le front public appliquent les
-   mêmes vecteurs sans partager encore un paquet runtime unique.
+6. **Duplication du calcul de combat public** — Fastify et la compatibilité
+   Supabase partagent désormais `shared/simulation.js`, mais l'interface publique
+   applique encore les mêmes vecteurs sans paquet runtime commun.
 
 ## Dette remboursée
 
 - le userscript est découpé par responsabilité dans `src/runtime/` ;
+- le moteur serveur canonique est sorti de l'arborescence Supabase historique ;
+- la CI sélectionne les suites selon les composants réellement modifiés ;
 - sa génération est déterministe et contrôlée par le build, les tests et la CI ;
 - schéma, migrations, RLS et trois Edge Functions sont reproductibles ;
 - auth, cloisonnement, concurrence, idempotence, conflits et rollback sont testés

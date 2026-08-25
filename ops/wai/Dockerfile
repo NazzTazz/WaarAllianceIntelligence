@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY wai/server/tsconfig.json wai/server/tsconfig.build.json ./
 COPY wai/server/src ./src
-COPY wai/supabase/functions/waar-simulate/simulator.js /app/wai/supabase/functions/waar-simulate/simulator.js
+COPY wai/shared/simulation.js /app/wai/shared/simulation.js
 RUN npm run build
 
 FROM node:24.19.0-bookworm-slim AS runtime
@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --ignore-scripts
 
 COPY --from=build --chown=node:node /app/wai/server/dist ./dist
-COPY --from=build --chown=node:node /app/wai/supabase /app/wai/supabase
+COPY --from=build --chown=node:node /app/wai/shared /app/wai/shared
 
 USER node
 EXPOSE 3000

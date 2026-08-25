@@ -18,6 +18,7 @@ Waar. Voir `PROJECT-BOUNDARIES.md`.
 |---|---|---|
 | wai/src/ | Sources modulaires du userscript WAI : collecte, enrichissement de l'interface et construction des requêtes | Assemblées en userscript |
 | wai/waar-wai-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
+| wai/shared/ | Moteur de simulation serveur canonique, indépendant du backend historique | Importé par Fastify et les gardes de compatibilité |
 | wai/server/ et wai/postgres/ | API WAI : registration, ingestion, statut et simulation | VPS PostgreSQL/Fastify |
 | simulator/waar-sim/ | Interface publique du simulateur | Vercel |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
@@ -55,6 +56,8 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - `PROJECT-BOUNDARIES.md` définit le périmètre et l'indépendance du projet.
 - Les règles dérivées du moteur Waar constituent une référence externe datée ; elles ne sont ni du code WAI ni une dépendance de disponibilité.
 - `wai/server/` et `wai/postgres/` sont les implémentations serveur actives.
+- `wai/shared/simulation.js` est le moteur canonique consommé par le serveur ;
+  `wai/supabase/` n'en conserve qu'un adaptateur de compatibilité historique.
 - simulator/waar-sim/ est l'implémentation publique côté navigateur.
 - Les vecteurs de simulator/ et les tests associés protègent leur cohérence.
 - Le preset « Moteur actuel Symfony » du laboratoire reproduit la courbe vérifiée ; les autres presets restent expérimentaux et ne sont pas des sources métier.
@@ -82,4 +85,6 @@ Les vérifications minimales sont :
 - vecteurs communs et tests de contrat ;
 - absence de secrets et de données réelles dans le dépôt.
 
-La CI GitHub exécute les contrôles adaptés aux chemins modifiés.
+La CI GitHub classe les chemins modifiés, exécute uniquement les contrôles des
+composants concernés et publie un contrôle final stable pour la protection de
+`main`. Les tags de release conservent volontairement la vérification complète.
