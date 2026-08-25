@@ -199,12 +199,14 @@ $static_domain {
   encode zstd gzip
   root * /data/static/current
   handle /wai/waar-wai-collector.meta.js {
+    uri strip_prefix /wai
     header Content-Type "text/x-userscript-meta; charset=utf-8"
     header Cache-Control "no-cache"
     header Access-Control-Allow-Origin "*"
     file_server
   }
   handle /wai/waar-wai-collector.user.js {
+    uri strip_prefix /wai
     header Content-Type "text/javascript; charset=utf-8"
     header Cache-Control "no-cache"
     header Access-Control-Allow-Origin "*"
