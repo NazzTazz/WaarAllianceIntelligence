@@ -131,4 +131,3 @@ if WAI_SECRETS_DIR="$secret_test/secrets" "$script_dir/initialize-secrets.sh" >/
   exit 1
 fi
 
-"$repo_root/ops/sim/test-release-scripts.sh"

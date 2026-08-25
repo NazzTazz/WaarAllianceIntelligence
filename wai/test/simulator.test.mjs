@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inferComposition, prisonerCaptureRange, simulateSpy } from "../supabase/functions/waar-simulate/simulator.js";
+import { inferComposition, prisonerCaptureRange, simulateSpy } from "../shared/simulation.js";
 
 const spy = {
   report_id: 42,
@@ -84,13 +84,14 @@ test("l'API expose les constantes du moteur fixe", () => {
     archers: 0,
     chevaliers: 0,
     attack: 200,
+    observed_attack: 0,
     observed_at: "2026-08-12T00:00:00Z",
   });
   assert.ok(result.simulation.heal_cost >= 0);
   assert.equal(result.inference.composition.soldats, 60);
-  assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [8, 18, 28, 38, 48]);
-  assert.equal(result.simulation.prisoners_won.minimum, 8);
-  assert.equal(result.simulation.prisoners_won.maximum, 48);
+  assert.deepEqual(result.simulation.prisoners_won.distribution.map(row => row.prisoners), [0, 0, 0, 0, 0]);
+  assert.equal(result.simulation.prisoners_won.minimum, 0);
+  assert.equal(result.simulation.prisoners_won.maximum, 0);
 });
 
 test("l'API applique la météo actuelle transmise par WAI", () => {

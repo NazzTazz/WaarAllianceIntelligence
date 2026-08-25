@@ -11,7 +11,7 @@ import {
   validateSimulationRequests,
   validateStatusRequest,
 } from "../functions/_shared/contracts.js";
-import { inferComposition, simulateSpy } from "../functions/waar-simulate/simulator.js";
+import { inferComposition, simulateSpy } from "../../shared/simulation.js";
 
 const request = (authorization) => new Request("https://example.invalid", {
   headers: authorization ? { authorization } : {},

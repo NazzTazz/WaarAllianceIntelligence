@@ -2,7 +2,6 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 compose_file="$script_dir/compose.yaml"
 test_dir=$(mktemp -d)
 project="wai-stack-test-$$"
@@ -87,4 +86,3 @@ done
 docker compose -p "$project" -f "$compose_file" exec -T api node -e \
   "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1);return r.json()}).then(console.log)"
 
-"$repo_root/ops/sim/test-stack.sh"

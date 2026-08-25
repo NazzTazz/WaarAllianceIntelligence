@@ -3,7 +3,7 @@ import type { QueryResultRow } from "pg";
 
 // Canonical plain-JavaScript engine shared with Supabase and simulator scenarios.
 // @ts-expect-error The executable canonical engine intentionally has no TypeScript declaration.
-import { simulateSpy } from "../../supabase/functions/waar-simulate/simulator.js";
+import { simulateSpy } from "../../shared/simulation.js";
 import { resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError, ForbiddenScopeError } from "./errors.ts";
