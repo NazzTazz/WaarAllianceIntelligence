@@ -3,7 +3,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.19';
+  const CLIENT_VERSION = '3.0.0-rc.20';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -18,6 +18,8 @@
   let collecting = false;
   let decorating = false;
   let decoratingAttackRows = false;
+  let decoratingCombatCards = false;
+  let decoratingProfile = false;
   let decorateTimer = null;
   let sourcePlayer = null;
   let sourceAlliance = null;

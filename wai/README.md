@@ -1,4 +1,4 @@
-# Waar Alliance Intelligence 3.0 RC0.18
+# Waar Alliance Intelligence 3.0 RC0.20
 
 Le serveur actif est l’API Fastify/PostgreSQL autonome déployée sur le VPS.
 Son schéma, son runner et sa pile locale sont documentés dans
@@ -6,7 +6,7 @@ Son schéma, son runner et sa pile locale sont documentés dans
 
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
-enrichit le Journal ainsi que la page « Attaquer » avec le simulateur.
+enrichit le Journal, les profils joueur et la page « Attaquer » avec le simulateur.
 
 Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 
@@ -88,7 +88,15 @@ Les rapports et cibles reçoivent des indicateurs intégrés au style de Waar :
 - prise en compte confirmée par l'ingest ;
 - renseignement personnel ou communautaire plus récent ;
 - composition connue ou inférée ;
-- lien de simulation standard ou PNJ.
+- action compacte de simulation sur les rapports d'espionnage et de combat, les
+  profils joueur et la page « Attaquer » ;
+- action PNJ compacte lorsqu'une simulation par population est disponible.
+
+Les actions de simulation sont affichées comme des icônes Font Awesome de la même
+échelle que les indicateurs de rapport, avec un intitulé accessible et une infobulle.
+Les rapports de combat et les profils utilisent l'intelligence WAI courante de la
+cible ; l'identifiant d'un combat n'est pas traité comme un identifiant de rapport
+d'espionnage.
 
 Le panneau global affiche l'état de synchronisation, le joueur, l'alliance, la
 fraîcheur des données, les volumes d'observations et les versions client/API. Les
