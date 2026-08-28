@@ -150,10 +150,28 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
         event_id: "army:status",
         kind: "army",
         observed_at: observedAt,
-        data: { soldats: 10, attaque: 20, defense: 30, barracks_multiplier: 1.03 }
+        data: {
+          soldats: 4,
+          lanciers: 3,
+          archers: 2,
+          chevaliers: 1,
+          attaque: 999_999,
+          defense: 888_888,
+          moral: 110,
+          boosted: true,
+          barracks_multiplier: 1.05
+        }
       }
     ]));
     assert.equal(reports.statusCode, 200, reports.body);
+    const storedPower = await admin.query<{ attaque: string; defense: string }>(
+      "select attaque, defense from public.army_snapshots_v2 where event_id = $1",
+      [`${playerId}:army:status`]
+    );
+    assert.deepEqual(
+      { attaque: Number(storedPower.rows[0]?.attaque), defense: Number(storedPower.rows[0]?.defense) },
+      { attaque: 554, defense: 444 }
+    );
 
     const statusBody = {
       schema_version: 1,
@@ -203,6 +221,8 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     });
     assert.equal(detail.statusCode, 200, detail.body);
     assert.equal(detail.json().detail.period.timeZone, "Europe/Paris");
+    assert.equal(detail.json().detail.army.at(-1).offense, 554);
+    assert.equal(detail.json().detail.army.at(-1).defense, 444);
     assert.match(detail.json().detail.combats[0].bucket, /^\d{4}-\d{2}-\d{2}T\d{2}:00$/);
     assert.equal(detail.json().detail.combatEvents[0].losses, 3);
 
