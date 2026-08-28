@@ -202,7 +202,11 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
         archers: simulatedAttacker.archers,
         chevaliers: simulatedAttacker.chevaliers,
         attack: simulatedAttacker.attack,
-        observed_at: simulatedAttacker.observed_at
+        observed_at: simulatedAttacker.observed_at,
+        moral: simulatedAttacker.moral,
+        boosted: simulatedAttacker.boosted,
+        barracks_level: simulatedAttacker.barracks_level,
+        barracks_multiplier: simulatedAttacker.barracks_multiplier
       } : null;
       const latestEvidence = targetCombats[0] ?? null;
       const newer = item.viewedReportId !== null && Number(spy.report_id) > item.viewedReportId ? {

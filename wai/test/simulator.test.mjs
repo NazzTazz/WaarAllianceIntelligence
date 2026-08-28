@@ -86,6 +86,10 @@ test("l'API expose les constantes du moteur fixe", () => {
     attack: 200,
     observed_attack: 0,
     observed_at: "2026-08-12T00:00:00Z",
+    moral: null,
+    boosted: false,
+    barracks_level: null,
+    barracks_multiplier: 1,
   });
   assert.ok(result.simulation.heal_cost >= 0);
   assert.equal(result.inference.composition.soldats, 60);
@@ -123,4 +127,48 @@ test("l'API propose des compositions-types quand aucun combat n'est disponible",
   assert.equal(result.inference.hypotheses[0].composition.lanciers, 25);
   assert.equal(result.simulation.composition_hypotheses.length, 5);
   assert.ok(result.simulation.composition_hypotheses.some(candidate => candidate.label === "Chevaliers dominants"));
+});
+
+test("le backend applique les modificateurs connus et ne dérive la caserne que de son niveau connu", () => {
+  const known = simulateSpy({
+    spy,
+    army: {
+      ...army,
+      lanciers: 0,
+      archers: 10,
+      moral: 110,
+      boosted: true,
+      barracks_level: 10,
+      barracks_multiplier: 1,
+    },
+    combats: [combat],
+    attacker: { id: 123, name: "Nazz" },
+  });
+
+  assert.equal(known.simulation.attacker_attack, 1425);
+  assert.equal(known.attacker.moral, 110);
+  assert.equal(known.attacker.boosted, true);
+  assert.equal(known.attacker.barracks_level, 10);
+  assert.equal(known.attacker.barracks_multiplier, 1.08);
+
+  const unknown = simulateSpy({
+    spy,
+    army: {
+      ...army,
+      lanciers: 0,
+      archers: 10,
+      moral: null,
+      boosted: false,
+      barracks_level: null,
+      barracks_multiplier: null,
+    },
+    combats: [combat],
+    attacker: { id: 123, name: "Nazz" },
+  });
+
+  assert.equal(unknown.simulation.attacker_attack, 600);
+  assert.equal(unknown.attacker.moral, null);
+  assert.equal(unknown.attacker.boosted, false);
+  assert.equal(unknown.attacker.barracks_level, null);
+  assert.equal(unknown.attacker.barracks_multiplier, 1);
 });

@@ -1,5 +1,8 @@
 export const UNIT_KEYS = ["soldats", "lanciers", "archers", "chevaliers"];
 
+export const BARRACKS_BASE_ATTACK = 1.03;
+export const BARRACKS_ATTACK_PER_LEVEL = 0.005;
+
 export const UNIT_STATS = Object.freeze({
   soldats: Object.freeze({ attack: 6, defense: 6, cost: 10 }),
   lanciers: Object.freeze({ attack: 20, defense: 50, cost: 70 }),
@@ -188,6 +191,27 @@ export function moralFactor(moral) {
   return 1;
 }
 
+export function playerMoralFactor(moral) {
+  const numeric = Number(moral);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric / 100 : 1;
+}
+
+function optionalNonNegativeInteger(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
+}
+
+export function barracksFactor(army) {
+  const exactMultiplier = Number(army?.barracks_multiplier);
+  if (Number.isFinite(exactMultiplier) && exactMultiplier > 1) return exactMultiplier;
+
+  const level = optionalNonNegativeInteger(army?.barracks_level);
+  if (level !== null) return BARRACKS_BASE_ATTACK + level * BARRACKS_ATTACK_PER_LEVEL;
+
+  return Number.isFinite(exactMultiplier) && exactMultiplier >= 1 ? exactMultiplier : 1;
+}
+
 export function simulateSpy({
   spy, army, mine = null, combats, attacker = { id: null, name: "Attaquant" }, weather = "clear",
   defenderMode = "intelligence", defenderPopulation = null,
@@ -220,6 +244,10 @@ export function simulateSpy({
       soldats: nonNegative(army.soldats), lanciers: nonNegative(army.lanciers),
       archers: nonNegative(army.archers), chevaliers: nonNegative(army.chevaliers),
       attack: null, observed_attack: nonNegative(army.attaque), observed_at: army.observed_at,
+      moral: Number.isFinite(Number(army.moral)) && Number(army.moral) > 0 ? Number(army.moral) : null,
+      boosted: army.boosted === true,
+      barracks_level: optionalNonNegativeInteger(army.barracks_level),
+      barracks_multiplier: barracksFactor(army),
     } : null,
   };
 
@@ -243,12 +271,8 @@ export function simulateSpy({
     archers: nonNegative(army.archers),
     chevaliers: nonNegative(army.chevaliers),
   };
-  const attackerMoral = Number.isFinite(Number(army.moral)) && Number(army.moral) > 0
-    ? Number(army.moral) / 100
-    : 1;
-  const attackerBonus = Number.isFinite(Number(army.barracks_multiplier)) && Number(army.barracks_multiplier) > 0
-    ? Number(army.barracks_multiplier)
-    : 1;
+  const attackerMoral = playerMoralFactor(army.moral);
+  const attackerBonus = barracksFactor(army);
   const attackerBoost = army.boosted === true ? 2 : 1;
   const defenderMoral = moralFactor(spy.moral);
   const attackerDefense = compositionDefense(attackerComposition, attackerMoral, attackerBoost);
