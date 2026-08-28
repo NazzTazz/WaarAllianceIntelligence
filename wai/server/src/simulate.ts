@@ -106,44 +106,54 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
                 soldats, lanciers, archers, chevaliers, attaque, defense, moral,
                 boosted, barracks_level, barracks_multiplier
            from public.army_snapshots_v2
-          where source_player_id = $1 and alliance_key = $2
+          where source_player_id = $1
           order by observed_at desc limit 1`,
-        [attackerId, allianceKey]
+        [attackerId]
       ),
       database.query<DataRow>(
         `select source_player_id, alliance_key, observed_at, production_h, production_prisonniers_h
            from public.mine_snapshots_v2
-          where source_player_id = $1 and alliance_key = $2
+          where source_player_id = $1
           order by observed_at desc limit 1`,
-        [attackerId, allianceKey]
+        [attackerId]
       ),
       database.query<PlayerRow>(
         `select source_player_id, alliance_key, source_player_name, observed_at
            from public.raw_events_v2
-          where source_player_id = $1 and alliance_key = $2 and source_player_name is not null
+          where source_player_id = $1 and source_player_name is not null
           order by observed_at desc limit 1`,
-        [attackerId, allianceKey]
+        [attackerId]
       ),
       database.query<SpyRow>(
-        `select source_player_id, alliance_key, report_id, cible, cible_id, or_cible,
+        `select distinct on (report_id)
+                source_player_id, alliance_key, report_id, cible, cible_id, or_cible,
                 population, glwaare, moral, occurred_at, observed_at
            from public.spy_reports_v2
-          where alliance_key = $1 and cible_id = any($2::bigint[])
-          order by report_id desc limit 2000`,
-        [allianceKey, targetIds]
+          where cible_id = any($3::bigint[])
+            and (source_player_id = $1 or alliance_key = $2 or cible_id = $1)
+          order by report_id desc,
+                   case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
+                   observed_at desc
+          limit 2000`,
+        [attackerId, allianceKey, targetIds]
       ),
       database.query<CombatRow>(
-        `select source_player_id, alliance_key, report_id, occurred_at, observed_at,
+        `select distinct on (report_id)
+                source_player_id, alliance_key, report_id, occurred_at, observed_at,
                 attaquant_id, defenseur_id,
                 pertes_attaquant_soldats, pertes_attaquant_lanciers,
                 pertes_attaquant_archers, pertes_attaquant_chevaliers,
                 pertes_defenseur_soldats, pertes_defenseur_lanciers,
                 pertes_defenseur_archers, pertes_defenseur_chevaliers
            from public.combat_reports_v2
-          where alliance_key = $1
-            and (attaquant_id = any($2::bigint[]) or defenseur_id = any($2::bigint[]))
-          order by report_id desc limit 2000`,
-        [allianceKey, targetIds]
+          where (attaquant_id = any($3::bigint[]) or defenseur_id = any($3::bigint[]))
+            and (source_player_id = $1 or alliance_key = $2
+              or attaquant_id = $1 or defenseur_id = $1)
+          order by report_id desc,
+                   case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
+                   observed_at desc
+          limit 2000`,
+        [attackerId, allianceKey, targetIds]
       )
     ]);
 
@@ -167,7 +177,7 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
           target_id: item.targetId,
           status: "unknown",
           icon: "⚪",
-          label: "Aucun espionnage partagé dans cette alliance"
+          label: "Aucun espionnage accessible"
         }];
       }
       const targetCombats = combats.rows.filter((row) =>

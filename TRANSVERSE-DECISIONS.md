@@ -1,5 +1,20 @@
 # Décisions transversales WAI
 
+## 2026-08-28 — Propriété personnelle et partage d'alliance des rapports
+
+Statut : décidé.
+
+- Un RE ou RC personnel reste accessible à son collecteur après tout changement
+  d'alliance.
+- Un joueur impliqué dans un rapport peut y accéder indépendamment du scope dans
+  lequel il a été collecté.
+- Le scope actif borne uniquement le partage entre alliés et l'ingestion des
+  nouvelles observations.
+- Une installation ne conserve qu'un scope actif par joueur ; l'enregistrement
+  d'une nouvelle alliance remplace le précédent.
+- Le `alliance_key` historique d'un rapport n'est jamais réécrit : rejoindre une
+  alliance ne lui transmet aucun historique issu d'un autre scope.
+
 ## 2026-08-14 — Indépendance de WAI vis-à-vis de Waar
 
 Statut : décidé.

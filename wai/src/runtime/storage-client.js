@@ -62,6 +62,12 @@
         const token = await credentialToken();
         const response = await registerInstallation(token, player, alliance);
         if (response.alliance_key !== allianceKey) throw new Error('Scope WAI incohérent');
+        const playerScopePrefix = `${player.id}:`;
+        for (const registeredScope of registeredScopes) {
+          if (registeredScope.startsWith(playerScopePrefix) && registeredScope !== scopeKey) {
+            registeredScopes.delete(registeredScope);
+          }
+        }
         registeredScopes.add(scopeKey);
         return allianceKey;
       })();

@@ -385,6 +385,8 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   let simulationRequests = 0;
   let statusFails = false;
   let statusSourcePlayer = null;
+  let activeAllianceHtml = allianceHtml.replace(accountMenu, idOnlyAccountMenu);
+  const registrationKeys = [];
   window.console.warn = () => {};
   window.Chart = class { destroy() {} };
   window.setInterval = callback => (poll = callback, 0);
@@ -398,6 +400,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
         const allianceKey = payload.source_alliance.id
           ? `id:${payload.source_alliance.id}`
           : `solo:${payload.source_player.id}`;
+        registrationKeys.push(allianceKey);
         queueMicrotask(() => options.onload({
           status: 200,
           responseText: JSON.stringify({ ok: true, registered: true, alliance_key: allianceKey }),
@@ -457,7 +460,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   window.fetch = async input => {
     const url = new URL(String(input), window.location.origin);
     if (url.pathname.includes('/plus_rm')) plusRequests += 1;
-    const html = url.pathname === '/alliance' ? allianceHtml.replace(accountMenu, idOnlyAccountMenu)
+    const html = url.pathname === '/alliance' ? activeAllianceHtml
       : url.pathname === '/armee' ? armyHtml.replace(accountMenu, idOnlyAccountMenu)
         : url.pathname === '/mine' ? mineHtml.replace(accountMenu, idOnlyAccountMenu)
           : url.pathname === '/meteo' ? weatherHtml.replace(accountMenu, idOnlyAccountMenu)
@@ -491,6 +494,17 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   assert.equal(row.querySelectorAll('.waar-profile-sim-link').length, 1);
   assert.deepEqual(statusSourcePlayer, { id: 900001, name: null });
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
+  assert.deepEqual(registrationKeys, ['id:900002']);
+
+  activeAllianceHtml = idOnlyAccountMenu;
+  await poll();
+  await waitFor(() => registrationKeys.length === 2);
+  assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001']);
+
+  activeAllianceHtml = allianceHtml.replace(accountMenu, idOnlyAccountMenu);
+  await poll();
+  await waitFor(() => registrationKeys.length === 3);
+  assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001', 'id:900002']);
 
   statusFails = true;
   await poll();

@@ -70,9 +70,13 @@ pas mélangé à la bascule.
 ## 4. Authentification et autorisation
 
 Le Bearer WAI reste un jeton opaque. L'API calcule son empreinte SHA-256 et ne
-stocke ni ne journalise jamais le jeton brut. Chaque requête authentifiée reste
-bornée au périmètre `(source_player_id, alliance_key)` autorisé par les tables de
-credentials et de scopes.
+stocke ni ne journalise jamais le jeton brut. Pour un joueur donné, chaque
+installation possède un unique scope actif, remplacé lors d'un changement
+d'alliance. Ce scope autorise l'ingestion et le partage dans l'alliance courante ;
+il ne retire jamais au joueur l'accès aux rapports qu'il a personnellement
+collectés ou dans lesquels il est impliqué. Les rapports conservent leur
+`alliance_key` d'origine et ne deviennent pas rétroactivement visibles au nouveau
+scope.
 
 La base n'est pas une API publique. Elle utilise au minimum deux rôles :
 

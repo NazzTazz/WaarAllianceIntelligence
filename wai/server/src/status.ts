@@ -110,18 +110,18 @@ async function evolutionDetail(database: Database, request: StatusRequest) {
     database.query<ArmyRow>(
       `select observed_at, attaque, defense
          from public.army_snapshots_v2
-        where source_player_id = $1 and alliance_key = $2 and observed_at >= $3
+        where source_player_id = $1 and observed_at >= $2
         order by observed_at asc
         limit 2000`,
-      [request.playerId, request.allianceKey, since]
+      [request.playerId, since]
     ),
     database.query<MineRow>(
       `select observed_at, production_h, taxes, production_prisonniers_h, pertes_prisonniers_h
          from public.mine_snapshots_v2
-        where source_player_id = $1 and alliance_key = $2 and observed_at >= $3
+        where source_player_id = $1 and observed_at >= $2
         order by observed_at asc
         limit 2000`,
-      [request.playerId, request.allianceKey, since]
+      [request.playerId, since]
     ),
     database.query<CombatRow>(
       `select report_id, occurred_at, observed_at, resultat_source,
@@ -131,10 +131,10 @@ async function evolutionDetail(database: Database, request: StatusRequest) {
               pertes_defenseur_soldats, pertes_defenseur_lanciers,
               pertes_defenseur_archers, pertes_defenseur_chevaliers
          from public.combat_reports_v2
-        where source_player_id = $1 and alliance_key = $2 and observed_at >= $3
+        where source_player_id = $1 and observed_at >= $2
         order by observed_at asc
         limit 2000`,
-      [request.playerId, request.allianceKey, since]
+      [request.playerId, since]
     )
   ]);
   const armyHistory = armyPoints(army.rows);
@@ -215,8 +215,8 @@ async function persistKnowledge(
 async function counts(database: Database, request: StatusRequest) {
   const result = await database.query<CountRow>(
     `select
-       (select count(*) from public.spy_reports_v2 where source_player_id = $1 and alliance_key = $2) as player_spy,
-       (select count(*) from public.combat_reports_v2 where source_player_id = $1 and alliance_key = $2) as player_combat,
+       (select count(*) from public.spy_reports_v2 where source_player_id = $1) as player_spy,
+       (select count(*) from public.combat_reports_v2 where source_player_id = $1) as player_combat,
        (select count(*) from public.spy_reports_v2 where alliance_key = $2) as alliance_spy,
        (select count(*) from public.combat_reports_v2 where alliance_key = $2) as alliance_combat,
        (select count(*) from public.spy_reports_v2) as global_spy,
@@ -239,14 +239,14 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
     counts(database, request),
     database.query<ArmyRow>(
       `select observed_at, attaque, defense from public.army_snapshots_v2
-        where source_player_id = $1 and alliance_key = $2 order by observed_at desc limit 500`,
-      [request.playerId, request.allianceKey]
+        where source_player_id = $1 order by observed_at desc limit 500`,
+      [request.playerId]
     ),
     database.query<MineRow>(
       `select observed_at, production_h, taxes, production_prisonniers_h, pertes_prisonniers_h
          from public.mine_snapshots_v2
-        where source_player_id = $1 and alliance_key = $2 order by observed_at desc limit 500`,
-      [request.playerId, request.allianceKey]
+        where source_player_id = $1 order by observed_at desc limit 500`,
+      [request.playerId]
     ),
     database.query<CombatRow>(
       `select report_id, occurred_at, observed_at, resultat_source,
@@ -256,8 +256,8 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
               pertes_defenseur_soldats, pertes_defenseur_lanciers,
               pertes_defenseur_archers, pertes_defenseur_chevaliers
          from public.combat_reports_v2
-        where source_player_id = $1 and alliance_key = $2 order by observed_at desc limit 1000`,
-      [request.playerId, request.allianceKey]
+        where source_player_id = $1 order by observed_at desc limit 1000`,
+      [request.playerId]
     )
   ]);
 
@@ -270,10 +270,10 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
   if (armyConfirmedAt && !request.armyObservedAt) {
     const recentCombat = await database.query(
       `select 1 from public.combat_reports_v2
-        where alliance_key = $1 and observed_at > $2
-          and (attaquant_id = $3 or defenseur_id = $3)
+        where observed_at > $1
+          and (attaquant_id = $2 or defenseur_id = $2)
         limit 1`,
-      [request.allianceKey, armyConfirmedAt, request.playerId]
+      [armyConfirmedAt, request.playerId]
     );
     if (recentCombat.rowCount === 1) {
       armyKnowledge = {
