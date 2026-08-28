@@ -165,7 +165,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
           defense: 888_888,
           moral: 110,
           boosted: true,
-          barracks_multiplier: 1.05
+          barracks_level: 4
         }
       }
     ]));
@@ -248,6 +248,11 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     assert.equal(simulationResult.attacker.name, "Joueur Fixture");
     assert.equal(simulationResult.intelligence.newer.origin, "personal");
     assert.equal(simulationResult.intelligence.composition.origin, "combat_reports");
+    assert.equal(simulationResult.simulation.attacker_attack, 1279);
+    assert.equal(simulationResult.attacker.moral, 110);
+    assert.equal(simulationResult.attacker.boosted, true);
+    assert.equal(simulationResult.attacker.barracks_level, 4);
+    assert.equal(simulationResult.attacker.barracks_multiplier, 1.05);
 
     const nextAllianceId = allianceId + 1;
     const switched = await app.inject({
@@ -367,6 +372,15 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     const allianceShared = await simulate(token, playerId, 900010);
     assert.equal(allianceShared.statusCode, 200, allianceShared.body);
     assert.equal(allianceShared.json().results[`${playerId}:900010`].source_spy_report_id, 9910004);
+
+    const unknownModifiers = await simulate(allyToken, allyPlayerId, 900010);
+    assert.equal(unknownModifiers.statusCode, 200, unknownModifiers.body);
+    const unknownModifierResult = unknownModifiers.json().results[`${allyPlayerId}:900010`];
+    assert.equal(unknownModifierResult.simulation.attacker_attack, 60);
+    assert.equal(unknownModifierResult.attacker.moral, null);
+    assert.equal(unknownModifierResult.attacker.boosted, false);
+    assert.equal(unknownModifierResult.attacker.barracks_level, null);
+    assert.equal(unknownModifierResult.attacker.barracks_multiplier, 1);
     const involvedSpy = await simulate(token, playerId, playerId);
     assert.equal(involvedSpy.statusCode, 200, involvedSpy.body);
     assert.equal(involvedSpy.json().results[`${playerId}:${playerId}`].source_spy_report_id, 9910020);
