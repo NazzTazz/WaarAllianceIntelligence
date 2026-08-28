@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createIngestBatch, observedPlayerName, validateIngestEnvelope } from "./ingest-contract.ts";
+import { createIngestBatch, observedPlayerName, rawArmyPower, validateIngestEnvelope } from "./ingest-contract.ts";
 
 test("ingest validates the v2 envelope and keeps the historical alliance scope", () => {
   const alliance = validateIngestEnvelope({
@@ -32,6 +32,39 @@ test("display-name metadata never fabricates the Joueur <id> fallback", () => {
   assert.equal(observedPlayerName("Joueur 958"), null);
   assert.equal(observedPlayerName("Joueur\u202f958"), null);
   assert.equal(observedPlayerName("Tristan"), "Tristan");
+});
+
+test("raw army power is frozen from composition without contextual modifiers", () => {
+  const composition = {
+    soldats: 4,
+    lanciers: 3,
+    archers: 2,
+    chevaliers: 1,
+    attaque: 999_999,
+    defense: 888_888,
+    weather: "thunderstorm",
+    moral: 110,
+    boosted: true,
+    barracks_multiplier: 1.05
+  };
+  assert.deepEqual(rawArmyPower(composition), { attaque: 554, defense: 444 });
+
+  const envelope = validateIngestEnvelope({
+    schema_version: 2,
+    source_player: { id: 958, name: "Tristan" },
+    source_alliance: { id: 42, name: "Fixture" },
+    events: [{
+      event_id: "army:raw-power",
+      kind: "army",
+      observed_at: "2026-08-14T12:00:00Z",
+      data: composition
+    }]
+  });
+  const army = createIngestBatch(envelope, "Tristan").armies[0];
+  assert.deepEqual(
+    { attaque: army?.attaque, defense: army?.defense },
+    { attaque: 554, defense: 444 }
+  );
 });
 
 test("normalization preserves the four projection contracts", () => {

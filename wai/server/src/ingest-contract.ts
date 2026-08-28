@@ -1,6 +1,21 @@
+// Canonical base unit characteristics shared by WAI simulation and ingestion.
+// @ts-expect-error The executable canonical engine intentionally has no TypeScript declaration.
+import { UNIT_STATS } from "../../shared/simulation.js";
+
 export const MAX_EVENTS = 500;
 
 type JsonObject = Record<string, unknown>;
+
+const ARMY_UNIT_KEYS = ["soldats", "lanciers", "archers", "chevaliers"] as const;
+
+type ArmyUnit = typeof ARMY_UNIT_KEYS[number];
+
+interface UnitPower {
+  readonly attack: number;
+  readonly defense: number;
+}
+
+const CANONICAL_UNIT_STATS = UNIT_STATS as Readonly<Record<ArmyUnit, UnitPower>>;
 
 export interface IngestEnvelope {
   readonly sourcePlayer: { readonly id: number; readonly name: string | null };
@@ -55,6 +70,17 @@ function positiveId(value: unknown, label: string): number {
 
 function nonNegative(value: unknown): number {
   return Math.max(0, integer(value, 0) ?? 0);
+}
+
+export function rawArmyPower(data: JsonObject): { readonly attaque: number; readonly defense: number } {
+  let attaque = 0;
+  let defense = 0;
+  for (const unit of ARMY_UNIT_KEYS) {
+    const count = nonNegative(data[unit]);
+    attaque += count * CANONICAL_UNIT_STATS[unit].attack;
+    defense += count * CANONICAL_UNIT_STATS[unit].defense;
+  }
+  return { attaque, defense };
 }
 
 function canonicalAllianceKey(alliance: JsonObject | null, playerId: number): string {
@@ -171,6 +197,7 @@ export function createIngestBatch(envelope: IngestEnvelope, playerName: string |
   }));
   const armies = events.filter((event) => event.kind === "army").map((event) => {
     const barracksMultiplier = Number(event.data.barracks_multiplier);
+    const power = rawArmyPower(event.data);
     return {
       ...projectionBase(event, envelope),
       or_disponible: integer(event.data.or_disponible, null),
@@ -179,8 +206,8 @@ export function createIngestBatch(envelope: IngestEnvelope, playerName: string |
       lanciers: nonNegative(event.data.lanciers),
       archers: nonNegative(event.data.archers),
       chevaliers: nonNegative(event.data.chevaliers),
-      attaque: integer(event.data.attaque, null),
-      defense: integer(event.data.defense, null),
+      attaque: power.attaque,
+      defense: power.defense,
       moral: event.data.moral == null ? null : integer(Math.round(Number(event.data.moral)), null),
       boosted: event.data.boosted === true,
       barracks_level: integer(event.data.barracks_level, null),
