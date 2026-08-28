@@ -64,6 +64,18 @@ Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.
 - GitHub, ses Issues et ses PR portent l'état partagé du code et de la documentation.
 - `DEVELOPMENT-WORKFLOW.md` définit le cycle de modification, de vérification et de publication.
 
+## Propriété et partage des rapports
+
+Le scope actif d'un credential représente uniquement l'alliance avec laquelle les
+nouvelles observations peuvent être partagées. Il ne possède pas les rapports et
+ne borne pas l'historique personnel du joueur.
+
+Un RE ou un RC est accessible lorsqu'au moins une des conditions suivantes est
+vraie : le joueur l'a collecté, le rapport appartient à son scope d'alliance actif,
+ou le joueur est directement impliqué dans le rapport. Le changement d'alliance
+remplace le scope actif sans modifier le `alliance_key` historique des observations.
+Il ne transfère donc jamais les anciens rapports vers la nouvelle alliance.
+
 ## Frontières actuelles
 
 - Le userscript fournit les observations et la météo actuelle ; il ne recalcule pas les règles du combat.

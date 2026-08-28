@@ -27,8 +27,14 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
 }, async () => {
   assert.ok(adminDatabaseUrl);
   const admin = new Pool({ connectionString: adminDatabaseUrl });
-  const migration = await readFile(new URL("../../postgres/migrations/0001_wai_v2_baseline.sql", import.meta.url), "utf8");
-  await admin.query(migration);
+  for (const name of [
+    "0001_wai_v2_baseline.sql",
+    "0002_automatic_installation_registration.sql",
+    "0003_personal_report_scope_access.sql"
+  ]) {
+    const migration = await readFile(new URL(`../../postgres/migrations/${name}`, import.meta.url), "utf8");
+    await admin.query(migration);
+  }
   await admin.query("create role wai_api_test login password 'wai_api_test_only'");
   await admin.query("grant wai_app to wai_api_test");
   await admin.query(
@@ -242,6 +248,128 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     assert.equal(simulationResult.attacker.name, "Joueur Fixture");
     assert.equal(simulationResult.intelligence.newer.origin, "personal");
     assert.equal(simulationResult.intelligence.composition.origin, "combat_reports");
+
+    const nextAllianceId = allianceId + 1;
+    const switched = await app.inject({
+      method: "POST",
+      url: "/v1/register",
+      headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
+      payload: {
+        schema_version: 1,
+        source_player: { id: playerId },
+        source_alliance: { id: nextAllianceId }
+      }
+    });
+    assert.equal(switched.statusCode, 200, switched.body);
+    assert.equal(switched.json().alliance_key, `id:${nextAllianceId}`);
+    const activeScopes = await admin.query<{ alliance_key: string }>(
+      `select alliance_key from public.ingestion_credential_scopes
+        where token_hash = $1 and source_player_id = $2 and active`,
+      [hashBearerToken(token), playerId]
+    );
+    assert.deepEqual(activeScopes.rows.map((row) => row.alliance_key), [`id:${nextAllianceId}`]);
+
+    const switchedStatusBody = {
+      ...statusBody,
+      source_alliance: { id: nextAllianceId, name: "Nouvelle Alliance" }
+    };
+    const switchedStatus = await app.inject({
+      method: "POST",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: switchedStatusBody
+    });
+    assert.equal(switchedStatus.statusCode, 200, switchedStatus.body);
+    assert.deepEqual(switchedStatus.json().stats.player, { spyReports: 1, combatReports: 1 });
+    assert.deepEqual(switchedStatus.json().stats.alliance, { spyReports: 0, combatReports: 0 });
+    assert.equal(switchedStatus.json().evolution.army.at(-1).offense, 554);
+
+    const switchedDetail = await app.inject({
+      method: "POST",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { ...switchedStatusBody, action: "evolution_detail", period: "24h" }
+    });
+    assert.equal(switchedDetail.statusCode, 200, switchedDetail.body);
+    assert.equal(switchedDetail.json().detail.army.at(-1).offense, 554);
+    assert.equal(switchedDetail.json().detail.combatEvents[0].reportId, 9910001);
+
+    const simulate = async (bearer: string, attackerId: number, targetId: number) => await app.inject({
+      method: "POST",
+      url: "/v1/simulate",
+      headers: { authorization: `Bearer ${bearer}` },
+      payload: { requests: [{ attacker_id: attackerId, target_id: targetId }] }
+    });
+    const personalAfterSwitch = await simulate(token, playerId, 900010);
+    assert.equal(personalAfterSwitch.statusCode, 200, personalAfterSwitch.body);
+    assert.equal(personalAfterSwitch.json().results[`${playerId}:900010`].source_spy_report_id, 9910002);
+
+    await admin.query(
+      `insert into public.spy_reports_v2 (
+         source_player_id, report_id, event_id, alliance_key, observed_at,
+         cible, cible_id, population
+       ) values ($1, 9910005, 'foreign:spy:9910005', 'id:900300', now(), 'Cible', 900010, 999)`,
+      [playerId + 20]
+    );
+    const foreignSpyExcluded = await simulate(token, playerId, 900010);
+    assert.equal(foreignSpyExcluded.statusCode, 200, foreignSpyExcluded.body);
+    assert.equal(foreignSpyExcluded.json().results[`${playerId}:900010`].source_spy_report_id, 9910002);
+
+    const allyToken = "fixture-new-alliance-member-token";
+    const allyPlayerId = playerId + 2;
+    const allyRegistration = await app.inject({
+      method: "POST",
+      url: "/v1/register",
+      headers: { authorization: `Bearer ${allyToken}` },
+      payload: {
+        schema_version: 1,
+        source_player: { id: allyPlayerId },
+        source_alliance: { id: nextAllianceId }
+      }
+    });
+    assert.equal(allyRegistration.statusCode, 200, allyRegistration.body);
+    await admin.query(
+      `insert into public.army_snapshots_v2 (
+         event_id, source_player_id, alliance_key, observed_at,
+         soldats, lanciers, archers, chevaliers, attaque, defense
+       ) values ('ally:army', $1, $2, now(), 10, 0, 0, 0, 60, 60)`,
+      [allyPlayerId, `id:${nextAllianceId}`]
+    );
+    const noRetroactiveSharing = await simulate(allyToken, allyPlayerId, 900010);
+    assert.equal(noRetroactiveSharing.statusCode, 200, noRetroactiveSharing.body);
+    assert.equal(noRetroactiveSharing.json().results[`${allyPlayerId}:900010`].source_spy_report_id, undefined);
+    assert.equal(noRetroactiveSharing.json().results[`${allyPlayerId}:900010`].label, "Aucun espionnage accessible");
+
+    await admin.query(
+      `insert into public.combat_reports_v2 (
+         source_player_id, report_id, event_id, alliance_key, observed_at,
+         attaquant_id, defenseur_id, pertes_defenseur_soldats
+       ) values
+         ($1, 9910010, 'foreign:combat:involved', 'id:900300', now(), $2, 900010, 10),
+         ($3, 9910011, 'foreign:combat:unrelated', 'id:900300', now(), 900030, 900010, 20)`,
+      [900010, playerId, playerId + 20]
+    );
+    const involvedCombat = await simulate(token, playerId, 900010);
+    assert.equal(involvedCombat.statusCode, 200, involvedCombat.body);
+    const evidenceReports = involvedCombat.json().results[`${playerId}:900010`].inference.evidence.report_ids;
+    assert.ok(evidenceReports.includes(9910010));
+    assert.equal(evidenceReports.includes(9910011), false);
+
+    await admin.query(
+      `insert into public.spy_reports_v2 (
+         source_player_id, report_id, event_id, alliance_key, observed_at,
+         cible, cible_id, population
+       ) values
+         ($1, 9910004, 'alliance:spy:9910004', $2, now(), 'Cible', 900010, 500),
+         ($3, 9910020, 'foreign:spy:involved', 'id:900300', now(), 'Joueur Fixture', $4, 100)`,
+      [allyPlayerId, `id:${nextAllianceId}`, playerId + 20, playerId]
+    );
+    const allianceShared = await simulate(token, playerId, 900010);
+    assert.equal(allianceShared.statusCode, 200, allianceShared.body);
+    assert.equal(allianceShared.json().results[`${playerId}:900010`].source_spy_report_id, 9910004);
+    const involvedSpy = await simulate(token, playerId, playerId);
+    assert.equal(involvedSpy.statusCode, 200, involvedSpy.body);
+    assert.equal(involvedSpy.json().results[`${playerId}:${playerId}`].source_spy_report_id, 9910020);
 
     const foreignAttacker = await app.inject({
       method: "POST",

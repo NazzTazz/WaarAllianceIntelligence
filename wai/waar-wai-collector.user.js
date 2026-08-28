@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.20
+// @version      3.0.0-rc.21
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -23,7 +23,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.20';
+  const CLIENT_VERSION = '3.0.0-rc.21';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -506,6 +506,12 @@
         const token = await credentialToken();
         const response = await registerInstallation(token, player, alliance);
         if (response.alliance_key !== allianceKey) throw new Error('Scope WAI incohérent');
+        const playerScopePrefix = `${player.id}:`;
+        for (const registeredScope of registeredScopes) {
+          if (registeredScope.startsWith(playerScopePrefix) && registeredScope !== scopeKey) {
+            registeredScopes.delete(registeredScope);
+          }
+        }
         registeredScopes.add(scopeKey);
         return allianceKey;
       })();

@@ -35,6 +35,9 @@ declare
     'combat_v2_attacker_idx',
     'combat_v2_defender_idx',
     'spy_v2_target_idx',
+    'spy_v2_access_target_idx',
+    'combat_v2_access_attacker_idx',
+    'combat_v2_access_defender_idx',
     'army_v2_player_observed_idx',
     'mine_v2_player_observed_idx'
   ];
@@ -116,8 +119,8 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 2 then
-    raise exception 'migration runner did not record the two expected migrations';
+  if (select count(*) from wai_internal.schema_migrations) <> 3 then
+    raise exception 'migration runner did not record the three expected migrations';
   end if;
 end
 $$;
@@ -144,6 +147,32 @@ select pg_temp.assert_true(
   'solo scope must be derived from the player id'
 );
 
+select pg_temp.assert_true(
+  (public.wai_register_credential(repeat('c', 64), 958, 43)->>'registered')::boolean,
+  'changing alliance must replace the browser active scope'
+);
+
+reset role;
+
+select pg_temp.assert_true(
+  not exists (select 1 from public.ingestion_credential_scopes
+    where token_hash = repeat('c', 64) and source_player_id = 958 and alliance_key = 'id:42'),
+  'the prior active alliance scope must be retired'
+);
+
+select pg_temp.assert_true(
+  (select count(*) from public.ingestion_credential_scopes
+    where token_hash = repeat('c', 64) and source_player_id = 958 and active) = 1,
+  'one browser and player must have exactly one active alliance scope'
+);
+
+set local role wai_app;
+
+select pg_temp.assert_true(
+  (public.wai_register_credential(repeat('c', 64), 958, 42)->>'registered')::boolean,
+  'returning to a prior alliance must create a fresh active scope'
+);
+
 reset role;
 
 select pg_temp.assert_true(
@@ -151,6 +180,24 @@ select pg_temp.assert_true(
     where source_player_id = 958 and alliance_key = 'id:42') = 2,
   'two browser credentials must coexist for one player/alliance scope'
 );
+
+insert into public.ingestion_credentials (token_hash)
+values (repeat('f', 64));
+
+insert into public.ingestion_credential_scopes (
+  token_hash, source_player_id, alliance_key, active
+) values (
+  repeat('f', 64), 958, 'id:99', false
+);
+
+set local role wai_app;
+
+select pg_temp.assert_true(
+  public.wai_register_credential(repeat('f', 64), 958, 99)->>'error' = 'scope_revoked',
+  'an explicitly inactive scope must not be reactivated'
+);
+
+reset role;
 
 insert into public.ingestion_credentials (token_hash)
 values (repeat('a', 64));
