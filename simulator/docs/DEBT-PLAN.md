@@ -24,5 +24,4 @@
 - conserver les presets expérimentaux explicitement séparés du moteur courant ;
 - ne jamais éditer `simulator/legacy/` pour faire passer un test.
 
-Les chantiers sont suivis dans les Issues GitHub, pas dans une liste de tâches
-parallèle. Le workflow normatif est `DEVELOPMENT-WORKFLOW.md` à la racine.
+
