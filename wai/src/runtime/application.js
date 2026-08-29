@@ -116,6 +116,7 @@
   installStatsNavigation();
   await installWaiPanel();
   await collect();
+  renderArmyComposition();
   await decorateReportAcks();
   await decorateSpyCards(true);
   await decorateAttackPage(true);
@@ -124,6 +125,7 @@
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();
+    renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);
     await decorateAttackPage(true);
