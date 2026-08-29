@@ -469,8 +469,12 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   assert.match(section.querySelector('[data-unit="soldats"]').textContent, /0\s*0\s*%/);
   assert.match(section.querySelector('[data-unit="lanciers"]').textContent, /106\s*51,7\s*%/);
   assert.match(chart.options.plugins.tooltip.callbacks.label({ dataIndex: 0 }), /Lanciers : 106 unités \(51,7 %\)/);
-  assert.match(chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 0 }), /subir d’attaques chaque heure/);
-  assert.match(chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 1 }), /lancer d’attaques chaque heure/);
+  const lancerAdvice = chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 0 });
+  const knightAdvice = chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 1 });
+  assert.ok(lancerAdvice.every(line => line.length <= 42));
+  assert.ok(knightAdvice.every(line => line.length <= 42));
+  assert.match(lancerAdvice.join(' '), /subir d’attaques chaque heure/);
+  assert.match(knightAdvice.join(' '), /lancer d’attaques chaque heure/);
 
   const mutation = window.document.createElement('span');
   window.document.body.append(mutation);

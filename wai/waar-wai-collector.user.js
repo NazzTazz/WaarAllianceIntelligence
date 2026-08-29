@@ -1576,6 +1576,16 @@
     return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(percentage)} %`;
   }
 
+  function wrapArmyCompositionTooltip(text, maximumLineLength = 42) {
+    const lines = [];
+    for (const word of String(text || '').split(/\s+/).filter(Boolean)) {
+      const current = lines.at(-1);
+      if (!current || current.length + word.length + 1 > maximumLineLength) lines.push(word);
+      else lines[lines.length - 1] = `${current} ${word}`;
+    }
+    return lines;
+  }
+
   function destroyArmyCompositionChart() {
     armyCompositionChart?.destroy?.();
     armyCompositionChart = null;
@@ -1675,12 +1685,15 @@
           legend: { display: false },
           tooltip: {
             callbacks: {
+              title: () => [],
               label: context => {
                 const unit = displayedUnits[context.dataIndex];
                 const noun = unit.amount === 1 ? 'unité' : 'unités';
                 return `${unit.label} : ${compactNumber(unit.amount)} ${noun} (${armyCompositionPercentage(unit.amount, total)})`;
               },
-              afterLabel: context => ARMY_COMPOSITION_ADVICE[displayedUnits[context.dataIndex]?.key] || '',
+              afterLabel: context => wrapArmyCompositionTooltip(
+                ARMY_COMPOSITION_ADVICE[displayedUnits[context.dataIndex]?.key]
+              ),
             },
           },
         },
@@ -2101,8 +2114,8 @@
       .wai-army-composition-card { padding:1rem; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
         border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); }
       .wai-army-composition-card h3 { margin:0 0 .8rem; color:var(--text); font-size:1rem; font-weight:700; }
-      .wai-army-composition-body { display:grid; grid-template-columns:minmax(190px,280px) minmax(220px,1fr); align-items:center; gap:1rem 1.5rem; }
-      .wai-army-composition-chart { position:relative; width:min(100%,260px); height:240px; justify-self:center; }
+      .wai-army-composition-body { display:grid; grid-template-columns:minmax(0,2fr) minmax(180px,1fr); align-items:center; gap:1rem; }
+      .wai-army-composition-chart { position:relative; width:100%; height:260px; min-width:0; }
       .wai-army-composition-chart canvas { display:block; width:100%!important; height:100%!important; }
       .wai-army-composition-total { position:absolute; inset:50% auto auto 50%; display:flex; flex-direction:column; align-items:center;
         transform:translate(-50%,-50%); color:var(--text); line-height:1; pointer-events:none; }
@@ -2116,7 +2129,7 @@
       .wai-army-composition-legend small { color:var(--text-muted); font-size:.7rem; text-align:right; }
       @media (max-width:575.98px) {
         .wai-army-composition-body { grid-template-columns:1fr; }
-        .wai-army-composition-chart { height:220px; }
+        .wai-army-composition-chart { height:240px; }
       }
       .wai-panel { position:fixed; top:7.5rem; right:1rem; z-index:1040; width:278px; max-width:none; margin:0; color:var(--text);
         background:var(--surface); border:1px solid var(--border-color); border-radius:var(--radius-lg);
