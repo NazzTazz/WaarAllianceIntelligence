@@ -1576,16 +1576,6 @@
     return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(percentage)} %`;
   }
 
-  function wrapArmyCompositionTooltip(text, maximumLineLength = 42) {
-    const lines = [];
-    for (const word of String(text || '').split(/\s+/).filter(Boolean)) {
-      const current = lines.at(-1);
-      if (!current || current.length + word.length + 1 > maximumLineLength) lines.push(word);
-      else lines[lines.length - 1] = `${current} ${word}`;
-    }
-    return lines;
-  }
-
   function destroyArmyCompositionChart() {
     armyCompositionChart?.destroy?.();
     armyCompositionChart = null;
@@ -1642,6 +1632,8 @@
     for (const unit of units) {
       const item = document.createElement('li');
       item.dataset.unit = unit.key;
+      const row = document.createElement('div');
+      row.className = 'wai-army-composition-legend-row';
       const swatch = document.createElement('i');
       swatch.className = 'wai-army-composition-swatch';
       swatch.style.backgroundColor = unit.color;
@@ -1651,7 +1643,14 @@
       amount.textContent = compactNumber(unit.amount);
       const percentage = document.createElement('small');
       percentage.textContent = armyCompositionPercentage(unit.amount, total);
-      item.append(swatch, label, amount, percentage);
+      row.append(swatch, label, amount, percentage);
+      item.append(row);
+      if (ARMY_COMPOSITION_ADVICE[unit.key]) {
+        const advice = document.createElement('p');
+        advice.className = 'wai-army-composition-advice';
+        advice.textContent = ARMY_COMPOSITION_ADVICE[unit.key];
+        item.append(advice);
+      }
       legend.append(item);
     }
 
@@ -1691,9 +1690,6 @@
                 const noun = unit.amount === 1 ? 'unité' : 'unités';
                 return `${unit.label} : ${compactNumber(unit.amount)} ${noun} (${armyCompositionPercentage(unit.amount, total)})`;
               },
-              afterLabel: context => wrapArmyCompositionTooltip(
-                ARMY_COMPOSITION_ADVICE[displayedUnits[context.dataIndex]?.key]
-              ),
             },
           },
         },
@@ -2122,11 +2118,12 @@
       .wai-army-composition-total strong { font-size:1.35rem; font-weight:700; }
       .wai-army-composition-total span { margin-top:.25rem; color:var(--text-muted); font-size:.72rem; }
       .wai-army-composition-legend { display:grid; gap:.42rem; margin:0; padding:0; list-style:none; }
-      .wai-army-composition-legend li { display:grid; grid-template-columns:12px minmax(0,1fr) auto 52px; align-items:center;
-        gap:.5rem; min-height:30px; padding:.3rem .45rem; border-radius:var(--radius-sm); background:var(--surface-muted); font-size:.78rem; }
+      .wai-army-composition-legend li { min-height:30px; padding:.38rem .45rem; border-radius:var(--radius-sm); background:var(--surface-muted); font-size:.78rem; }
+      .wai-army-composition-legend-row { display:grid; grid-template-columns:12px minmax(0,1fr) auto 52px; align-items:center; gap:.5rem; }
       .wai-army-composition-swatch { width:10px; height:10px; border-radius:50%; }
       .wai-army-composition-legend strong { color:var(--text); font-size:.82rem; text-align:right; }
       .wai-army-composition-legend small { color:var(--text-muted); font-size:.7rem; text-align:right; }
+      .wai-army-composition-advice { margin:.32rem 0 0 1.25rem; color:var(--text-muted); font-size:.66rem; line-height:1.35; }
       @media (max-width:575.98px) {
         .wai-army-composition-body { grid-template-columns:1fr; }
         .wai-army-composition-chart { height:240px; }

@@ -24,11 +24,11 @@ const armyHtml = `${accountMenu}
   <section class="cadre_waar"><h5>Attaque</h5><p>190 000</p></section>
   <section class="cadre_waar"><h5>Défense</h5><p>120 000</p></section>
   <div class="progress-bar" role="progressbar" aria-valuenow="50" aria-valuemin="90" aria-valuemax="20"></div>`;
-const armyCompositionHtml = (knights = 99) => `${accountMenu}
+const armyCompositionHtml = (knights = 99, lancers = 106) => `${accountMenu}
   <main id="contenu_connecte"><div class="row">
     <form method="post" action="/armee/acheter" class="container">
       <div><h6>Soldat <br> 0</h6><input id="nb_soldats"></div>
-      <div><h6>Lancier <br> 106</h6><input id="nb_lanciers"></div>
+      <div><h6>Lancier <br> ${lancers}</h6><input id="nb_lanciers"></div>
       <div><h6>Archer <br> 0</h6><input id="nb_archers"></div>
       <div><h6>Chevalier <br> ${knights}</h6><input id="nb_chevaliers"></div>
       <button type="submit">Recruter</button>
@@ -469,12 +469,10 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   assert.match(section.querySelector('[data-unit="soldats"]').textContent, /0\s*0\s*%/);
   assert.match(section.querySelector('[data-unit="lanciers"]').textContent, /106\s*51,7\s*%/);
   assert.match(chart.options.plugins.tooltip.callbacks.label({ dataIndex: 0 }), /Lanciers : 106 unités \(51,7 %\)/);
-  const lancerAdvice = chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 0 });
-  const knightAdvice = chart.options.plugins.tooltip.callbacks.afterLabel({ dataIndex: 1 });
-  assert.ok(lancerAdvice.every(line => line.length <= 42));
-  assert.ok(knightAdvice.every(line => line.length <= 42));
-  assert.match(lancerAdvice.join(' '), /subir d’attaques chaque heure/);
-  assert.match(knightAdvice.join(' '), /lancer d’attaques chaque heure/);
+  assert.equal(chart.options.plugins.tooltip.callbacks.afterLabel, undefined);
+  assert.match(section.querySelector('[data-unit="lanciers"] .wai-army-composition-advice').textContent, /subir d’attaques chaque heure/);
+  assert.match(section.querySelector('[data-unit="chevaliers"] .wai-army-composition-advice').textContent, /lancer d’attaques chaque heure/);
+  assert.equal(section.querySelector('[data-unit="soldats"] .wai-army-composition-advice'), null);
 
   const mutation = window.document.createElement('span');
   window.document.body.append(mutation);
@@ -482,12 +480,13 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   assert.equal(chartConfigs.length, 1);
   assert.equal(window.document.querySelectorAll('#wai-army-composition').length, 1);
 
-  activeArmyHtml = armyCompositionHtml(100);
+  activeArmyHtml = armyCompositionHtml(100, 0);
   await poll();
   await waitFor(() => chartConfigs.length === 2);
   assert.equal(destroyedCharts, 1);
-  assert.equal(section.querySelector('.wai-army-composition-total strong').textContent, '206');
-  assert.deepEqual([...chartConfigs[1].data.datasets[0].data], [106, 100]);
+  assert.equal(section.querySelector('.wai-army-composition-total strong').textContent, '100');
+  assert.deepEqual([...chartConfigs[1].data.datasets[0].data], [100]);
+  assert.match(section.querySelector('[data-unit="lanciers"] .wai-army-composition-advice').textContent, /subir d’attaques chaque heure/);
   dom.window.close();
 });
 
