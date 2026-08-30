@@ -62,17 +62,9 @@ personal_combats as (
   select distinct on (report_id)
     report_id,
     observed_at,
-    alliance_key,
-    direction,
-    attaquant,
     attaquant_id,
-    defenseur,
     defenseur_id,
-    resultat_source,
-    vainqueur,
-    perdant,
     butin_or,
-    glwaare,
     pertes_attaquant_soldats,
     pertes_attaquant_lanciers,
     pertes_attaquant_archers,
@@ -111,16 +103,6 @@ daily as (
     sum(butin_or) filter (where attaquant_id = :'player_id'::bigint) as loot
   from personal_combats
   group by 1
-),
-opponents as (
-  select
-    case when attaquant_id = :'player_id'::bigint then defenseur else attaquant end as opponent,
-    case when attaquant_id = :'player_id'::bigint then defenseur_id else attaquant_id end as opponent_id,
-    count(*) filter (where attaquant_id = :'player_id'::bigint) as outgoing,
-    count(*) filter (where defenseur_id = :'player_id'::bigint) as incoming,
-    sum(butin_or) filter (where attaquant_id = :'player_id'::bigint) as loot
-  from personal_combats
-  group by 1, 2
 )
 select jsonb_pretty(jsonb_build_object(
   'generated_at', now(),
@@ -214,44 +196,6 @@ select jsonb_pretty(jsonb_build_object(
       select day_local, outgoing, incoming, loot
       from daily
       order by day_local
-    ) x
-  ), '[]'::jsonb),
-  'top_opponents_28d', coalesce((
-    select jsonb_agg(to_jsonb(x) order by total desc, opponent)
-    from (
-      select opponent, opponent_id, outgoing, incoming, loot, outgoing + incoming as total
-      from opponents
-      order by total desc, opponent
-      limit 25
-    ) x
-  ), '[]'::jsonb),
-  'recent_combats', coalesce((
-    select jsonb_agg(to_jsonb(x) order by observed_at)
-    from (
-      select
-        report_id,
-        observed_at,
-        case when attaquant_id = :'player_id'::bigint then 'outgoing' else 'incoming' end as role,
-        attaquant,
-        attaquant_id,
-        defenseur,
-        defenseur_id,
-        resultat_source,
-        vainqueur,
-        perdant,
-        butin_or,
-        glwaare,
-        case
-          when attaquant_id = :'player_id'::bigint then
-            pertes_attaquant_soldats + pertes_attaquant_lanciers
-            + pertes_attaquant_archers + pertes_attaquant_chevaliers
-          else
-            pertes_defenseur_soldats + pertes_defenseur_lanciers
-            + pertes_defenseur_archers + pertes_defenseur_chevaliers
-        end as own_losses
-      from personal_combats
-      order by observed_at desc
-      limit 250
     ) x
   ), '[]'::jsonb)
 ));
