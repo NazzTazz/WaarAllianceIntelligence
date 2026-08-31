@@ -720,11 +720,14 @@
     return Number.isNaN(date.getTime()) ? null : date;
   }
 
-  function intelligenceDate(value) {
+  function intelligenceDateParts(value) {
     const date = parseWaiDate(value);
-    if (!date) return value ? String(value) : 'date inconnue';
+    if (!date) {
+      const fallback = value ? String(value) : 'date inconnue';
+      return { absolute: fallback, relative: fallback };
+    }
     const absolute = new Intl.DateTimeFormat('fr-FR', {
-      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
     }).format(date);
     const elapsed = Math.max(0, Date.now() - date.getTime());
     const minutes = Math.floor(elapsed / 60000);
@@ -735,7 +738,12 @@
         : minutes < 1440
           ? `il y a ${Math.floor(minutes / 60)} h`
           : `il y a ${Math.floor(minutes / 1440)} j`;
-    return `${absolute} (${age})`;
+    return { absolute, relative: age };
+  }
+
+  function intelligenceDate(value) {
+    const { absolute, relative } = intelligenceDateParts(value);
+    return `${absolute} (${relative})`;
   }
 
   function reportStatusContainer(card) {
@@ -1054,18 +1062,78 @@
     const parent = card.parentElement;
     if (!parent || parent.querySelector('[data-wai-newer-for="' + newer.report_id + '"]')) return;
     const target = newer.target || result.target || {};
-    const origin = newer.origin === 'community' ? 'communautaire' : 'personnel';
+    const reportDate = intelligenceDateParts(newer.occurred_at || newer.observed_at);
+    const side = card.classList.contains('jdb-left') ? 'jdb-left' : 'jdb-right';
+    const moral = String(target.moral || 'inconnu').trim().replace(/[.!]+$/, '');
     const article = document.createElement('article');
-    article.className = 'carte-jdb wai-injected-report';
+    article.className = `carte-jdb ${side} wai-injected-report`;
     article.dataset.waiNewerFor = String(newer.report_id);
     article.setAttribute('waar-type', 'rm');
-    article.innerHTML =
-      '<header class="toast-header"><strong><i class="fas fa-history wai-newer-' + origin + '"></i> Rapport WAI plus récent</strong>' +
-      '<span class="wai-report-origin">' + origin + ' · ' + htmlEscape(intelligenceDate(newer.occurred_at || newer.observed_at)) + '</span></header>' +
-      '<div class="toast-body"><strong>' + htmlEscape(target.name || 'Cible inconnue') + '</strong><div class="wai-injected-report-data">' +
-      '<span><i class="fas fa-coins"></i> ' + compactNumber(target.gold) + ' or</span><span><i class="fas fa-users"></i> ' + compactNumber(target.population) + ' pop</span>' +
-      '<span><i class="fas fa-heart"></i> moral ' + htmlEscape(target.moral || 'inconnu') + '</span></div></div>';
+
+    const toast = document.createElement('div');
+    toast.className = 'toast fade show';
+    toast.setAttribute('role', 'alert');
+    toast.setAttribute('aria-live', 'assertive');
+    toast.setAttribute('aria-atomic', 'true');
+    toast.dataset.autohide = 'false';
+
+    const header = document.createElement('div');
+    header.className = 'toast-header';
+    const image = document.createElement('img');
+    image.alt = "Rapport d'espionnage";
+    image.className = 'rounded mr-2 height-50 violet';
+    image.src = '/img/journal/espionnage.png';
+    const title = document.createElement('strong');
+    title.className = 'mr-auto';
+    title.append("Rapport d'espionnage de ");
+    if (target.id !== null && target.id !== undefined) {
+      const profile = document.createElement('a');
+      profile.href = `/profil/${target.id}`;
+      profile.textContent = target.name || 'Cible inconnue';
+      title.append(profile);
+    } else {
+      title.append(target.name || 'Cible inconnue');
+    }
+    const status = document.createElement('span');
+    status.className = 'wai-report-status';
+    const waiIcon = document.createElement('i');
+    waiIcon.className = 'fas fa-project-diagram wai-collaborative-report-icon';
+    waiIcon.title = 'Rapport collaboratif WAI';
+    waiIcon.setAttribute('aria-label', 'Rapport collaboratif WAI');
+    status.append(waiIcon);
+    title.append(status);
+    const date = document.createElement('small');
+    date.className = 'jdb-date';
+    date.dataset.toggle = 'tooltip';
+    date.dataset.placement = 'bottom';
+    date.dataset.originalTitle = reportDate.absolute;
+    date.textContent = reportDate.relative;
+    header.append(image, title, date);
+
+    const body = document.createElement('div');
+    body.className = 'toast-body text-center';
+    body.append(`${compactNumber(target.gold)} or, ${compactNumber(target.population)} pop, ${compactNumber(target.glwaare)} Glwaare, Le moral de ses troupes est ${moral} !`);
+    const note = document.createElement('div');
+    note.className = 'wai-collaborative-report-note text-muted';
+    note.textContent = 'Rapport collaboratif';
+    body.append(note);
+    toast.append(header, body);
+    article.append(toast);
+    const keepVisible = () => {
+      if (!article.isConnected) return;
+      if (!toast.classList.contains('show')) toast.classList.add('show');
+      if (toast.style.display === 'none') toast.style.removeProperty('display');
+    };
+    const visibilityObserver = new MutationObserver(() => {
+      if (!article.isConnected) {
+        visibilityObserver.disconnect();
+        return;
+      }
+      keepVisible();
+    });
+    visibilityObserver.observe(toast, { attributes: true, attributeFilter: ['class', 'style'] });
     card.insertAdjacentElement('beforebegin', article);
+    keepVisible();
     collapseObsoleteReport(card);
   }
 
@@ -2195,10 +2263,8 @@
       .wai-combat-ratio span { color:var(--text-muted); font-size:.56rem; }
       .wai-combat-losses { display:flex; flex-wrap:wrap; gap:.35rem .7rem; padding:.5rem .65rem; color:var(--text-muted); font-size:.62rem; }
       .wai-combat-losses strong { color:var(--text); }
-      .wai-injected-report { margin-bottom:.6rem; border-left:3px solid var(--bleu); }
-      .wai-injected-report .toast-header { display:flex; align-items:center; gap:.45rem; }
-      .wai-report-origin { margin-left:auto; color:var(--bleu); font-size:.62rem; }
-      .wai-injected-report-data { display:flex; flex-wrap:wrap; gap:.35rem .7rem; margin-top:.45rem; color:var(--text-muted); font-size:.68rem; }
+      .wai-collaborative-report-icon { margin-left:.35rem; color:var(--principale); }
+      .wai-collaborative-report-note { margin-top:.35rem; font-size:.68rem; }
       .wai-obsolete-toggle { padding:0; border:0; color:var(--text-muted); background:transparent; font:inherit; font-size:.65rem; cursor:pointer; }
       .wai-obsolete-toggle:hover { color:var(--text); text-decoration:underline; }
       .wai-simulation-note { margin:.9rem 0 0; color:var(--text-muted); font-size:.72rem; }
