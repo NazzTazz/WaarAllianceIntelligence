@@ -195,7 +195,19 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
             }
             : undefined,
           intelligence: {
-            newer: { origin: known ? 'personal' : 'community', report_id: latestReportId, occurred_at: '08/08/2026 21:30:00' },
+            newer: {
+              origin: known ? 'personal' : 'community',
+              report_id: latestReportId,
+              occurred_at: '08/08/2026 21:30:00',
+              target: {
+                id: request.target_id,
+                name: `Ville ${request.target_id}`,
+                gold: 7123,
+                population: request.defender_population ?? 4598,
+                glwaare: 121,
+                moral: 'haut'
+              }
+            },
             composition: known
               ? { kind: 'known', valid_at: '08/08/2026 20:00:00' }
               : { kind: 'inferred', valid_at: '08/08/2026 20:00:00', confidence: 'haute' }
@@ -233,6 +245,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.equal(nativeJournalToast.style.display, 'none');
   assert.equal(panel.matches('.toast'), false);
   assert.notEqual(panel.style.display, 'none');
+  await waitFor(() => [...window.document.querySelectorAll('.wai-injected-report > .toast')]
+    .every(toast => toast.classList.contains('show') && toast.style.display !== 'none'));
   nativeJournalToast.remove();
   assert.match(store.get('waar-alliance-intel:credential:v1'), /^[0-9a-f]{64}$/);
   assert.equal(collectedArmy?.moral, 100);
@@ -354,6 +368,20 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     [...window.document.querySelectorAll('.wai-injected-report')].map(card => Number(card.dataset.waiNewerFor)),
     [999998, 999999]
   );
+  const collaborativeReport = window.document.querySelector('.wai-injected-report');
+  assert.ok(collaborativeReport.classList.contains('jdb-right'));
+  assert.ok(collaborativeReport.querySelector(':scope > .toast.fade.show'));
+  assert.equal(collaborativeReport.querySelector('.toast-header img').getAttribute('src'), '/img/journal/espionnage.png');
+  assert.equal(collaborativeReport.querySelector('.toast-header img').getAttribute('alt'), "Rapport d'espionnage");
+  assert.match(collaborativeReport.querySelector('.toast-header strong').textContent, /Rapport d'espionnage de Ville/);
+  assert.match(collaborativeReport.querySelector('.toast-header strong a').getAttribute('href'), /\/profil\/\d+$/);
+  assert.ok(collaborativeReport.querySelector('.wai-collaborative-report-icon.fa-project-diagram'));
+  assert.doesNotMatch(collaborativeReport.querySelector('.toast-header').textContent, /Rapport WAI plus récent|communautaire|personnel/i);
+  assert.match(collaborativeReport.querySelector('.jdb-date').textContent, /^il y a \d+ j$/);
+  assert.match(collaborativeReport.querySelector('.jdb-date').dataset.originalTitle, /^08\/08\/2026 21:30:00$/);
+  assert.match(collaborativeReport.querySelector('.toast-body').textContent, /7[\s\u202f]123 or, 4[\s\u202f]598 pop, 121 Glwaare, Le moral de ses troupes est haut !/);
+  assert.equal(collaborativeReport.querySelector('.wai-collaborative-report-note').textContent, 'Rapport collaboratif');
+  assert.ok(collaborativeReport.querySelector('.wai-collaborative-report-note').classList.contains('text-muted'));
   const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
   assert.equal(obsolete.dataset.waiObsolete, '1');
   assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);

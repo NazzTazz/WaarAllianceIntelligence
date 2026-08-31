@@ -219,6 +219,7 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
           name: spy.cible || null,
           population: spy.population === null ? null : Number(spy.population),
           gold: spy.or_cible === null ? null : Number(spy.or_cible),
+          glwaare: spy.glwaare === null ? null : Number(spy.glwaare),
           moral: spy.moral || null
         }
       } : null;
