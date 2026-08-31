@@ -223,6 +223,17 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 
   let panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
+  const nativeJournalToast = window.document.createElement('div');
+  nativeJournalToast.className = 'toast fade show';
+  window.document.body.append(nativeJournalToast);
+  for (const toast of window.document.querySelectorAll('.toast')) {
+    toast.classList.remove('show');
+    toast.style.display = 'none';
+  }
+  assert.equal(nativeJournalToast.style.display, 'none');
+  assert.equal(panel.matches('.toast'), false);
+  assert.notEqual(panel.style.display, 'none');
+  nativeJournalToast.remove();
   assert.match(store.get('waar-alliance-intel:credential:v1'), /^[0-9a-f]{64}$/);
   assert.equal(collectedArmy?.moral, 100);
   assert.equal(collectedArmy?.moral_progress, 50);
