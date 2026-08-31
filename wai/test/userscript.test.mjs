@@ -24,6 +24,19 @@ const armyHtml = `${accountMenu}
   <section class="cadre_waar"><h5>Attaque</h5><p>190 000</p></section>
   <section class="cadre_waar"><h5>Défense</h5><p>120 000</p></section>
   <div class="progress-bar" role="progressbar" aria-valuenow="50" aria-valuemin="90" aria-valuemax="20"></div>`;
+const armyCompositionHtml = (knights = 99, lancers = 106) => `${accountMenu}
+  <main id="contenu_connecte"><div class="row">
+    <form method="post" action="/armee/acheter" class="container">
+      <div><h6>Soldat <br> 0</h6><input id="nb_soldats"></div>
+      <div><h6>Lancier <br> ${lancers}</h6><input id="nb_lanciers"></div>
+      <div><h6>Archer <br> 0</h6><input id="nb_archers"></div>
+      <div><h6>Chevalier <br> ${knights}</h6><input id="nb_chevaliers"></div>
+      <button type="submit">Recruter</button>
+    </form>
+  </div></main>
+  <section class="cadre_waar"><h5>Attaque</h5><p>36 785</p></section>
+  <section class="cadre_waar"><h5>Défense</h5><p>30 050</p></section>
+  <div class="progress-bar" role="progressbar" aria-valuenow="50" aria-valuemin="90" aria-valuemax="20"></div>`;
 const mineHtml = `${accountMenu}
   <section class="cadre_waar"><h5>Niveau actuel</h5><p>Niveau actuel : 16 Production : 2 275 / h Taxes : 0</p></section>`;
 const weatherHtml = `${accountMenu}
@@ -373,6 +386,112 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.ok(conflictCard);
   assert.equal(conflictCard.querySelector('.wai-ingested'), null);
   assert.ok([...window.document.querySelectorAll('.carte-jdb[waar-type="rc"]')].some(card => card.querySelector('.wai-ingested')));
+  dom.window.close();
+});
+
+test('affiche une composition d’armée en anneau sous le formulaire sans doublon', async () => {
+  let activeArmyHtml = armyCompositionHtml();
+  const dom = new JSDOM(activeArmyHtml, { url: 'https://waar.me/armee', runScripts: 'outside-only' });
+  const { window } = dom;
+  const store = new Map();
+  const chartConfigs = [];
+  let destroyedCharts = 0;
+  let poll = null;
+  window.Chart = class {
+    constructor(_canvas, config) { this.config = config; chartConfigs.push(config); }
+    destroy() { destroyedCharts += 1; }
+  };
+  window.setInterval = callback => (poll = callback, 0);
+  window.GM = {
+    getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
+    setValue: async (key, value) => store.set(key, value),
+    notification: () => {},
+    xmlHttpRequest(options) {
+      const payload = JSON.parse(options.data);
+      const path = new URL(options.url).pathname;
+      if (/\/register$/.test(path)) {
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: 'id:900002' }),
+        }));
+        return;
+      }
+      if (/\/(?:waar-)?ingest$/.test(path)) {
+        queueMicrotask(() => options.onload({
+          status: 200,
+          responseText: JSON.stringify({
+            ok: true,
+            results: payload.events.map(event => ({ event_id: event.event_id, status: 'ingested' })),
+          }),
+        }));
+        return;
+      }
+      queueMicrotask(() => options.onload({
+        status: 200,
+        responseText: JSON.stringify({
+          ok: true,
+          connection: { status: 'ok', serverVersion: '2' },
+          currentPlayer: {
+            id: 900001,
+            name: 'Joueur Fixture',
+            alliance: { id: 900002, name: 'Alliance Fixture' },
+            knowledge: {
+              identity: { status: 'fresh' },
+              alliance: { status: 'fresh' },
+              army: { status: 'fresh' },
+            },
+          },
+          stats: {},
+          evolution: {},
+        }),
+      }));
+    },
+  };
+  window.fetch = async input => {
+    const url = new URL(String(input), window.location.origin);
+    const html = url.pathname === '/alliance' ? allianceHtml
+      : url.pathname === '/armee' ? activeArmyHtml
+        : url.pathname === '/mine' ? mineHtml
+          : url.pathname === '/meteo' ? weatherHtml
+            : url.pathname.includes('/plus_rm') ? ''
+              : journalHtml();
+    return { ok: true, status: 200, text: async () => html };
+  };
+
+  window.eval(script);
+  await waitFor(() => chartConfigs.length === 1 && window.document.querySelector('#wai-army-composition'));
+
+  const section = window.document.querySelector('#wai-army-composition');
+  const form = window.document.querySelector('form[action$="/armee/acheter"]');
+  const chart = chartConfigs[0];
+  assert.equal(section.previousElementSibling, form);
+  assert.equal(chart.type, 'doughnut');
+  assert.deepEqual([...chart.data.labels], ['Lanciers', 'Chevaliers']);
+  assert.deepEqual([...chart.data.datasets[0].data], [106, 99]);
+  assert.equal(section.querySelector('.wai-army-composition-total strong').textContent, '205');
+  assert.equal(section.querySelector('.wai-army-composition-total span').textContent, 'unités');
+  assert.equal(section.querySelectorAll('.wai-army-composition-legend li').length, 4);
+  assert.match(section.querySelector('[data-unit="soldats"]').textContent, /0\s*0\s*%/);
+  assert.match(section.querySelector('[data-unit="lanciers"]').textContent, /106\s*51,7\s*%/);
+  assert.match(chart.options.plugins.tooltip.callbacks.label({ dataIndex: 0 }), /Lanciers : 106 unités \(51,7 %\)/);
+  assert.equal(chart.options.plugins.tooltip.callbacks.afterLabel, undefined);
+  assert.match(section.querySelector('[data-unit="lanciers"] .wai-army-composition-advice').textContent, /subir d’attaques chaque heure/);
+  assert.match(section.querySelector('[data-unit="chevaliers"] .wai-army-composition-advice').textContent, /lancer d’attaques chaque heure/);
+  assert.equal(section.querySelector('[data-unit="soldats"] .wai-army-composition-advice'), null);
+
+  const mutation = window.document.createElement('span');
+  window.document.body.append(mutation);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(chartConfigs.length, 1);
+  assert.equal(window.document.querySelectorAll('#wai-army-composition').length, 1);
+
+  activeArmyHtml = armyCompositionHtml(100, 0);
+  await poll();
+  await waitFor(() => chartConfigs.length === 2);
+  assert.equal(destroyedCharts, 1);
+  assert.equal(section.querySelector('.wai-army-composition-total strong').textContent, '100');
+  assert.deepEqual([...chartConfigs[1].data.datasets[0].data], [100]);
+  assert.match(section.querySelector('[data-unit="lanciers"] .wai-army-composition-advice').textContent, /subir d’attaques chaque heure/);
   dom.window.close();
 });
 

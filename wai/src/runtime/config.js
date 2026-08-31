@@ -29,6 +29,7 @@
   let lastSimulation = null;
   let waiStatus = null;
   let waiLastSuccessAt = null;
+  let armyCompositionChart = null;
   let evolutionCharts = [];
   let evolutionDetailLoading = false;
   let statsHiddenSiblings = [];

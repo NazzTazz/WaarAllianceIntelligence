@@ -1,0 +1,47 @@
+name: WAI preview build
+
+on:
+  pull_request:
+    paths:
+      - "wai/src/**"
+      - "wai/test/**"
+      - "wai/tools/build-userscript.mjs"
+      - "wai/tools/verify-dependencies.mjs"
+      - "wai/package.json"
+      - "wai/package-lock.json"
+      - "wai/waar-wai-collector.meta.js"
+      - "wai/waar-wai-collector.user.js"
+      - ".github/workflows/wai-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build testable userscript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: wai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wai/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:userscript
+      - run: npm run test:userscript
+      - name: Upload testable userscript
+        uses: actions/upload-artifact@v4
+        with:
+          name: wai-userscript-${{ github.event.pull_request.number || github.run_number }}
+          path: |
+            wai/waar-wai-collector.user.js
+            wai/waar-wai-collector.meta.js
+          if-no-files-found: error
+          retention-days: 7

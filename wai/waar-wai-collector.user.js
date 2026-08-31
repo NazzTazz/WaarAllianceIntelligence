@@ -49,6 +49,7 @@
   let lastSimulation = null;
   let waiStatus = null;
   let waiLastSuccessAt = null;
+  let armyCompositionChart = null;
   let evolutionCharts = [];
   let evolutionDetailLoading = false;
   let statsHiddenSiblings = [];
@@ -1370,6 +1371,7 @@
       await decorateAttackPage(false);
       await decorateCombatCards(false);
       await decorateProfilePage(false);
+      renderArmyComposition();
     }, 120);
   }
 
@@ -1556,6 +1558,144 @@
 
   function chartColor(variable, fallback) {
     return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+  }
+
+  const ARMY_COMPOSITION_UNITS = [
+    { key: 'soldats', label: 'Soldats', colorVariable: '--text-muted', fallbackColor: '#7c8795' },
+    { key: 'lanciers', label: 'Lanciers', colorVariable: '--principale', fallbackColor: '#d98032' },
+    { key: 'archers', label: 'Archers', colorVariable: '--vert', fallbackColor: '#4f9d69' },
+    { key: 'chevaliers', label: 'Chevaliers', colorVariable: '--bleu', fallbackColor: '#4c78a8' },
+  ];
+
+  const ARMY_COMPOSITION_ADVICE = {
+    lanciers: 'Plus la proportion de lanciers est élevée, plus vous pouvez subir d’attaques chaque heure.',
+    chevaliers: 'Plus la proportion de chevaliers est élevée, plus vous pouvez lancer d’attaques chaque heure.',
+  };
+
+  function armyCompositionPercentage(amount, total) {
+    const percentage = total > 0 ? amount / total * 100 : 0;
+    return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(percentage)} %`;
+  }
+
+  function destroyArmyCompositionChart() {
+    armyCompositionChart?.destroy?.();
+    armyCompositionChart = null;
+  }
+
+  function renderArmyComposition() {
+    const existing = document.querySelector('#wai-army-composition');
+    if (location.pathname.replace(/\/+$/, '') !== '/armee' || !sourceArmy) {
+      destroyArmyCompositionChart();
+      existing?.remove();
+      return;
+    }
+
+    const form = document.querySelector('form[action$="/armee/acheter"]');
+    if (!form) return;
+    const units = ARMY_COMPOSITION_UNITS.map(unit => ({
+      ...unit,
+      amount: Math.max(0, Math.trunc(Number(sourceArmy[unit.key]) || 0)),
+      color: chartColor(unit.colorVariable, unit.fallbackColor),
+    }));
+    const total = units.reduce((sum, unit) => sum + unit.amount, 0);
+    const fingerprint = units.map(unit => `${unit.key}:${unit.amount}`).join('|');
+
+    let section = existing;
+    if (!section) {
+      section = document.createElement('section');
+      section.id = 'wai-army-composition';
+      section.className = 'col-12 wai-army-composition';
+      section.setAttribute('aria-labelledby', 'wai-army-composition-title');
+      section.innerHTML = `
+        <div class="wai-army-composition-card">
+          <h3 id="wai-army-composition-title">Composition de l’armée</h3>
+          <div class="wai-army-composition-body">
+            <div class="wai-army-composition-chart">
+              <canvas role="img"></canvas>
+              <div class="wai-army-composition-total"><strong></strong><span></span></div>
+            </div>
+            <ul class="wai-army-composition-legend" aria-label="Répartition des unités"></ul>
+          </div>
+        </div>`;
+      form.insertAdjacentElement('afterend', section);
+    } else if (section.previousElementSibling !== form) {
+      form.insertAdjacentElement('afterend', section);
+    }
+
+    if (section.dataset.armyFingerprint === fingerprint && armyCompositionChart) return;
+    section.dataset.armyFingerprint = fingerprint;
+    const totalContainer = section.querySelector('.wai-army-composition-total');
+    totalContainer.querySelector('strong').textContent = compactNumber(total);
+    totalContainer.querySelector('span').textContent = total === 1 ? 'unité' : 'unités';
+
+    const legend = section.querySelector('.wai-army-composition-legend');
+    legend.replaceChildren();
+    for (const unit of units) {
+      const item = document.createElement('li');
+      item.dataset.unit = unit.key;
+      const row = document.createElement('div');
+      row.className = 'wai-army-composition-legend-row';
+      const swatch = document.createElement('i');
+      swatch.className = 'wai-army-composition-swatch';
+      swatch.style.backgroundColor = unit.color;
+      const label = document.createElement('span');
+      label.textContent = unit.label;
+      const amount = document.createElement('strong');
+      amount.textContent = compactNumber(unit.amount);
+      const percentage = document.createElement('small');
+      percentage.textContent = armyCompositionPercentage(unit.amount, total);
+      row.append(swatch, label, amount, percentage);
+      item.append(row);
+      if (ARMY_COMPOSITION_ADVICE[unit.key]) {
+        const advice = document.createElement('p');
+        advice.className = 'wai-army-composition-advice';
+        advice.textContent = ARMY_COMPOSITION_ADVICE[unit.key];
+        item.append(advice);
+      }
+      legend.append(item);
+    }
+
+    const canvas = section.querySelector('canvas');
+    canvas.setAttribute('aria-label', `Composition de l’armée : ${units.map(unit => `${unit.label}, ${unit.amount}`).join(' ; ')}. Total : ${total} unités.`);
+    destroyArmyCompositionChart();
+    if (typeof window.Chart !== 'function') {
+      canvas.hidden = true;
+      return;
+    }
+    canvas.hidden = false;
+    const displayedUnits = units.filter(unit => unit.amount > 0);
+    armyCompositionChart = new window.Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: displayedUnits.map(unit => unit.label),
+        datasets: [{
+          data: displayedUnits.map(unit => unit.amount),
+          backgroundColor: displayedUnits.map(unit => unit.color),
+          borderColor: chartColor('--surface', '#fff'),
+          borderWidth: 2,
+          hoverOffset: 5,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '68%',
+        animation: { duration: 250 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: () => [],
+              label: context => {
+                const unit = displayedUnits[context.dataIndex];
+                const noun = unit.amount === 1 ? 'unité' : 'unités';
+                return `${unit.label} : ${compactNumber(unit.amount)} ${noun} (${armyCompositionPercentage(unit.amount, total)})`;
+              },
+            },
+          },
+        },
+      },
+    });
   }
 
   function destroyEvolutionCharts() {
@@ -1967,6 +2107,28 @@
       .wai-newer-community { color:var(--bleu); }
       .wai-army-known { color:var(--text); }
       .wai-army-inferred { color:var(--text-muted); }
+      .wai-army-composition { margin-top:1rem; margin-bottom:1rem; }
+      .wai-army-composition-card { padding:1rem; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
+        border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); }
+      .wai-army-composition-card h3 { margin:0 0 .8rem; color:var(--text); font-size:1rem; font-weight:700; }
+      .wai-army-composition-body { display:grid; grid-template-columns:minmax(0,2fr) minmax(180px,1fr); align-items:center; gap:1rem; }
+      .wai-army-composition-chart { position:relative; width:100%; height:260px; min-width:0; }
+      .wai-army-composition-chart canvas { display:block; width:100%!important; height:100%!important; }
+      .wai-army-composition-total { position:absolute; inset:50% auto auto 50%; display:flex; flex-direction:column; align-items:center;
+        transform:translate(-50%,-50%); color:var(--text); line-height:1; pointer-events:none; }
+      .wai-army-composition-total strong { font-size:1.35rem; font-weight:700; }
+      .wai-army-composition-total span { margin-top:.25rem; color:var(--text-muted); font-size:.72rem; }
+      .wai-army-composition-legend { display:grid; gap:.42rem; margin:0; padding:0; list-style:none; }
+      .wai-army-composition-legend li { min-height:30px; padding:.38rem .45rem; border-radius:var(--radius-sm); background:var(--surface-muted); font-size:.78rem; }
+      .wai-army-composition-legend-row { display:grid; grid-template-columns:12px minmax(0,1fr) auto 52px; align-items:center; gap:.5rem; }
+      .wai-army-composition-swatch { width:10px; height:10px; border-radius:50%; }
+      .wai-army-composition-legend strong { color:var(--text); font-size:.82rem; text-align:right; }
+      .wai-army-composition-legend small { color:var(--text-muted); font-size:.7rem; text-align:right; }
+      .wai-army-composition-advice { margin:.32rem 0 0 1.25rem; color:var(--text-muted); font-size:.66rem; line-height:1.35; }
+      @media (max-width:575.98px) {
+        .wai-army-composition-body { grid-template-columns:1fr; }
+        .wai-army-composition-chart { height:240px; }
+      }
       .wai-panel { position:fixed; top:7.5rem; right:1rem; z-index:1040; width:278px; max-width:none; margin:0; color:var(--text);
         background:var(--surface); border:1px solid var(--border-color); border-radius:var(--radius-lg);
         box-shadow:var(--shadow-sm); overflow:hidden; opacity:1; transition:width var(--ease), transform var(--ease); }
@@ -2233,6 +2395,7 @@
   installStatsNavigation();
   await installWaiPanel();
   await collect();
+  renderArmyComposition();
   await decorateReportAcks();
   await decorateSpyCards(true);
   await decorateAttackPage(true);
@@ -2241,6 +2404,7 @@
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();
+    renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);
     await decorateAttackPage(true);
