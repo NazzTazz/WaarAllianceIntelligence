@@ -1980,7 +1980,7 @@
     if (waiPanel()) return;
     const panel = document.createElement('aside');
     panel.id = 'wai-panel';
-    panel.className = 'toast fade show wai-panel';
+    panel.className = 'wai-panel';
     panel.setAttribute('aria-label', 'État de Waar Alliance Intelligence');
     panel.innerHTML = `
       <div class="toast-header wai-panel-header">
