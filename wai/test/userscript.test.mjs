@@ -363,10 +363,11 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     .filter(request => !Object.hasOwn(request, 'viewed_report_id'));
   assert.ok(combatSummaryRequests.length > 0);
 
-  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 2);
+  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 1);
+  assert.equal(window.document.querySelector('[data-wai-newer-for="999998"]'), null);
   assert.deepEqual(
     [...window.document.querySelectorAll('.wai-injected-report')].map(card => Number(card.dataset.waiNewerFor)),
-    [999998, 999999]
+    [999999]
   );
   const collaborativeReport = window.document.querySelector('.wai-injected-report');
   assert.ok(collaborativeReport.classList.contains('jdb-right'));
