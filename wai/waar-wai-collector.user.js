@@ -1058,7 +1058,7 @@
   function renderNewerSpyCard(card, result) {
     const newer = result?.intelligence?.newer;
     const viewedReportId = parseSpy(card)?.data?.report_id;
-    if (!newer?.report_id || Number(newer.report_id) === Number(viewedReportId)) return;
+    if (!newer?.report_id || newer.origin !== 'community' || Number(newer.report_id) === Number(viewedReportId)) return;
     const parent = card.parentElement;
     if (!parent || parent.querySelector('[data-wai-newer-for="' + newer.report_id + '"]')) return;
     const target = newer.target || result.target || {};

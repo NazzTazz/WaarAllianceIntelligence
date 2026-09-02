@@ -363,10 +363,11 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     .filter(request => !Object.hasOwn(request, 'viewed_report_id'));
   assert.ok(combatSummaryRequests.length > 0);
 
-  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 2);
+  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 1);
+  assert.equal(window.document.querySelector('[data-wai-newer-for="999998"]'), null);
   assert.deepEqual(
     [...window.document.querySelectorAll('.wai-injected-report')].map(card => Number(card.dataset.waiNewerFor)),
-    [999998, 999999]
+    [999999]
   );
   const collaborativeReport = window.document.querySelector('.wai-injected-report');
   assert.ok(collaborativeReport.classList.contains('jdb-right'));
@@ -382,7 +383,10 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.match(collaborativeReport.querySelector('.toast-body').textContent, /7[\s\u202f]123 or, 4[\s\u202f]598 pop, 121 Glwaare, Le moral de ses troupes est haut !/);
   assert.equal(collaborativeReport.querySelector('.wai-collaborative-report-note').textContent, 'Rapport collaboratif');
   assert.ok(collaborativeReport.querySelector('.wai-collaborative-report-note').classList.contains('text-muted'));
-  const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
+  const personalReport = window.document.querySelector('.carte-jdb[waar-type="rm"] [waar-dismiss$="/2001"]')?.closest('.carte-jdb');
+  assert.equal(personalReport.dataset.waiObsolete, undefined);
+  assert.equal(personalReport.querySelector('.toast-body').hidden, false);
+  const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"] [waar-dismiss$="/2002"]')?.closest('.carte-jdb');
   assert.equal(obsolete.dataset.waiObsolete, '1');
   assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);
   assert.equal(obsolete.querySelector('.toast-body').hidden, true);
