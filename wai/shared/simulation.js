@@ -278,6 +278,7 @@ export function simulateSpy({
   const attackerDefense = compositionDefense(attackerComposition, attackerMoral, attackerBoost);
   const defenderAttack = compositionAttack(inferred.composition, defenderMoral);
   const defenderDefense = compositionDefense(inferred.composition, defenderMoral);
+  const defenderDefenseForMoral = (moral) => compositionDefense(inferred.composition, moral);
   // Les effectifs observés sont la source de vérité. Le score attaque
   // remonté par la page Armée reste une observation de contrôle, jamais
   // un override du calcul.
@@ -366,6 +367,8 @@ export function simulateSpy({
       attacker_defense: attackerDefense,
       defender_attack: defenderAttack,
       defender_defense: defenderDefense,
+      worst_case: { defender_moral: 1.10, defender_defense: defenderDefenseForMoral(1.10) },
+      best_case: { defender_moral: 0.90, defender_defense: defenderDefenseForMoral(0.90) },
       attacker_loss_rate: attackerLossRate, defender_loss_rate: defenderLossRate,
       attacker_losses: attackerLosses, defender_losses: defenderLosses,
       prisoners_won: prisonersWon,

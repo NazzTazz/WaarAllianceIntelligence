@@ -15,8 +15,8 @@ const accountMenu = `
 const idOnlyAccountMenu = `
   <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil"><i class="far fa-user"></i></a></nav>`;
 const allianceHtml = `${accountMenu}
-  <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
-    <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Niveau actuel : 10</p></section>`;
+  <section class="cadre_waar" data-alliance-id="900002" data-barracks-level="10"><h2>Alliance Fixture</h2>
+    <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Bonus d'attaque actif</p></section>`;
 const armyHtml = `${accountMenu}
   <img class="fond_boost" alt="Boost actif">
   <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
@@ -40,7 +40,7 @@ const armyCompositionHtml = (knights = 99, lancers = 106) => `${accountMenu}
 const mineHtml = `${accountMenu}
   <section class="cadre_waar"><h5>Niveau actuel</h5><p>Niveau actuel : 16 Production : 2 275 / h Taxes : 0</p></section>`;
 const weatherHtml = `${accountMenu}
-  <section class="cadre_waar"><blockquote>Beau temps</blockquote></section>
+  <nav id="menu_principal"><i class="weather-icon" title="Beau temps"></i></nav>
   <article class="meteo-card">21:00 Blizzard</article>`;
 
 const waitFor = async (predicate, timeout = 2000) => {
@@ -187,6 +187,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
           simulation: payload.mode === 'full'
             ? {
               attacker_attack: 190000, defender_defense: 120000, ratio: 1.583,
+              worst_case: { defender_moral: 1.10, defender_defense: 130000 },
+              best_case: { defender_moral: 0.90, defender_defense: 110000 },
               attacker_loss_rate: 0.007, defender_loss_rate: 0.02,
               attacker_losses: { soldats: 29, lanciers: 5, archers: 15, chevaliers: 1 },
               defender_losses: { soldats: 55, lanciers: 28, archers: 0, chevaliers: 9 },
@@ -399,10 +401,12 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   await waitFor(() => !panel.querySelector('.wai-simulation-details').disabled);
   panel.querySelector('.wai-simulation-details').click();
   await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
-  assert.equal(
+  assert.notEqual(
     window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-b .wai-combat-score strong').textContent,
     window.document.querySelector('.wai-combat-card-favorable .wai-combat-side-b .wai-combat-score strong').textContent,
   );
+  assert.equal(window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-card-header strong').textContent, 'Pire cas — moral 1,1');
+  assert.equal(window.document.querySelector('.wai-combat-card-favorable .wai-combat-card-header strong').textContent, 'Meilleur cas — moral 0,9');
   window.document.querySelector('.wai-detail-close').click();
 
   inlineSimulationLinks[0].click();

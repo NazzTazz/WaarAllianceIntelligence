@@ -86,8 +86,10 @@
       if (sourceBarracks) state.lastBarracks = sourceBarracks;
       armyData.barracks_level = sourceBarracks?.level ?? null;
       armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
-      sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
-      if (sourceWeather) state.lastWeather = sourceWeather;
+      const pageWeather = parseWeather(document);
+      const observedWeather = pageWeather.current ? pageWeather : weather ? parseWeather(weather) : null;
+      sourceWeather = observedWeather?.current ? observedWeather : state.lastWeather || null;
+      if (sourceWeather?.current) state.lastWeather = sourceWeather;
       state.lastArmyData = armyData;
       const armyFingerprint = simpleHash(armyData);
       if (armyFingerprint !== state.lastArmy) {

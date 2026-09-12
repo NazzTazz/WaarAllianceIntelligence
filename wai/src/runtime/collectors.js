@@ -39,8 +39,14 @@
   }
 
   function parseWeather(doc) {
-    const currentLabel = norm(doc.querySelector('.cadre_waar blockquote')?.textContent);
-    const current = weatherId(currentLabel);
+    const candidates = [
+      ...doc.querySelectorAll('.cadre_waar blockquote, [data-weather], [data-meteo], [title], [aria-label], img[alt]')
+    ].flatMap(node => [
+      node.getAttribute?.('data-weather'), node.getAttribute?.('data-meteo'),
+      node.getAttribute?.('title'), node.getAttribute?.('aria-label'),
+      node.getAttribute?.('alt'), node.textContent
+    ]);
+    const current = candidates.map(weatherId).find(Boolean) || null;
     return { current };
   }
 
