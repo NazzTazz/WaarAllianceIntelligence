@@ -110,6 +110,8 @@ test("l'API applique la météo actuelle transmise par WAI", () => {
   assert.equal(result.simulation.weather, "heat");
   assert.equal(result.simulation.attacker_attack, 150);
   assert.equal(result.simulation.defender_defense, 4383);
+  assert.deepEqual(result.simulation.worst_case, { defender_moral: 1.10, defender_defense: 4383 });
+  assert.deepEqual(result.simulation.best_case, { defender_moral: 0.90, defender_defense: 3586 });
 });
 
 test("l'API propose des compositions-types quand aucun combat n'est disponible", () => {

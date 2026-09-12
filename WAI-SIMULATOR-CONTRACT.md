@@ -41,6 +41,8 @@ La composition du camp B reste une inférence à partir des rapports de combat. 
 
 Le mode explicite `defender_mode: "npc"` ignore les renseignements militaires de la cible et applique à la population transmise la composition canonique des PNJ : 60 % de soldats, 30 % de lanciers, aucun archer et 10 % de chevaliers. `defender_population` est alors un entier positif ou nul ; en son absence, la population du renseignement stocké est utilisée.
 
+Chaque résultat inclut également `simulation.worst_case` et `simulation.best_case`. Ils conservent la même composition et les mêmes modificateurs observés que la simulation, mais évaluent respectivement la défense adverse avec un moral fixé à `1.10` et `0.90`.
+
 Le snapshot d’armée conserve `moral` avec sa valeur réelle (normalement 90–110), `boosted`, `barracks_level` et `barracks_multiplier`. Le score `attaque` observé est une donnée de contrôle : les effectifs et modificateurs connus restent la source du calcul.
 
 La fonction accepte jusqu’à cent requêtes `{ attacker_id, target_id, viewed_report_id?, defender_mode?, defender_population? }` dans une enveloppe portant notamment `weather`. Elle renvoie une entrée par clé de requête et conserve l’authentification par jeton de collecteur.

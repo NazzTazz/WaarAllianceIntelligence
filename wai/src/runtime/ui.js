@@ -298,10 +298,6 @@
 
   function simulationScenarios(result) {
     const sim = result?.simulation || {};
-    const confidence = result?.inference?.confidence;
-    const uncertainty = result?.inference?.origin === 'npc_population'
-      ? 0
-      : confidence === 'haute' ? 0.08 : confidence === 'moyenne' ? 0.15 : 0.25;
     const attack = Number(sim.attacker_attack) || Number(result?.attacker?.attack) || 0;
     const baseDefense = Number(sim.defender_defense) || 0;
     const attacker = normalizedSimulationArmy(result?.attacker, sourceArmy);
@@ -320,24 +316,9 @@
       };
     };
 
-    const hypotheses = Array.isArray(sim.composition_hypotheses) ? sim.composition_hypotheses : [];
-    if (hypotheses.length > 1) {
-      const candidates = hypotheses.map(candidate =>
-        make('hypothesis', candidate.defense, candidate.composition, candidate.label)
-      );
-      return {
-        unfavorable: candidates.reduce((worst, candidate) =>
-          candidate.defense > worst.defense ? candidate : worst
-        ),
-        favorable: candidates.reduce((best, candidate) =>
-          candidate.defense < best.defense ? candidate : best
-        ),
-      };
-    }
-
     return {
-      unfavorable: make('unfavorable', baseDefense * (1 + uncertainty), defender),
-      favorable: make('favorable', baseDefense * (1 - uncertainty), defender),
+      unfavorable: make('worst_case', Number(sim.worst_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 1,1'),
+      favorable: make('best_case', Number(sim.best_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 0,9'),
     };
   }
 
@@ -543,6 +524,9 @@
         ? 'compositions-types fondées sur le nombre total d’unités'
         : (result.inference?.confidence || 'confiance inconnue') + ' à partir des combats partagés') +
       '). Le meilleur et le pire cas sont calculés avec le moteur WAI.</p></div></div>';
+    view.querySelector('.wai-combat-card-unfavorable .wai-combat-card-header strong').textContent = 'Pire cas — moral 1,1';
+    view.querySelector('.wai-combat-card-favorable .wai-combat-card-header strong').textContent = 'Meilleur cas — moral 0,9';
+    view.querySelector('.wai-simulation-note').textContent = 'Les deux cartes utilisent la même composition estimée à partir des combats partagés, avec le moral défenseur 1,1 puis 0,9.';
     statsHiddenSiblings = [...content.children].filter(element => element !== menu && element.id !== 'menu_joueur')
       .map(element => ({ element, hidden: element.hidden }));
     statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });

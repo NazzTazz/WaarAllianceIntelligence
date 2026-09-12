@@ -144,12 +144,13 @@
   const BARRACKS_ATTACK_PER_LEVEL = 0.005;
 
   function allianceBarracksFrom(doc) {
-    const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong')]
+    const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong,[data-barracks-level]')]
       .find(node => /caserne/i.test(norm(node.textContent)));
-    const scope = heading?.closest('.cadre_waar,.card,article,section,tr,li') || heading?.parentElement;
-    const text = norm(scope?.textContent);
+    const scope = heading?.closest('.cadre_waar,.card,article,section,tr,li,[data-barracks-level]') || heading?.parentElement;
+    const text = norm(scope?.textContent || heading?.getAttribute?.('title') || heading?.getAttribute?.('aria-label'));
     if (!text) return null;
-    const level = number(text.match(/niveau(?:\s+actuel)?\s*:?\s*(\d+)/i)?.[1]);
+    const level = number(scope?.getAttribute?.('data-barracks-level'))
+      ?? number(text.match(/niveau(?:\s+actuel)?\s*:?\s*(\d+)/i)?.[1]);
     const percentText = text.match(/bonus[^%]{0,40}attaque[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1]
       || text.match(/attaque[^%]{0,40}bonus[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1];
     const percent = percentText ? Number(percentText.replace(',', '.')) : null;
@@ -213,8 +214,14 @@
   }
 
   function parseWeather(doc) {
-    const currentLabel = norm(doc.querySelector('.cadre_waar blockquote')?.textContent);
-    const current = weatherId(currentLabel);
+    const candidates = [
+      ...doc.querySelectorAll('.cadre_waar blockquote, [data-weather], [data-meteo], [title], [aria-label], img[alt]')
+    ].flatMap(node => [
+      node.getAttribute?.('data-weather'), node.getAttribute?.('data-meteo'),
+      node.getAttribute?.('title'), node.getAttribute?.('aria-label'),
+      node.getAttribute?.('alt'), node.textContent
+    ]);
+    const current = candidates.map(weatherId).find(Boolean) || null;
     return { current };
   }
 
@@ -532,6 +539,7 @@
       lastArmyData: state.lastArmyData ?? null,
       lastMine: state.lastMine ?? null,
       lastBarracks: state.lastBarracks ?? null,
+      lastWeather: state.lastWeather ?? null,
       firstSuccess: state.firstSuccess ?? false,
       seenReports: Array.isArray(state.seenReports) ? state.seenReports : [],
       reportAcks: state.reportAcks && typeof state.reportAcks === 'object' && !Array.isArray(state.reportAcks)
@@ -938,10 +946,6 @@
 
   function simulationScenarios(result) {
     const sim = result?.simulation || {};
-    const confidence = result?.inference?.confidence;
-    const uncertainty = result?.inference?.origin === 'npc_population'
-      ? 0
-      : confidence === 'haute' ? 0.08 : confidence === 'moyenne' ? 0.15 : 0.25;
     const attack = Number(sim.attacker_attack) || Number(result?.attacker?.attack) || 0;
     const baseDefense = Number(sim.defender_defense) || 0;
     const attacker = normalizedSimulationArmy(result?.attacker, sourceArmy);
@@ -960,24 +964,9 @@
       };
     };
 
-    const hypotheses = Array.isArray(sim.composition_hypotheses) ? sim.composition_hypotheses : [];
-    if (hypotheses.length > 1) {
-      const candidates = hypotheses.map(candidate =>
-        make('hypothesis', candidate.defense, candidate.composition, candidate.label)
-      );
-      return {
-        unfavorable: candidates.reduce((worst, candidate) =>
-          candidate.defense > worst.defense ? candidate : worst
-        ),
-        favorable: candidates.reduce((best, candidate) =>
-          candidate.defense < best.defense ? candidate : best
-        ),
-      };
-    }
-
     return {
-      unfavorable: make('unfavorable', baseDefense * (1 + uncertainty), defender),
-      favorable: make('favorable', baseDefense * (1 - uncertainty), defender),
+      unfavorable: make('worst_case', Number(sim.worst_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 1,1'),
+      favorable: make('best_case', Number(sim.best_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 0,9'),
     };
   }
 
@@ -1183,6 +1172,9 @@
         ? 'compositions-types fondées sur le nombre total d’unités'
         : (result.inference?.confidence || 'confiance inconnue') + ' à partir des combats partagés') +
       '). Le meilleur et le pire cas sont calculés avec le moteur WAI.</p></div></div>';
+    view.querySelector('.wai-combat-card-unfavorable .wai-combat-card-header strong').textContent = 'Pire cas — moral 1,1';
+    view.querySelector('.wai-combat-card-favorable .wai-combat-card-header strong').textContent = 'Meilleur cas — moral 0,9';
+    view.querySelector('.wai-simulation-note').textContent = 'Les deux cartes utilisent la même composition estimée à partir des combats partagés, avec le moral défenseur 1,1 puis 0,9.';
     statsHiddenSiblings = [...content.children].filter(element => element !== menu && element.id !== 'menu_joueur')
       .map(element => ({ element, hidden: element.hidden }));
     statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
@@ -2431,8 +2423,10 @@
       if (sourceBarracks) state.lastBarracks = sourceBarracks;
       armyData.barracks_level = sourceBarracks?.level ?? null;
       armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
-      sourceWeather = weather ? parseWeather(weather) : state.lastWeather || null;
-      if (sourceWeather) state.lastWeather = sourceWeather;
+      const pageWeather = parseWeather(document);
+      const observedWeather = pageWeather.current ? pageWeather : weather ? parseWeather(weather) : null;
+      sourceWeather = observedWeather?.current ? observedWeather : state.lastWeather || null;
+      if (sourceWeather?.current) state.lastWeather = sourceWeather;
       state.lastArmyData = armyData;
       const armyFingerprint = simpleHash(armyData);
       if (armyFingerprint !== state.lastArmy) {

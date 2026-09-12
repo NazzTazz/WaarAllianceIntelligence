@@ -87,6 +87,7 @@
       lastArmyData: state.lastArmyData ?? null,
       lastMine: state.lastMine ?? null,
       lastBarracks: state.lastBarracks ?? null,
+      lastWeather: state.lastWeather ?? null,
       firstSuccess: state.firstSuccess ?? false,
       seenReports: Array.isArray(state.seenReports) ? state.seenReports : [],
       reportAcks: state.reportAcks && typeof state.reportAcks === 'object' && !Array.isArray(state.reportAcks)
