@@ -1,10 +1,15 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { npcComposition, simulateSpy } from "../../shared/simulation.js";
+import { simulateSpy } from "../../shared/simulation.js";
 
-test("la composition PNJ conserve exactement la population", () => {
-  assert.deepEqual(npcComposition(101), { soldats: 61, lanciers: 30, archers: 0, chevaliers: 10 });
-});
+const targetEvidence = [{
+  report_id: 10,
+  defenseur_id: 22,
+  pertes_defenseur_soldats: 60,
+  pertes_defenseur_lanciers: 30,
+  pertes_defenseur_archers: 0,
+  pertes_defenseur_chevaliers: 10,
+}];
 
 test("la simulation API expose les quatre scores de combat", () => {
   const result = simulateSpy({
@@ -24,7 +29,7 @@ test("la simulation API expose les quatre scores de combat", () => {
       attaque: 500000,
       observed_at: "2026-08-13T00:00:00Z",
     },
-    combats: [],
+    combats: targetEvidence,
     attacker: { id: 7, name: "Attaquant" },
     weather: "clear",
   });
@@ -53,7 +58,7 @@ test("la simulation API expose les quatre scores de combat", () => {
       attaque: 1,
       observed_at: "2026-08-13T00:00:00Z",
     },
-    combats: [],
+    combats: targetEvidence,
     attacker: { id: 7, name: "Attaquant" },
     weather: "clear",
   });
@@ -71,7 +76,7 @@ test("l'attaque dérivée applique moral, caserne et boost aux effectifs", () =>
       moral: 110, barracks_multiplier: 1.08, boosted: true,
       attaque: 1, observed_at: "2026-08-13T00:00:00Z",
     },
-    combats: [],
+    combats: targetEvidence,
     attacker: { id: 7, name: "Attaquant" },
     weather: "clear",
   });

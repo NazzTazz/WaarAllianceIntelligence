@@ -94,7 +94,7 @@ describe('waar-sim / WAI parity', () => {
     }
   });
 
-  it('keeps the fixed NPC composition compatible with WAI inference', () => {
+  it('reconstructs the public NPC composition from explicit combat evidence', () => {
     const publicComposition = npcComposition(targetPopulation);
     const inferred = inferComposition(
       targetPopulation,

@@ -107,7 +107,7 @@ test("waar-simulate rejects invalid batches and deterministically deduplicates r
   assert.equal(requests[2].defenderPopulation, 100);
 });
 
-test("waar-simulate applique la composition canonique des PNJ sur demande", () => {
+test("waar-simulate conserve l'inférence des rapports en mode PNJ historique", () => {
   const simulation = simulateSpy({
     spy: { report_id: 5, cible_id: 2, cible: "PNJ Fixture", population: 999, or_cible: 10000, moral: "normal" },
     army: { soldats: 200, lanciers: 0, archers: 0, chevaliers: 0, observed_at: "2026-08-09T00:00:00Z" },
@@ -116,9 +116,10 @@ test("waar-simulate applique la composition canonique des PNJ sur demande", () =
     defenderMode: "npc",
     defenderPopulation: 101,
   });
-  assert.equal(simulation.inference.origin, "npc_population");
+  assert.equal(simulation.inference.origin, "combat_reports");
   assert.equal(simulation.target.population, 101);
-  assert.deepEqual(simulation.inference.composition, { soldats: 61, lanciers: 30, archers: 0, chevaliers: 10 });
+  assert.deepEqual(simulation.inference.composition, { soldats: 0, lanciers: 0, archers: 101, chevaliers: 0 });
+  assert.notEqual(simulation.inference.confidence, "exacte");
 });
 
 test("waar-simulate keeps evidence deduplicated by report and scoped to supplied combat rows", () => {

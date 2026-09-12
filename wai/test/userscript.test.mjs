@@ -166,12 +166,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
       simulationPayloads.push(payload);
       const results = Object.fromEntries(payload.requests.map((request, index) => {
         const reportKey = request.viewed_report_id ? `:${request.viewed_report_id}` : '';
-        const defenderKey = request.defender_mode === 'npc'
-          ? `:npc:${request.defender_population ?? 'stored'}`
-          : '';
-        const key = `${request.attacker_id}:${request.target_id}${reportKey}${defenderKey}`;
+        const key = `${request.attacker_id}:${request.target_id}${reportKey}`;
         const known = index === 0;
-        const npc = request.defender_mode === 'npc';
         const latestReportId = known ? 999998 : 999999;
         return [key, {
           report_id: latestReportId,
@@ -180,8 +176,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
           status: 'unknown', icon: '⚪', label: 'Composition inférée',
           inference: {
             composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 },
-            confidence: npc ? 'exacte' : 'haute',
-            origin: npc ? 'npc_population' : 'combat_reports'
+            confidence: 'haute',
+            origin: 'combat_reports'
           },
           attacker: { soldats: 4144, lanciers: 771, archers: 2173, chevaliers: 56, attack: 190000 },
           simulation: payload.mode === 'full'
@@ -343,14 +339,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     assert.ok(link.querySelector('.fa-crosshairs'));
     assert.match(link.getAttribute('aria-label'), /Simul/i);
   }
-  const npcSimulationLinks = [...window.document.querySelectorAll('.waar-npc-sim-link')];
-  assert.ok(npcSimulationLinks.length > 0);
-  for (const link of npcSimulationLinks) {
-    assert.equal(link.getAttribute('href'), '#wai-simulation');
-    assert.equal(link.target, '');
-    assert.ok(link.querySelector('.fa-users'));
-    assert.match(link.getAttribute('aria-label'), /PNJ/i);
-  }
+  assert.equal(window.document.querySelectorAll('.waar-npc-sim-link').length, 0);
   const combatSimulationLinks = [...window.document.querySelectorAll('.waar-combat-sim-link')];
   assert.ok(combatSimulationLinks.length > 0);
   for (const link of combatSimulationLinks) {
@@ -389,22 +378,6 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);
   assert.equal(obsolete.querySelector('.toast-body').hidden, true);
 
-  spy.querySelector('.waar-npc-sim-link').click();
-  await waitFor(() => simulationPayloads.some(payload => payload.requests.some(request => request.defender_mode === 'npc')));
-  const npcRequest = simulationPayloads.flatMap(payload => payload.requests).find(request => request.defender_mode === 'npc');
-  assert.equal(npcRequest.defender_population, 4598);
-  assert.equal(window.document.querySelector('#wai-stats-view'), null);
-  await waitFor(() => !panel.querySelector('.wai-simulation-details').disabled);
-  panel.querySelector('.wai-simulation-details').click();
-  await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
-  assert.notEqual(
-    window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-b .wai-combat-score strong').textContent,
-    window.document.querySelector('.wai-combat-card-favorable .wai-combat-side-b .wai-combat-score strong').textContent,
-  );
-  assert.equal(window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-card-header strong').textContent, 'Pire cas — moral 1,1');
-  assert.equal(window.document.querySelector('.wai-combat-card-favorable .wai-combat-card-header strong').textContent, 'Meilleur cas — moral 0,9');
-  window.document.querySelector('.wai-detail-close').click();
-
   inlineSimulationLinks[0].click();
   await waitFor(() => !panel.querySelector('.wai-simulation-details').disabled);
   assert.equal(window.document.querySelector('#wai-stats-view'), null);
@@ -412,6 +385,12 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   await waitFor(() => window.document.querySelectorAll('.wai-combat-card').length === 2);
   assert.ok(window.document.querySelector('.wai-combat-card-unfavorable'));
   assert.ok(window.document.querySelector('.wai-combat-card-favorable'));
+  assert.notEqual(
+    window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-b .wai-combat-score strong').textContent,
+    window.document.querySelector('.wai-combat-card-favorable .wai-combat-side-b .wai-combat-score strong').textContent,
+  );
+  assert.equal(window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-card-header strong').textContent, 'Pire cas — moral 1,1');
+  assert.equal(window.document.querySelector('.wai-combat-card-favorable .wai-combat-card-header strong').textContent, 'Meilleur cas — moral 0,9');
   assert.equal(window.document.querySelectorAll('.wai-unit-row').length, 16);
   const attackerCardText = window.document.querySelector('.wai-combat-card-unfavorable .wai-combat-side-a').textContent;
   assert.match(attackerCardText, /4\s*144/);
@@ -542,6 +521,9 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   const attackHtml = `${idOnlyAccountMenu}<table><tbody><tr id="target-row">
     <td><a href="/profil/910001">Cible Fixture</a></td>
     <td><a href="/attaquer/910001">Attaquer</a></td>
+  </tr><tr id="unknown-target-row">
+    <td><a href="/profil/910002">Cible Sans Preuve</a></td>
+    <td><a href="/attaquer/910002">Attaquer</a></td>
   </tr></tbody></table>`;
   const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only' });
   const { window } = dom;
@@ -612,15 +594,21 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
         queueMicrotask(options.onerror);
         return;
       }
-      const results = Object.fromEntries(payload.requests.map(request => [
-        `${request.attacker_id}:${request.target_id}`,
-        {
+      const results = Object.fromEntries(payload.requests.map(request => {
+        const hasEvidence = request.target_id === 910001;
+        return [`${request.attacker_id}:${request.target_id}`, {
           attacker_id: request.attacker_id,
           target_id: request.target_id,
           target: { id: request.target_id, name: 'Cible Fixture', population: 1000 },
-          status: 'unknown', icon: '⚪', label: 'Renseignement indisponible',
-        },
-      ]));
+          status: hasEvidence ? 'safe' : 'unknown',
+          icon: hasEvidence ? '🟢' : '⚪',
+          label: hasEvidence ? 'Simulation disponible' : 'Renseignement indisponible',
+          inference: hasEvidence
+            ? { composition: { soldats: 1000, lanciers: 0, archers: 0, chevaliers: 0 }, confidence: 'moyenne', origin: 'combat_reports' }
+            : { composition: null, confidence: null, origin: 'no_combat_evidence' },
+          simulation: hasEvidence ? { defender_defense: 6000, weather: 'clear' } : null,
+        }];
+      }));
       queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
     },
   };
@@ -649,15 +637,18 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   assert.equal(new URL(link.href).searchParams.get('weather'), 'clear');
   assert.ok(link.querySelector('.fa-crosshairs'));
   assert.match(link.getAttribute('aria-label'), /Simul/i);
-  assert.ok(row.querySelector('.waar-attack-npc-link'));
+  assert.equal(row.querySelector('.waar-attack-npc-link'), null);
+  const unknownLink = window.document.querySelector('#unknown-target-row .waar-attack-sim-link');
+  assert.equal(unknownLink.getAttribute('href'), null);
+  assert.equal(unknownLink.getAttribute('aria-disabled'), 'true');
   await waitFor(() => row.querySelector('.waar-profile-sim-link'));
   const profileLink = row.querySelector('.waar-profile-sim-link');
   assert.equal(profileLink.getAttribute('href'), '#wai-simulation');
   assert.ok(profileLink.querySelector('.fa-crosshairs'));
   assert.match(profileLink.getAttribute('aria-label'), /Simul/i);
   await poll();
-  assert.equal(row.querySelectorAll('.waar-attack-sim-link').length, 1);
-  assert.equal(row.querySelectorAll('.waar-attack-npc-link').length, 1);
+  assert.equal(window.document.querySelectorAll('.waar-attack-sim-link').length, 2);
+  assert.equal(row.querySelectorAll('.waar-attack-npc-link').length, 0);
   assert.equal(row.querySelectorAll('.waar-profile-sim-link').length, 1);
   assert.deepEqual(statusSourcePlayer, { id: 900001, name: null });
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');

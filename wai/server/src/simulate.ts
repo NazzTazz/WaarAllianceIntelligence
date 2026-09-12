@@ -40,7 +40,9 @@ interface SpyRow extends DataRow {
 interface CombatRow extends DataRow {
   report_id: string | number;
   occurred_at: string | null;
+  attaquant: string;
   attaquant_id: string | number | null;
+  defenseur: string;
   defenseur_id: string | number | null;
   pertes_attaquant_soldats: string | number | null;
   pertes_attaquant_lanciers: string | number | null;
@@ -74,6 +76,20 @@ function asOptionalObject(value: unknown): JsonObject | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null;
 }
 
+function normalizedIdentity(value: unknown): string {
+  return String(value ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase("fr-FR");
+}
+
+function combatMatchesTarget(row: CombatRow, targetId: number, targetName: string): boolean {
+  const name = normalizedIdentity(targetName);
+  const sideMatches = (id: string | number | null, sideName: unknown) =>
+    id !== null && id !== undefined
+      ? Number(id) === targetId
+      : name !== "" && normalizedIdentity(sideName) === name;
+  return sideMatches(row.attaquant_id, row.attaquant)
+    || sideMatches(row.defenseur_id, row.defenseur);
+}
+
 async function uniqueScope(database: Database, tokenHash: string, attackerId: number): Promise<string> {
   const scopes = await database.query<ScopeRow>(
     `select alliance_key
@@ -100,7 +116,7 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
     const allianceKey = await uniqueScope(database, tokenHash, attackerId);
     const targetIds = [...new Set(parsed.requests.map((item) => item.targetId))];
 
-    const [army, mine, player, spies, combats] = await Promise.all([
+    const [army, mine, player, spies] = await Promise.all([
       database.query<DataRow>(
         `select source_player_id, alliance_key, observed_at, or_disponible, glwaare,
                 soldats, lanciers, archers, chevaliers, attaque, defense, moral,
@@ -136,26 +152,33 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
                    observed_at desc
           limit 2000`,
         [attackerId, allianceKey, targetIds]
-      ),
-      database.query<CombatRow>(
-        `select distinct on (report_id)
-                source_player_id, alliance_key, report_id, occurred_at, observed_at,
-                attaquant_id, defenseur_id,
-                pertes_attaquant_soldats, pertes_attaquant_lanciers,
-                pertes_attaquant_archers, pertes_attaquant_chevaliers,
-                pertes_defenseur_soldats, pertes_defenseur_lanciers,
-                pertes_defenseur_archers, pertes_defenseur_chevaliers
-           from public.combat_reports_v2
-          where (attaquant_id = any($3::bigint[]) or defenseur_id = any($3::bigint[]))
-            and (source_player_id = $1 or alliance_key = $2
-              or attaquant_id = $1 or defenseur_id = $1)
-          order by report_id desc,
-                   case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
-                   observed_at desc
-          limit 2000`,
-        [attackerId, allianceKey, targetIds]
       )
     ]);
+
+    const targetNames = [...new Set(spies.rows
+      .filter((row) => row.cible_id !== null && targetIds.includes(Number(row.cible_id)))
+      .map((row) => normalizedIdentity(row.cible))
+      .filter(Boolean))];
+    const combats = await database.query<CombatRow>(
+      `select distinct on (report_id)
+              source_player_id, alliance_key, report_id, occurred_at, observed_at,
+              attaquant, attaquant_id, defenseur, defenseur_id,
+              pertes_attaquant_soldats, pertes_attaquant_lanciers,
+              pertes_attaquant_archers, pertes_attaquant_chevaliers,
+              pertes_defenseur_soldats, pertes_defenseur_lanciers,
+              pertes_defenseur_archers, pertes_defenseur_chevaliers
+         from public.combat_reports_v2
+        where (attaquant_id = any($3::bigint[]) or defenseur_id = any($3::bigint[])
+          or (attaquant_id is null and lower(regexp_replace(btrim(attaquant), '[[:space:]]+', ' ', 'g')) = any($4::text[]))
+          or (defenseur_id is null and lower(regexp_replace(btrim(defenseur), '[[:space:]]+', ' ', 'g')) = any($4::text[])))
+          and (source_player_id = $1 or alliance_key = $2
+            or attaquant_id = $1 or defenseur_id = $1)
+        order by report_id desc,
+                 case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
+                 observed_at desc
+        limit 2000`,
+      [attackerId, allianceKey, targetIds, targetNames]
+    );
 
     const armyRow = army.rows[0] ?? null;
     const mineRow = mine.rows[0] ?? null;
@@ -180,9 +203,7 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
           label: "Aucun espionnage accessible"
         }];
       }
-      const targetCombats = combats.rows.filter((row) =>
-        Number(row.attaquant_id) === item.targetId || Number(row.defenseur_id) === item.targetId
-      );
+      const targetCombats = combats.rows.filter((row) => combatMatchesTarget(row, item.targetId, spy.cible));
       const simulation = asObject(simulateSpy({
         spy,
         army: armyRow,
@@ -208,7 +229,6 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
         barracks_level: simulatedAttacker.barracks_level,
         barracks_multiplier: simulatedAttacker.barracks_multiplier
       } : null;
-      const latestEvidence = targetCombats[0] ?? null;
       const newer = item.viewedReportId !== null && Number(spy.report_id) > item.viewedReportId ? {
         origin: Number(spy.source_player_id) === item.attackerId ? "personal" : "community",
         report_id: Number(spy.report_id),
@@ -224,6 +244,13 @@ export function registerSimulateRoute(app: FastifyInstance, database: Database):
         }
       } : null;
       const inference = asOptionalObject(simulation.inference);
+      const inferenceEvidence = asOptionalObject(inference?.evidence);
+      const evidenceReportIds = new Set(
+        Array.isArray(inferenceEvidence?.report_ids)
+          ? inferenceEvidence.report_ids.map((reportId) => Number(reportId))
+          : []
+      );
+      const latestEvidence = targetCombats.find((row) => evidenceReportIds.has(Number(row.report_id))) ?? null;
       const composition = inference ? {
         kind: inference.kind || "inferred",
         origin: inference.origin || "combat_reports",
