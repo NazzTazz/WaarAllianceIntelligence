@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.22
+// @version      3.0.0-rc.23
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -23,7 +23,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.22';
+  const CLIENT_VERSION = '3.0.0-rc.23';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -92,20 +92,22 @@
     if (/n['’]avez pas d['’]alliance|sans alliance|rejoindre une alliance/i.test(text)) {
       return { id: null, name: null, key: `solo:${player.id}` };
     }
-    const idElement = doc.querySelector('[data-alliance-id]');
-    const idLink = [...doc.querySelectorAll('a[href*="/alliance/"]')]
-      .find(a => /\/alliance\/(?:voir\/)?\d+/.test(a.getAttribute('href') || ''));
-    const id = number(idElement?.getAttribute('data-alliance-id'))
-      ?? number((idLink?.getAttribute('href') || '').match(/\/alliance\/(?:voir\/)?(\d+)/)?.[1]);
     const headings = [...doc.querySelectorAll('#contenu_connecte h1,#alliance h1,#alliance h2,#alliance h3,.alliance h1,.alliance h2,.alliance h3,main h1,main h2,.cadre_waar h2,.cadre_waar h3,.cadre_waar h4,.cadre_waar h5')]
       .map(node => {
         const clone = node.cloneNode(true);
         clone.querySelectorAll('.btn-group,button').forEach(child => child.remove());
         return norm(clone.textContent);
       })
-      .filter(name => name && !/^(alliance|membres?|classement|gestion|candidatures?|caserne)/i.test(name));
-    const linkedName = norm(idLink?.textContent);
-    const name = headings[0] || linkedName || null;
+      .filter(name => name && !/^(membres?|classement|gestion|candidatures?|caserne)\s*$/i.test(name));
+    const headingName = headings[0] || null;
+    const wanted = headingName?.toLocaleLowerCase('fr-FR');
+    const idElement = doc.querySelector('[data-alliance-id]');
+    const idLink = [...doc.querySelectorAll('a[href*="/alliance/"]')]
+      .find(a => /\/alliance\/(?:voir\/)?\d+/.test(a.getAttribute('href') || '')
+        && (!wanted || norm(a.textContent).toLocaleLowerCase('fr-FR') === wanted));
+    const id = number(idElement?.getAttribute('data-alliance-id'))
+      ?? number((idLink?.getAttribute('href') || '').match(/\/alliance\/(?:voir\/)?(\d+)/)?.[1]);
+    const name = headingName || norm(idLink?.textContent) || null;
     if (!id && !name) return { id: null, name: null, key: `solo:${player.id}` };
     return { id: id || null, name, key: id ? `id:${id}` : null };
   }
@@ -133,10 +135,16 @@
     if (!alliance?.name) return alliance;
     const wanted = norm(alliance.name).toLocaleLowerCase('fr-FR');
     const named = [...doc.querySelectorAll('a[href], [data-alliance-id]')]
-      .find(node => norm(node.textContent).toLocaleLowerCase('fr-FR') === wanted);
-    const container = named?.closest('tr,li,.card,.row,.classement-ligne') || named;
-    const candidates = [named, container, ...(container ? [...container.querySelectorAll('[data-alliance-id],a[href]')] : [])];
-    const id = candidates.map(allianceIdFromElement).find(value => value && value > 0) || null;
+      .filter(node => norm(node.textContent).toLocaleLowerCase('fr-FR') === wanted);
+    const directId = named.map(allianceIdFromElement).find(value => value && value > 0);
+    const rankingRows = named
+      .map(node => node.closest('tr,.classement-ligne,.ranking-row,[data-alliance-id]'))
+      .filter(Boolean);
+    const rowId = rankingRows
+      .flatMap(row => [row, ...row.querySelectorAll('[data-alliance-id],a[href]')])
+      .map(allianceIdFromElement)
+      .find(value => value && value > 0);
+    const id = directId || rowId || null;
     return { id, name: alliance.name, key: id ? `id:${id}` : null };
   }
 
@@ -2356,7 +2364,7 @@
       const allianceDoc = await fetchDocument('/alliance', current.id);
       sourceAlliance = allianceFrom(allianceDoc, current);
       sourceBarracks = allianceBarracksFrom(allianceDoc);
-      if (sourceAlliance.name && !sourceAlliance.id) {
+      if (sourceAlliance.name) {
         try {
           const rankingDoc = await fetchDocument('/classement/alliances', current.id);
           sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
