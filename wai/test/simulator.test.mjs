@@ -114,7 +114,7 @@ test("l'API applique la météo actuelle transmise par WAI", () => {
   assert.deepEqual(result.simulation.best_case, { defender_moral: 0.90, defender_defense: 3586 });
 });
 
-test("l'API propose des compositions-types quand aucun combat n'est disponible", () => {
+test("l'API n'invente pas de composition quand aucun combat n'est disponible", () => {
   const result = simulateSpy({
     spy,
     army: { ...army, attaque: 100000 },
@@ -122,13 +122,61 @@ test("l'API propose des compositions-types quand aucun combat n'est disponible",
     attacker: { id: 123, name: "Nazz" },
   });
 
-  assert.equal(result.inference.kind, "hypotheses");
-  assert.equal(result.inference.origin, "population_only");
-  assert.equal(result.inference.hypotheses.length, 5);
-  assert.equal(result.inference.hypotheses[0].composition.soldats, 25);
-  assert.equal(result.inference.hypotheses[0].composition.lanciers, 25);
-  assert.equal(result.simulation.composition_hypotheses.length, 5);
-  assert.ok(result.simulation.composition_hypotheses.some(candidate => candidate.label === "Chevaliers dominants"));
+  assert.equal(result.status, "unknown");
+  assert.equal(result.inference.kind, "unknown");
+  assert.equal(result.inference.origin, "no_combat_evidence");
+  assert.equal(result.inference.composition, null);
+  assert.equal(result.simulation, null);
+});
+
+test("les rapports de Boskan sans identifiant infèrent une armée 100 % soldats, même en mode PNJ", () => {
+  const boskanSpy = { ...spy, cible_id: 99001, cible: "Boskan", population: 12000 };
+  const boskanCombats = [
+    {
+      report_id: 801,
+      attaquant_id: null,
+      attaquant: "Boskan",
+      defenseur_id: 123,
+      defenseur: "Nazz",
+      pertes_attaquant_soldats: 70,
+      pertes_attaquant_lanciers: 0,
+      pertes_attaquant_archers: 0,
+      pertes_attaquant_chevaliers: 0,
+      source_player_id: 123,
+    },
+    {
+      report_id: 802,
+      attaquant_id: 456,
+      attaquant: "Allié",
+      defenseur_id: null,
+      defenseur: "  BOSKAN  ",
+      pertes_defenseur_soldats: 60,
+      pertes_defenseur_lanciers: 0,
+      pertes_defenseur_archers: 0,
+      pertes_defenseur_chevaliers: 0,
+      source_player_id: 456,
+    },
+  ];
+
+  const result = simulateSpy({
+    spy: boskanSpy,
+    army,
+    combats: boskanCombats,
+    attacker: { id: 123, name: "Nazz" },
+    defenderMode: "npc",
+    defenderPopulation: 12000,
+  });
+
+  assert.deepEqual(result.inference.composition, {
+    soldats: 12000,
+    lanciers: 0,
+    archers: 0,
+    chevaliers: 0,
+  });
+  assert.equal(result.inference.kind, "inferred");
+  assert.equal(result.inference.origin, "combat_reports");
+  assert.equal(result.inference.confidence, "haute");
+  assert.notEqual(result.inference.confidence, "exacte");
 });
 
 test("le backend applique les modificateurs connus et ne dérive la caserne que de son niveau connu", () => {

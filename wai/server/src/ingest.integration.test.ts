@@ -254,6 +254,68 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     assert.equal(simulationResult.attacker.barracks_level, 4);
     assert.equal(simulationResult.attacker.barracks_multiplier, 1.05);
 
+    const boskanReports = await call(envelope([
+      {
+        event_id: "spy:boskan",
+        kind: "spy",
+        observed_at: hoursAgo(1),
+        data: { report_id: 9910030, cible: "Boskan", cible_id: 900050, population: 12000 }
+      },
+      {
+        event_id: "combat:boskan:1",
+        kind: "combat",
+        observed_at: hoursAgo(1),
+        data: {
+          report_id: 9910031,
+          attaquant: "Boskan",
+          attaquant_id: null,
+          defenseur: "Joueur Fixture",
+          defenseur_id: playerId,
+          pertes_attaquant: { soldats: 70, lanciers: 0, archers: 0, chevaliers: 0 },
+          pertes_defenseur: { soldats: 1 }
+        }
+      },
+      {
+        event_id: "combat:boskan:2",
+        kind: "combat",
+        observed_at: hoursAgo(1),
+        data: {
+          report_id: 9910032,
+          attaquant: "Joueur Fixture",
+          attaquant_id: playerId,
+          defenseur: " BOSKAN   ",
+          defenseur_id: null,
+          pertes_attaquant: { soldats: 1 },
+          pertes_defenseur: { soldats: 60, lanciers: 0, archers: 0, chevaliers: 0 }
+        }
+      }
+    ]));
+    assert.equal(boskanReports.statusCode, 200, boskanReports.body);
+    const boskanSimulation = await app.inject({
+      method: "POST",
+      url: "/v1/simulate",
+      headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
+      payload: {
+        requests: [{
+          attacker_id: playerId,
+          target_id: 900050,
+          defender_mode: "npc",
+          defender_population: 12000
+        }]
+      }
+    });
+    assert.equal(boskanSimulation.statusCode, 200, boskanSimulation.body);
+    const boskanResult = boskanSimulation.json().results[`${playerId}:900050:npc:12000`];
+    assert.deepEqual(boskanResult.inference.composition, {
+      soldats: 12000,
+      lanciers: 0,
+      archers: 0,
+      chevaliers: 0
+    });
+    assert.equal(boskanResult.inference.kind, "inferred");
+    assert.equal(boskanResult.inference.confidence, "haute");
+    assert.notEqual(boskanResult.inference.confidence, "exacte");
+
     const nextAllianceId = allianceId + 1;
     const switched = await app.inject({
       method: "POST",

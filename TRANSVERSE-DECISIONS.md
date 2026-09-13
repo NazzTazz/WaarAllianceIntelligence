@@ -1,5 +1,21 @@
 # Décisions transversales WAI
 
+## 2026-09-13 — Provenance obligatoire des compositions simulées
+
+Statut : décidé à partir du contrat WAI et d'un cas de régression reproductible ;
+aucune donnée joueur réelle n'est conservée dans le dépôt.
+
+- Une composition adverse affichée par WAI provient exclusivement des pertes de
+  RC accessibles et explicitement rattachés à la cible.
+- Le rattachement utilise l'identifiant du participant lorsqu'il existe, puis le
+  nom normalisé uniquement lorsque le RC ne fournit aucun identifiant pour ce camp.
+- Une population espionnée sans perte de combat exploitable ne permet pas de
+  fabriquer une composition équilibrée ou PNJ : la composition reste inconnue et
+  aucune simulation chiffrée n'est produite.
+- Un preset ou une inférence, même très confiante, n'est jamais qualifié d'exact.
+- Le paramètre historique `defender_mode: "npc"` peut encore imposer la population
+  pour compatibilité, mais il ne contourne plus l'inférence fondée sur les RC.
+
 ## 2026-08-28 — Propriété personnelle et partage d'alliance des rapports
 
 Statut : décidé.

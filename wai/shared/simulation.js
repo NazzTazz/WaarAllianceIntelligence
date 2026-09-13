@@ -63,25 +63,23 @@ export function prisonerCaptureRange(losses, multiplier = MODEL.prisonerMultipli
   };
 }
 
-export function targetLosses(combat, targetId) {
-  const prefix = Number(combat.attaquant_id) === Number(targetId)
+const normalizedIdentity = (value) => String(value ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase("fr-FR");
+
+function targetSideMatches(id, name, targetId, targetName) {
+  if (id !== null && id !== undefined && id !== "") return Number(id) === Number(targetId);
+  const normalizedTargetName = normalizedIdentity(targetName);
+  return normalizedTargetName !== "" && normalizedIdentity(name) === normalizedTargetName;
+}
+
+export function targetLosses(combat, targetId, targetName = null) {
+  const prefix = targetSideMatches(combat.attaquant_id, combat.attaquant, targetId, targetName)
     ? "pertes_attaquant_"
-    : Number(combat.defenseur_id) === Number(targetId)
+    : targetSideMatches(combat.defenseur_id, combat.defenseur, targetId, targetName)
       ? "pertes_defenseur_"
       : null;
   if (!prefix) return null;
   return Object.fromEntries(UNIT_KEYS.map((unit) => [unit, nonNegative(combat[`${prefix}${unit}`])]));
 }
-
-export const COMPOSITION_TEMPLATES = Object.freeze([
-  Object.freeze({ label: "Équilibrée", shares: Object.freeze({ soldats: 0.25, lanciers: 0.25, archers: 0.25, chevaliers: 0.25 }) }),
-  Object.freeze({ label: "Infanterie dominante", shares: Object.freeze({ soldats: 0.55, lanciers: 0.20, archers: 0.15, chevaliers: 0.10 }) }),
-  Object.freeze({ label: "Lanciers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.55, archers: 0.15, chevaliers: 0.10 }) }),
-  Object.freeze({ label: "Archers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.15, archers: 0.55, chevaliers: 0.10 }) }),
-  Object.freeze({ label: "Chevaliers dominants", shares: Object.freeze({ soldats: 0.20, lanciers: 0.15, archers: 0.10, chevaliers: 0.55 }) }),
-]);
-
-export const NPC_SHARES = Object.freeze({ soldats: 0.60, lanciers: 0.30, archers: 0, chevaliers: 0.10 });
 
 function compositionFromShares(total, shares) {
   const exact = UNIT_KEYS.map((unit) => ({ unit, value: nonNegative(total) * shares[unit] }));
@@ -94,23 +92,10 @@ function compositionFromShares(total, shares) {
   return composition;
 }
 
-export function npcComposition(population) {
-  return compositionFromShares(population, NPC_SHARES);
-}
-
-function templateHypotheses(total) {
-  return COMPOSITION_TEMPLATES.map((template) => ({
-    label: template.label,
-    source: "population_only",
-    composition: compositionFromShares(total, template.shares),
-    proportions: template.shares,
-  }));
-}
-
-export function inferComposition(population, combats, targetId, maxCombats = 5) {
+export function inferComposition(population, combats, targetId, maxCombats = 5, targetName = null) {
   const observationsByReport = new Map();
   for (const combat of combats) {
-    const losses = targetLosses(combat, targetId);
+    const losses = targetLosses(combat, targetId, targetName);
     const total = losses ? sum(UNIT_KEYS.map((unit) => losses[unit])) : 0;
     if (total <= 0) continue;
     const reportId = Number(combat.report_id);
@@ -130,14 +115,13 @@ export function inferComposition(population, combats, targetId, maxCombats = 5) 
   }
   const evidence = [...observationsByReport.values()].slice(0, maxCombats);
   if (!evidence.length) {
-    const hypotheses = templateHypotheses(population);
     return {
-      kind: "hypotheses",
-      origin: "population_only",
-      composition: hypotheses[0].composition,
-      hypotheses,
-      confidence: "faible",
-      proportions: hypotheses[0].proportions,
+      kind: "unknown",
+      origin: "no_combat_evidence",
+      composition: null,
+      hypotheses: [],
+      confidence: null,
+      proportions: null,
       proportions_snapped: false,
       evidence: {
         combats: 0,
@@ -219,23 +203,7 @@ export function simulateSpy({
   const population = defenderMode === "npc" && defenderPopulation !== null
     ? nonNegative(defenderPopulation)
     : nonNegative(spy.population);
-  const inferred = defenderMode === "npc"
-    ? {
-      kind: "known",
-      origin: "npc_population",
-      composition: npcComposition(population),
-      hypotheses: [{
-        label: "Composition PNJ",
-        source: "npc_population",
-        composition: npcComposition(population),
-        proportions: NPC_SHARES,
-      }],
-      confidence: "exacte",
-      proportions: NPC_SHARES,
-      proportions_snapped: true,
-      evidence: { combats: 0, observations: 0, total_losses: 0, report_ids: [], source_player_ids: [] },
-    }
-    : inferComposition(population, combats, spy.cible_id);
+  const inferred = inferComposition(population, combats, spy.cible_id, 5, spy.cible);
   const base = {
     report_id: Number(spy.report_id),
     target: { id: spy.cible_id == null ? null : Number(spy.cible_id), name: spy.cible, population, gold: nonNegative(spy.or_cible), moral: spy.moral },
@@ -252,6 +220,18 @@ export function simulateSpy({
   };
 
   if (!army) return { ...base, status: "unknown", icon: "⚪", label: "Armée de l’attaquant inconnue", reason: "Aucun état d’armée collecté pour cet attaquant." };
+  if (!inferred.composition) {
+    return {
+      ...base,
+      status: "unknown",
+      icon: "⚪",
+      label: "Composition de la cible inconnue",
+      reason: "Aucune perte exploitable dans les rapports de combat accessibles pour cette cible.",
+      inference: inferred,
+      simulation: null,
+      model: MODEL,
+    };
+  }
 
   // WAI does not know the target's private combat parameters. The target
   // composition is inferred from shared reports; the fixed engine supplies

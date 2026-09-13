@@ -77,8 +77,8 @@ transmet les seuls modificateurs réellement connus : météo actuelle, moral, b
 et bonus exact de Caserne.
 
 Le camp adverse reste une cible : WAI n'invente ni Caserne, ni boost, ni moral
-privé. Le mode PNJ peut répartir une population selon la composition fixe du
-simulateur.
+privé, ni composition militaire. Celle-ci est inférée uniquement depuis les
+pertes des combats accessibles ; sans preuve exploitable, elle reste inconnue.
 
 ## Interface Waar enrichie
 
@@ -88,8 +88,7 @@ Les rapports et cibles reçoivent des indicateurs intégrés au style de Waar :
 - renseignement personnel ou communautaire plus récent ;
 - composition connue ou inférée ;
 - action compacte de simulation sur les rapports d'espionnage et de combat, les
-  profils joueur et la page « Attaquer » ;
-- action PNJ compacte lorsqu'une simulation par population est disponible.
+  profils joueur et la page « Attaquer ».
 
 Les actions de simulation sont affichées comme des icônes Font Awesome de la même
 échelle que les indicateurs de rapport, avec un intitulé accessible et une infobulle.
