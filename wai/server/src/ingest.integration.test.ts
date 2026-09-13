@@ -431,6 +431,13 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
          ($3, 9910020, 'foreign:spy:involved', 'id:900300', now(), 'Joueur Fixture', $4, 100)`,
       [allyPlayerId, `id:${nextAllianceId}`, playerId + 20, playerId]
     );
+    await admin.query(
+      `insert into public.combat_reports_v2 (
+         source_player_id, report_id, event_id, alliance_key, observed_at,
+         attaquant_id, defenseur_id, pertes_defenseur_soldats
+       ) values ($1, 9910005, 'alliance:combat:9910005', $2, now(), $1, 900010, 10)`,
+      [allyPlayerId, `id:${nextAllianceId}`]
+    );
     const allianceShared = await simulate(token, playerId, 900010);
     assert.equal(allianceShared.statusCode, 200, allianceShared.body);
     assert.equal(allianceShared.json().results[`${playerId}:900010`].source_spy_report_id, 9910004);
