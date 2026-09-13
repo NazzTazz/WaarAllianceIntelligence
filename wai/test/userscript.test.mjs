@@ -15,8 +15,8 @@ const accountMenu = `
 const idOnlyAccountMenu = `
   <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil"><i class="far fa-user"></i></a></nav>`;
 const allianceHtml = `${accountMenu}
-  <section class="cadre_waar" data-alliance-id="900002" data-barracks-level="10"><h2>Alliance Fixture</h2>
-    <a href="/alliance/900002">Alliance Fixture</a><strong>Caserne</strong><p>Bonus d'attaque actif</p></section>`;
+  <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
+    <a href="/alliance/900002">Alliance Fixture</a><ul><li>Or : 9 827</li><li>Caserne : 21</li><li>Atelier de siège : 4</li></ul></section>`;
 const armyHtml = `${accountMenu}
   <img class="fond_boost" alt="Boost actif">
   <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
@@ -250,8 +250,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.equal(collectedArmy?.moral, 100);
   assert.equal(collectedArmy?.moral_progress, 50);
   assert.equal(collectedArmy?.boosted, true);
-  assert.equal(collectedArmy?.barracks_level, 10);
-  assert.equal(collectedArmy?.barracks_multiplier, 1.08);
+  assert.equal(collectedArmy?.barracks_level, 21);
+  assert.equal(collectedArmy?.barracks_multiplier, 1.135);
   assert.equal(panel.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
   assert.equal(panel.querySelector('.wai-player-alliance').textContent, 'Alliance Fixture');
   assert.equal(panel.querySelector('.wai-spy-count').textContent, '182');

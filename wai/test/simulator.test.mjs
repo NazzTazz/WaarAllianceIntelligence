@@ -114,6 +114,29 @@ test("l'API applique la météo actuelle transmise par WAI", () => {
   assert.deepEqual(result.simulation.best_case, { defender_moral: 0.90, defender_defense: 3586 });
 });
 
+test("l'API applique le bonus 1,135 d'une caserne 21 avec un moral de 110", () => {
+  const result = simulateSpy({
+    spy,
+    army: {
+      ...army,
+      soldats: 100,
+      lanciers: 0,
+      archers: 0,
+      chevaliers: 0,
+      moral: 110,
+      barracks_level: 21,
+      barracks_multiplier: 1,
+    },
+    combats: [combat],
+    attacker: { id: 123, name: "Fixture" },
+    weather: "clear",
+  });
+
+  assert.equal(result.attacker.barracks_multiplier, 1.135);
+  assert.equal(result.simulation.attacker_attack, 749);
+  assert.equal(result.simulation.attacker_defense, 660);
+});
+
 test("l'API n'invente pas de composition quand aucun combat n'est disponible", () => {
   const result = simulateSpy({
     spy,
