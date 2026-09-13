@@ -347,7 +347,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       payload: switchedStatusBody
     });
     assert.equal(switchedStatus.statusCode, 200, switchedStatus.body);
-    assert.deepEqual(switchedStatus.json().stats.player, { spyReports: 1, combatReports: 1 });
+    assert.deepEqual(switchedStatus.json().stats.player, { spyReports: 2, combatReports: 3 });
     assert.deepEqual(switchedStatus.json().stats.alliance, { spyReports: 0, combatReports: 0 });
     assert.equal(switchedStatus.json().evolution.army.at(-1).offense, 554);
 
@@ -430,6 +430,13 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
          ($1, 9910004, 'alliance:spy:9910004', $2, now(), 'Cible', 900010, 500),
          ($3, 9910020, 'foreign:spy:involved', 'id:900300', now(), 'Joueur Fixture', $4, 100)`,
       [allyPlayerId, `id:${nextAllianceId}`, playerId + 20, playerId]
+    );
+    await admin.query(
+      `insert into public.combat_reports_v2 (
+         source_player_id, report_id, event_id, alliance_key, observed_at,
+         attaquant_id, defenseur_id, pertes_defenseur_soldats
+       ) values ($1, 9910005, 'alliance:combat:9910005', $2, now(), $1, 900010, 10)`,
+      [allyPlayerId, `id:${nextAllianceId}`]
     );
     const allianceShared = await simulate(token, playerId, 900010);
     assert.equal(allianceShared.statusCode, 200, allianceShared.body);
