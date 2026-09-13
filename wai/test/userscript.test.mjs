@@ -15,8 +15,13 @@ const accountMenu = `
 const idOnlyAccountMenu = `
   <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil"><i class="far fa-user"></i></a></nav>`;
 const allianceHtml = `${accountMenu}
-  <section class="cadre_waar" data-alliance-id="900002"><h2>Alliance Fixture</h2>
-    <a href="/alliance/900002">Alliance Fixture</a><ul><li>Or : 9 827</li><li>Caserne : 21</li><li>Atelier de siège : 4</li></ul></section>`;
+  <nav><a href="/alliance/1">Une autre alliance</a></nav>
+  <main id="contenu_connecte"><h1>Alliance Fixture <span class="btn-group"><a href="/alliance">Résumé</a><a href="/alliance/batiments">Bâtiments</a></span></h1>
+    <section class="cadre_waar"><ul><li>Or : 9 827</li><li>Caserne : 21</li><li>Atelier de siège : 4</li></ul></section></main>`;
+const allianceRankingHtml = `${accountMenu}
+  <nav><a href="/alliance">Alliance</a></nav>
+  <table><tbody><tr><td><a href="/alliance/1">Autre alliance</a></td></tr>
+    <tr><td><a href="/alliance/900002">Alliance Fixture</a></td></tr></tbody></table>`;
 const armyHtml = `${accountMenu}
   <img class="fond_boost" alt="Boost actif">
   <div><h6>4 144</h6><input id="nb_soldats"></div><div><h6>771</h6><input id="nb_lanciers"></div>
@@ -59,6 +64,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   let statusAnomaly = false;
   let detailPolls = 0;
   let collectedArmy = null;
+  let registeredAllianceId = null;
   const detailPeriods = [];
   const chartConfigs = [];
   const simulationPayloads = [];
@@ -75,6 +81,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     xmlHttpRequest(options) {
       const payload = JSON.parse(options.data);
       if (/\/register$/.test(new URL(options.url).pathname)) {
+        registeredAllianceId = payload.source_alliance.id;
         const allianceKey = payload.source_alliance.id
           ? `id:${payload.source_alliance.id}`
           : `solo:${payload.source_player.id}`;
@@ -218,11 +225,12 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   window.fetch = async input => {
     const url = new URL(String(input), window.location.origin);
     const html = url.pathname === '/alliance' ? allianceHtml
-      : url.pathname === '/armee' ? armyHtml
-        : url.pathname === '/mine' ? mineHtml
-          : url.pathname === '/meteo' ? weatherHtml
-            : url.pathname.includes('/plus_rm') ? ''
-              : journalHtml();
+      : url.pathname === '/classement/alliances' ? allianceRankingHtml
+        : url.pathname === '/armee' ? armyHtml
+          : url.pathname === '/mine' ? mineHtml
+            : url.pathname === '/meteo' ? weatherHtml
+              : url.pathname.includes('/plus_rm') ? ''
+                : journalHtml();
     return { ok: true, status: 200, text: async () => html };
   };
 
@@ -247,6 +255,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     .every(toast => toast.classList.contains('show') && toast.style.display !== 'none'));
   nativeJournalToast.remove();
   assert.match(store.get('waar-alliance-intel:credential:v1'), /^[0-9a-f]{64}$/);
+  assert.equal(registeredAllianceId, 900002);
   assert.equal(collectedArmy?.moral, 100);
   assert.equal(collectedArmy?.moral_progress, 50);
   assert.equal(collectedArmy?.boosted, true);
@@ -476,11 +485,12 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   window.fetch = async input => {
     const url = new URL(String(input), window.location.origin);
     const html = url.pathname === '/alliance' ? allianceHtml
-      : url.pathname === '/armee' ? activeArmyHtml
-        : url.pathname === '/mine' ? mineHtml
-          : url.pathname === '/meteo' ? weatherHtml
-            : url.pathname.includes('/plus_rm') ? ''
-              : journalHtml();
+      : url.pathname === '/classement/alliances' ? allianceRankingHtml
+        : url.pathname === '/armee' ? activeArmyHtml
+          : url.pathname === '/mine' ? mineHtml
+            : url.pathname === '/meteo' ? weatherHtml
+              : url.pathname.includes('/plus_rm') ? ''
+                : journalHtml();
     return { ok: true, status: 200, text: async () => html };
   };
 
@@ -620,11 +630,12 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
     const url = new URL(String(input), window.location.origin);
     if (url.pathname.includes('/plus_rm')) plusRequests += 1;
     const html = url.pathname === '/alliance' ? activeAllianceHtml
-      : url.pathname === '/armee' ? armyHtml.replace(accountMenu, idOnlyAccountMenu)
-        : url.pathname === '/mine' ? mineHtml.replace(accountMenu, idOnlyAccountMenu)
-          : url.pathname === '/meteo' ? weatherHtml.replace(accountMenu, idOnlyAccountMenu)
-            : url.pathname.includes('/plus_rm') ? ''
-              : idOnlyAccountMenu;
+      : url.pathname === '/classement/alliances' ? allianceRankingHtml.replace(accountMenu, idOnlyAccountMenu)
+        : url.pathname === '/armee' ? armyHtml.replace(accountMenu, idOnlyAccountMenu)
+          : url.pathname === '/mine' ? mineHtml.replace(accountMenu, idOnlyAccountMenu)
+            : url.pathname === '/meteo' ? weatherHtml.replace(accountMenu, idOnlyAccountMenu)
+              : url.pathname.includes('/plus_rm') ? ''
+                : idOnlyAccountMenu;
     return { ok: true, status: 200, text: async () => html };
   };
 

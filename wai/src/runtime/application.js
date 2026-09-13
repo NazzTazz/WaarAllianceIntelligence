@@ -48,7 +48,7 @@
       const allianceDoc = await fetchDocument('/alliance', current.id);
       sourceAlliance = allianceFrom(allianceDoc, current);
       sourceBarracks = allianceBarracksFrom(allianceDoc);
-      if (sourceAlliance.name && !sourceAlliance.id) {
+      if (sourceAlliance.name) {
         try {
           const rankingDoc = await fetchDocument('/classement/alliances', current.id);
           sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
