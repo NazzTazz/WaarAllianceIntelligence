@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.21
+// @version      3.0.0-rc.22
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -23,7 +23,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.21';
+  const CLIENT_VERSION = '3.0.0-rc.22';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -144,13 +144,17 @@
   const BARRACKS_ATTACK_PER_LEVEL = 0.005;
 
   function allianceBarracksFrom(doc) {
-    const heading = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong,[data-barracks-level]')]
+    const explicitLevel = [...doc.querySelectorAll('li,tr,dt,dd,p')]
+      .find(node => /^caserne\s*:?\s*\d+\s*$/i.test(norm(node.textContent)));
+    const heading = doc.querySelector('[data-barracks-level]') || explicitLevel
+      || [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,strong')]
       .find(node => /caserne/i.test(norm(node.textContent)));
     const scope = heading?.closest('.cadre_waar,.card,article,section,tr,li,[data-barracks-level]') || heading?.parentElement;
     const text = norm(scope?.textContent || heading?.getAttribute?.('title') || heading?.getAttribute?.('aria-label'));
     if (!text) return null;
     const level = number(scope?.getAttribute?.('data-barracks-level'))
-      ?? number(text.match(/niveau(?:\s+actuel)?\s*:?\s*(\d+)/i)?.[1]);
+      ?? number(text.match(/niveau(?:\s+actuel)?\s*:?\s*(\d+)/i)?.[1])
+      ?? number(text.match(/\bcaserne\s*:?\s*(\d+)/i)?.[1]);
     const percentText = text.match(/bonus[^%]{0,40}attaque[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1]
       || text.match(/attaque[^%]{0,40}bonus[^\d]{0,20}(\d+(?:[.,]\d+)?)\s*%/i)?.[1];
     const percent = percentText ? Number(percentText.replace(',', '.')) : null;
