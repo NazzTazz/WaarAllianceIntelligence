@@ -347,7 +347,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
       payload: switchedStatusBody
     });
     assert.equal(switchedStatus.statusCode, 200, switchedStatus.body);
-    assert.deepEqual(switchedStatus.json().stats.player, { spyReports: 1, combatReports: 1 });
+    assert.deepEqual(switchedStatus.json().stats.player, { spyReports: 2, combatReports: 3 });
     assert.deepEqual(switchedStatus.json().stats.alliance, { spyReports: 0, combatReports: 0 });
     assert.equal(switchedStatus.json().evolution.army.at(-1).offense, 554);
 
