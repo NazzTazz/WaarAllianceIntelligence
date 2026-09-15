@@ -768,6 +768,20 @@
   const ACTIVATION_API_URL = 'https://api.waar-tools.fr/v1/activation';
   const ACTIVATION_KEY_PREFIX = 'waar-alliance-intel:activation:v1';
   let activationRunning = false;
+  let automaticActivationAttempted = false;
+
+  function activationPanel(status, message = '') {
+    waiStatus = { connection: { status, message } };
+    renderWaiPanel(waiStatus);
+  }
+
+  async function startAutomaticActivation() {
+    if (automaticActivationAttempted || activationRunning) return;
+    automaticActivationAttempted = true;
+    const expectedCredential = credentialPromise ? await credentialPromise : null;
+    blockWaiAccess('');
+    await activateWai({ automatic: true, expectedCredential });
+  }
 
   function activationProof(doc, challenge, botId) {
     const nodes = [...doc.querySelectorAll('.dm-conversation')].slice(0, 20).flatMap(thread => [...thread.querySelectorAll('.message')].slice(-30));
@@ -796,23 +810,47 @@
         try {
           const data = JSON.parse(response.responseText);
           if (response.status >= 200 && response.status < 300 && data.ok) resolve(data);
-          else reject(new Error(data.error?.message || 'Activation WAI refusée'));
+          else reject(Object.assign(new Error(data.error?.message || 'Activation WAI refusée'), { code: data.error?.code || 'activation_error', status: response.status }));
         } catch (error) { reject(error); }
       },
-      onerror: () => reject(new Error('Serveur WAI injoignable. L’accès précédent est conservé.')),
-      ontimeout: () => reject(new Error('Délai dépassé. Vous pouvez reprendre l’activation.'))
+      onerror: () => reject(Object.assign(new Error('Serveur WAI injoignable.'), { code: 'network' })),
+      ontimeout: () => reject(Object.assign(new Error('Délai dépassé. Vous pouvez reprendre l’activation.'), { code: 'network' }))
     }));
   }
 
-  async function activateWai() {
+  async function activateWai({ automatic = false, expectedCredential } = {}) {
     if (activationRunning || configuringAccess) return;
     const player = accountFrom(document);
-    if (!player) return window.alert('Connectez-vous à Waar avant d’activer WAI');
-    if (!navigator.locks) return window.alert('Ce navigateur ne permet pas de coordonner l’activation entre onglets. Utilisez la configuration manuelle.');
+    if (!player) {
+      if (automatic) activationPanel('configuration_error', 'Connectez-vous à Waar pour configurer WAI.');
+      else window.alert('Connectez-vous à Waar avant d’activer WAI');
+      return;
+    }
     activationRunning = true;
+    const outcomeKey = `${ACTIVATION_KEY_PREFIX}:${player.id}:outcome`;
     try {
-      await navigator.locks.request(`wai-activation:${player.id}`, { ifAvailable: true }, async lock => {
+      if (automatic) activationPanel('configuring');
+      if (!navigator.locks) throw new Error('Configuration automatique indisponible dans ce navigateur. Utilisez la configuration manuelle.');
+      const initialCredential = automatic ? expectedCredential === undefined ? await GM.getValue(CREDENTIAL_KEY, null) : expectedCredential : null;
+      const resumeWhenVisible = () => {
+        const resume = () => {
+          if (document.hidden) return;
+          document.removeEventListener('visibilitychange', resume);
+          void activateWai({ automatic: true, expectedCredential: initialCredential });
+        };
+        document.addEventListener('visibilitychange', resume);
+      };
+      await navigator.locks.request(`wai-activation:${player.id}`, automatic ? {} : { ifAvailable: true }, async lock => {
         if (!lock) return window.alert('Une activation WAI est déjà en cours dans un autre onglet.');
+        if (accountFrom(document)?.id !== player.id) throw new Error('Compte Waar changé. Rechargez la page.');
+        const latestCredential = automatic ? await GM.getValue(CREDENTIAL_KEY, null) : null;
+        if (automatic && typeof latestCredential === 'string' && /^[0-9a-f]{64}$/.test(latestCredential) && latestCredential !== initialCredential) { window.location.reload(); return; }
+        if (automatic && document.hidden) { resumeWhenVisible(); return; }
+        const previous = automatic ? await GM.getValue(outcomeKey, null) : null;
+        if (previous?.retryAt > Date.now()) {
+          activationPanel(previous.status, previous.message);
+          return;
+        }
         const storage = `${ACTIVATION_KEY_PREFIX}:${player.id}`;
         const alliance = await accessAlliance(player);
         const sameAccount = () => { if (accountFrom(document)?.id !== player.id) throw new Error('Compte Waar changé. Recommencez l’activation.'); };
@@ -838,12 +876,15 @@
         const stop = document.createElement('button'); stop.textContent = 'Fermer et reprendre plus tard';
         let stopped = false; stop.onclick = () => { stopped = true; dialog.close(); };
         dialog.oncancel = () => { stopped = true; };
-        dialog.append(status, input, stop); document.body.append(dialog); dialog.showModal();
+        if (!automatic) { dialog.append(status, input, stop); document.body.append(dialog); dialog.showModal(); }
         try {
           let readFailures = 0;
           while (!stopped && Date.now() < Date.parse(pending.challenge.expires_at)) {
             sameAccount();
-            if (document.hidden) { await new Promise(resolve => window.setTimeout(resolve, 10000)); continue; }
+            if (document.hidden) {
+              if (automatic) { resumeWhenVisible(); return; }
+              await new Promise(resolve => window.setTimeout(resolve, 10000)); continue;
+            }
             let code = /^[0-9a-f]{32}$/.test(input.value.trim()) ? input.value.trim() : null;
             if (!code && readFailures < 3) {
               try {
@@ -856,6 +897,7 @@
                 readFailures = 0;
               } catch (error) {
                 readFailures++;
+                if (automatic && readFailures >= 3) throw Object.assign(new Error('Lecture de la messagerie Waar indisponible. Vous pouvez reprendre l’activation depuis le menu WAI.'), { code: 'waar_unavailable' });
                 status.textContent = readFailures >= 3 ? 'Lecture automatique indisponible. Ouvrez votre messagerie et saisissez le code du MP ci-dessous.' : error.message;
               }
             }
@@ -876,6 +918,7 @@
               const wasPaused = accessPaused; accessPaused = true;
               try { await GM.setValue(CREDENTIAL_KEY, pending.candidate); } catch (error) { accessPaused = wasPaused; throw error; }
               try { await GM.deleteValue(storage); } catch (_) { /* Access is committed; cleanup must not prevent reload. */ }
+              try { await GM.deleteValue(outcomeKey); } catch (_) { /* The credential is already saved. */ }
               window.location.reload(); return;
             }
             await new Promise(resolve => window.setTimeout(resolve, 10000));
@@ -883,7 +926,13 @@
           if (!stopped) { await GM.deleteValue(storage); throw new Error('Code expiré. Relancez l’activation ou configurez l’accès manuel.'); }
         } finally { input.value = ''; dialog.remove(); configuringAccess = false; }
       });
-    } catch (error) { window.alert(error.message); }
+    } catch (error) {
+      if (automatic) {
+        const status = error.status === 403 || error.status === 401 ? 'auth_required' : error.code === 'network' ? 'unavailable' : 'configuration_error';
+        activationPanel(status, error.message);
+        try { await GM.setValue(outcomeKey, { status, message: error.message, retryAt: Date.now() + (status === 'auth_required' ? 300000 : 60000) }); } catch (_) { /* Keep the visible error if storage is unavailable. */ }
+      } else window.alert(error.message);
+    }
     finally { activationRunning = false; }
   }
 
@@ -2156,18 +2205,24 @@
     if (!panel) return;
     const connection = model.connection?.status || 'connecting';
     const connectionLabels = {
-      connecting: 'Connexion…', syncing: 'Synchronisation…', ok: 'Connecté',
+      connecting: 'Connexion…', syncing: 'Synchronisation…', ok: 'Connecté', configuring: 'Configuration', configuration_error: 'Configuration interrompue',
       unavailable: 'Indisponible', auth_required: 'Accès refusé', update_required: 'Mise à jour requise'
     };
     const badge = panel.querySelector('.wai-connection');
     badge.className = `wai-connection wai-connection-${connection}`;
     badge.replaceChildren();
     const dot = document.createElement('i');
-    dot.className = connection === 'syncing' ? 'fas fa-circle-notch fa-spin' : 'fas fa-circle';
+    dot.className = ['syncing', 'configuring'].includes(connection) ? 'fas fa-circle-notch fa-spin' : 'fas fa-circle';
     badge.append(dot, document.createTextNode(connectionLabels[connection] || connection));
 
     const player = model.currentPlayer || {};
-    const apiUnavailable = connection === 'unavailable' || connection === 'auth_required';
+    const apiUnavailable = connection === 'unavailable';
+    const onboarding = ['configuring', 'configuration_error', 'auth_required'].includes(connection);
+    panel.classList.toggle('wai-onboarding', onboarding);
+    panel.classList.toggle('wai-configuring', connection === 'configuring');
+    const notice = panel.querySelector('.wai-onboarding-message');
+    notice.textContent = connection === 'configuring' ? '' : model.connection?.message || '';
+    notice.hidden = !onboarding || connection === 'configuring';
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -2244,7 +2299,7 @@
     const last = panel.querySelector('.wai-last-sync');
     last.textContent = connection === 'ok' && waiLastSuccessAt
       ? `Synchronisé ${intelligenceDate(waiLastSuccessAt)}`
-      : model.connection?.message || (connection === 'connecting' ? 'Premier contact avec WAI' : 'Données conservées localement');
+      : connection === 'configuring' ? '' : model.connection?.message || (connection === 'connecting' ? 'Premier contact avec WAI' : 'Données conservées localement');
   }
 
   async function installWaiPanel() {
@@ -2260,6 +2315,7 @@
         <button class="wai-collapse" type="button" title="Replier WAI" aria-label="Replier WAI"><i class="far fa-chevron-right"></i></button>
       </div>
       <div class="toast-body wai-panel-body">
+        <div class="wai-onboarding-message" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -2418,6 +2474,10 @@
         color:var(--text-muted); background:transparent; border:0; border-radius:var(--radius-sm); cursor:pointer; opacity:.55; }
       .wai-collapse:hover { color:var(--text); background:var(--surface); opacity:1; }
       .wai-panel-body { padding:.55rem .6rem; font-size:.8rem; line-height:1.4; }
+      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message) { display:none; }
+      .wai-onboarding .wai-last-sync { display:none; }
+      .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
+      .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2665,9 +2725,7 @@
       await refreshWaiStatus();
     } catch (error) {
       if (error?.code === 'auth') {
-        lastSimulation = null;
-        waiStatus = { connection: { status: 'auth_required', message: error.message } };
-        renderWaiPanel(waiStatus);
+        await startAutomaticActivation();
       } else console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;

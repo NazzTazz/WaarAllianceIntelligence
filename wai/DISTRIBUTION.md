@@ -1,7 +1,9 @@
 # Distribution du userscript WAI
 
-L'activation par MP est disponible via le menu « Activer WAI via un message privé »
-quand l'opérateur l'a activée. Le provisionnement manuel décrit ci-dessous reste
+L'activation par MP démarre automatiquement si le credential est absent ou refusé,
+quand l'opérateur l'a activée. La boîte WAI affiche « Configuration » pendant la
+vérification puis le motif d'un éventuel refus. Le menu « Activer WAI via un message
+privé » permet une reprise manuelle. Le provisionnement manuel décrit ci-dessous reste
 un fallback. Voir [le protocole et les limites](../ops/wai/ACTIVATION.md).
 
 Le livrable public est servi par `static.waar-tools.fr` et directement

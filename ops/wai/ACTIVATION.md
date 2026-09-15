@@ -84,7 +84,16 @@ Les erreurs API ne consignent que leur type et l'identifiant de requête.
 
 ## Parcours joueur
 
-Le menu « Activer WAI via un message privé » démarre sur clic. GM conserve le
+L'onboarding démarre sans clic si le credential est absent ou refusé. Un credential
+historique accepté ne déclenche aucun MP. Pendant le parcours automatique, la boîte
+WAI affiche « Configuration » avec un indicateur animé, sans dialogue ni alerte.
+Les refus `activation_account_blocked` et `activation_alliance_denied` affichent
+leur message dans la boîte ; une réponse de refus n'est pas une panne API.
+Les textes sont pour l'instant standard, leur personnalisation sera traitée séparément.
+Une seule tentative automatique est lancée par page. Les échecs sont conservés
+dans GM pendant une minute (cinq minutes pour un refus) pour éviter les relances
+à chaque navigation. Le menu « Activer WAI via un message privé » permet une reprise
+manuelle immédiate. GM conserve le
 candidat et le challenge séparément pour reprendre sans remplacer un accès existant
 après refus. Web Locks coordonne les onglets d'une même installation.
 Le lecteur interroge `/messages` toutes les dix secondes, seulement dans l'onglet
@@ -92,8 +101,9 @@ visible, jusqu'au TTL. Il examine vingt discussions et trente messages/discussio
 du HTML initial ; aucun historique AJAX n'est chargé. Auteur ID exact, challenge,
 expiration et corps strict requis ; citations, liens et transferts refusés.
 
-Si le MP manque dans cette fenêtre, saisir le code dans le dialogue. Après trois
-échecs réseau, la saisie reste disponible. Le GET de la boîte peut modifier les
+Si le MP manque dans cette fenêtre, reprendre via le menu et saisir le code dans
+le dialogue. Après trois échecs de lecture, le parcours automatique affiche un message ;
+la saisie reste disponible dans le parcours manuel. Le GET de la boîte peut modifier les
 compteurs de lecture selon le jeu ; aucune suppression, sortie de discussion ou
 soumission de formulaire n'est effectuée par le lecteur. Le menu « Configurer
 l’accès WAI » reste disponible pour le token fourni par l'opérateur.

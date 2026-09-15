@@ -64,3 +64,92 @@ test('refus automatique : candidat séparé, credential actif conservé et aucun
   assert.equal(store.get('waar-alliance-intel:activation:v1:900001').candidate, candidate);
   assert.deepEqual(alerts, ['Refus fixture']);
 });
+
+function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false } = {}) {
+  const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', pretendToBeVisual: true });
+  const store = new Map([['credential', 'a'.repeat(64)]]), calls = [], states = [];
+  const pending = { challenge_id: '1'.repeat(32), bot_player_id: 900099, expires_at: new Date(Date.now()+600000).toISOString(), state: 'sent' };
+  let reloads = 0, playerId = 900001;
+  Object.defineProperty(dom.window.document, 'hidden', { get: () => hidden });
+  const proof = body.replace(challenge.expires_at, pending.expires_at);
+  const c = vm.createContext({
+    crypto: webcrypto, URL, AbortSignal, DOMParser: dom.window.DOMParser,
+    document: dom.window.document, location: { origin: 'https://waar.me' },
+    navigator: { locks: { request: async (_key, options, callback) => { assert.equal(options.ifAvailable, undefined); beforeLock?.(store); return callback({}); } } },
+    accountFrom: () => ({ id: playerId }), accessAlliance: async () => ({ id: null }),
+    configuringAccess: false, accessPaused: false, waiStatus: null, CREDENTIAL_KEY: 'credential', CLIENT_VERSION: 'fixture',
+    renderWaiPanel: model => states.push(model.connection),
+    window: { alert: () => assert.fail('No alert during automatic activation'), location: { reload: () => reloads++ }, setTimeout: () => assert.fail('Proof should be read immediately') },
+    fetch: async () => {
+      if (changeAccount) playerId = 900002;
+      return { ok: true, url: 'https://waar.me/messages', text: async () => message({ content: proof.replaceAll('\n', '<br>') }) };
+    },
+    registerInstallation: async () => ({ source_player_id: 900001, alliance_key: 'solo:900001' }),
+    GM: {
+      getValue: async (k, fallback) => store.get(k) ?? fallback,
+      setValue: async (k, value) => store.set(k, value), deleteValue: async k => store.delete(k),
+      xmlHttpRequest: options => {
+        calls.push(options);
+        assert.equal(dom.window.document.querySelector('dialog'), null);
+        assert.equal(states.at(-1).status, 'configuring');
+        const data = options.url.endsWith('/request') ? pending : { ok: true, source_player_id: 900001, alliance_key: 'solo:900001' };
+        options.onload({ status: refusal ? 403 : 200, responseText: JSON.stringify(refusal ? {error:refusal} : {ok:true,...data}) });
+      }
+    }
+  });
+  vm.runInContext(source+'\nglobalThis.run=()=>activateWai({automatic:true});',c);
+  return { run: c.run, store, calls, states, reloads: () => reloads, show: () => { hidden = false; dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')); }, close: () => dom.window.close() };
+}
+
+test('automatic MP proof commits a verified solo credential without dialog or player action', async () => {
+  const f = automaticFixture();
+  try {
+    await f.run();
+    assert.deepEqual(f.calls.map(call => call.url.split('/').at(-1)), ['request','confirm']);
+    assert.notEqual(f.store.get('credential'), 'a'.repeat(64));
+    assert.equal(f.reloads(), 1);
+  } finally { f.close(); }
+});
+
+test('automatic refusal stays in panel, preserves credential and is cached across reloads', async () => {
+  const f = automaticFixture({refusal:{code:'activation_alliance_denied',message:'Alliance non autorisée'}});
+  try {
+    await f.run(); await f.run();
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.states.at(-1).status, 'auth_required');
+    assert.equal(f.states.at(-1).message, 'Alliance non autorisée');
+    assert.equal(f.store.get('credential'), 'a'.repeat(64));
+  } finally { f.close(); }
+});
+
+test('an activation completed in another tab reloads without requesting another MP', async () => {
+  const f = automaticFixture({beforeLock:store=>store.set('credential','b'.repeat(64))});
+  try {
+    await f.run();
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.reloads(), 1);
+  } finally { f.close(); }
+});
+
+test('account switch during automatic mailbox reading never saves credentials', async () => {
+  const f = automaticFixture({changeAccount:true});
+  try {
+    await f.run();
+    assert.equal(f.store.get('credential'), 'a'.repeat(64));
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.reloads(), 0);
+    assert.equal(f.states.at(-1).status, 'configuration_error');
+  } finally { f.close(); }
+});
+
+test('hidden tab releases the lock and resumes when visible without requiring a click', async () => {
+  const f = automaticFixture({hidden:true});
+  try {
+    await f.run();
+    assert.equal(f.calls.length,0);
+    f.show();
+    for (let i=0;i<50 && !f.reloads();i++) await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(f.reloads(),1);
+    assert.equal(f.calls.length,2);
+  } finally { f.close(); }
+});

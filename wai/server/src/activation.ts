@@ -46,6 +46,14 @@ export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | und
 export function admitted(config: ActivationConfig, identity: WaarIdentity): boolean {
   return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null || config.alliances.includes(identity.allianceId));
 }
+export function assertActivationAdmission(config: ActivationConfig, identity: WaarIdentity): void {
+  if (config.excludedPlayers.includes(identity.playerId) || identity.playerId === config.botId) {
+    throw new AppError(403, 'activation_account_blocked', 'Ce compte est bloqué pour WAI. Contactez l’administrateur.');
+  }
+  if (identity.allianceId !== null && !config.alliances.includes(identity.allianceId)) {
+    throw new AppError(403, 'activation_alliance_denied', 'Votre alliance n’est pas autorisée à utiliser WAI.');
+  }
+}
 function key(identity: WaarIdentity): string { return identity.allianceId === null ? `solo:${identity.playerId}` : `id:${identity.allianceId}`; }
 export function activationMessage(id: string, code: string, expires: string): string {
   return `[WAI-ACTIVATION-V1]\nChallenge: ${id}\nCode: ${code}\nExpiration: ${expires}\nIgnorez ce message si vous n'avez pas demandé l'activation de WAI.`;
@@ -75,7 +83,8 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
     if (result.created) {
       try {
         const identity = await waar!.identity(body.playerId);
-        if (!admitted(policy,identity) || identity.allianceId !== body.allianceId) throw refused();
+        assertActivationAdmission(policy,identity);
+        if (identity.allianceId !== body.allianceId) throw refused();
         const old = await database.query("select 1 from public.ingestion_credential_scopes s join public.ingestion_credentials c using(token_hash) where s.source_player_id=$1 and s.active and c.active and s.alliance_key<>$2",[body.playerId,key(identity)]);
         if (old.rowCount) throw refused();
         const reserved = await database.query("update wai_internal.activation_challenges set state='sending',alliance_key=$2 where id=$1 and state='pending' and expires_at>now() returning id",[id,key(identity)]);
@@ -114,7 +123,8 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
     if (row.state !== "consumed" && (row.expires_at.getTime() <= Date.now() || row.attempts >= 5 || !["sent","uncertain","sending"].includes(row.state))) throw refused();
     let identity;
     try { identity = await waar!.identity(Number(row.player_id)); } catch { throw new AppError(503,"waar_unavailable","Waar indisponible. Réessayez plus tard."); }
-    if (!admitted(policy,identity) || key(identity) !== row.alliance_key) throw refused();
+    assertActivationAdmission(policy,identity);
+    if (key(identity) !== row.alliance_key) throw refused();
     if (row.state !== 'consumed') {
       try { await waar!.verifyDelivery(identity,activationMessage(row.id,body.code,row.expires_at.toISOString())); }
       catch { throw new AppError(503,'delivery_unverified','Destinataire du MP non vérifié. Réessayez ou contactez l’administrateur.'); }
