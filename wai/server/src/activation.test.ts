@@ -10,10 +10,20 @@ import { activationConfig, admitted } from "./activation.ts";
 import { hashBearerToken } from "./auth.ts";
 import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
-import { WaarWeb, parseProfile } from "./waar.ts";
+import { WaarWeb, parseProfile, deliveryReceipt } from "./waar.ts";
 
 const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",alliances:[900100],soloPlayers:[],excludedPlayers:[] };
 const menu = '<div id="menu_joueur"><a href="/profil/900099">Avatar</a></div>';
+function receipt(message: string, participant = 'JoueurFixture'): string {
+  return '<div class="dm-conversation"><a class="dm-conversation-header"><span class="dm-participants">'+participant+'</span></a><div class="message"><div class="username"><a href="/profil/900099">BotFixture</a></div><div class="bubble"><p>'+message.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('\n','<br>')+'</p></div></div></div>';
+}
+test('delivery receipt binds exact participant, author and message in the same discussion',()=>{
+  const identity={playerId:900001,name:'JoueurFixture',allianceId:900100};
+  assert.equal(deliveryReceipt(receipt('proof'),identity,900099,'proof'),true);
+  for (const html of [receipt('proof','Other'),receipt('proof','JoueurFixture, Other'),receipt('different'),receipt('proof').replace('/profil/900099','/profil/900098'),receipt('proof','Other')+receipt('different')]) {
+    assert.equal(deliveryReceipt(html,identity,900099,'proof'),false);
+  }
+});
 function profile(alliance: number | null = 900100): string {
   return menu + '<div id="contenu_connecte"><div class="col-12"><h2>Profil de JoueurFixture</h2></div><div class="col-md-4"><table><tr><td>0</td></tr><tr><td>' + (alliance === null ? "Sans Alliance" : `<a href="/alliance/${alliance}">Alliance Fixture</a>`) + '</td></tr></table></div></div>';
 }
@@ -24,6 +34,7 @@ async function fixture() {
   let uncertain = false;
   let expired = false;
   let wrongAccount = false;
+  let receiptParticipant = 'JoueurFixture';
   const server = createServer(async (request,response) => {
     response.setHeader("content-type","text/html; charset=utf-8");
     const chunks: Buffer[] = [];
@@ -44,11 +55,11 @@ async function fixture() {
     assert.match(request.headers.cookie ?? "",/session=fixture/);
     if (expired) return response.end('<form action="/login" method="post"><input name="_csrf_token" value="csrf-fixture"></form>');
     if (request.url?.startsWith("/profil/")) return response.end(profile(alliance));
-    if (request.url === "/messages") return response.end(menu + '<form action="/messages/discussion"><input name="recipients"><textarea name="message-content"></textarea></form>');
+    if (request.url === "/messages") return response.end(menu + '<form action="/messages/discussion"><input name="recipients"><textarea name="message-content"></textarea></form>'+messages.map(m=>receipt(m,receiptParticipant)).join(''));
     if (request.url === "/messages/discussion" && request.method === "POST") {
       assert.equal(form.get("recipients"),"JoueurFixture, "); messages.push(form.get("message-content")!);
       if (uncertain) { response.statusCode=500; return response.end('Uncertain delivery'); }
-      return response.end(menu + '<div id="contenu_connecte">Votre message a été envoyé !</div>');
+      return response.end(menu + '<div id="contenu_connecte">Votre message a été envoyé !</div>'+receipt(form.get('message-content')!,receiptParticipant));
     }
     response.statusCode=404; response.end();
   });
@@ -57,7 +68,7 @@ async function fixture() {
   const origin = `http://127.0.0.1:${address.port}`;
   const transport: typeof fetch = (input,init) => fetch(origin + new URL(String(input)).pathname,init);
   const adapter = new WaarWeb({ origin:policy.origin,pseudo:policy.pseudo,password:policy.password,accountId:policy.botId },transport);
-  return { adapter,messages,origin,setWrongAccount:()=>{wrongAccount=true;},loseSession:()=>{expired=true;},setUncertain:()=>{uncertain=true;},setAlliance:(value:number|null)=>{alliance=value;},logins:()=>logins,close:async()=>{server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve()));} };
+  return { adapter,messages,origin,setReceiptParticipant:(value:string)=>{receiptParticipant=value;},setWrongAccount:()=>{wrongAccount=true;},loseSession:()=>{expired=true;},setUncertain:()=>{uncertain=true;},setAlliance:(value:number|null)=>{alliance=value;},logins:()=>logins,close:async()=>{server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve()));} };
 }
 
 test("activation defaults closed and membership requires explicit evidence and admission",()=>{
@@ -98,6 +109,18 @@ test("real HTTP UI login checks CSRF, cookie jar and exact recipient",async()=>{
     f.loseSession(); await f.adapter.identity(900001); assert.equal(f.logins(),2);
     f.loseSession(); f.setWrongAccount(); await assert.rejects(()=>f.adapter.identity(900001));
     await assert.rejects(()=>f.adapter.identity(900001)); assert.equal(f.logins(),3);
+  } finally {await f.close();}
+});
+
+test('successful POST with another participant is rejected without replay',async()=>{
+  const f=await fixture();
+  try {
+    f.setReceiptParticipant('Other');
+    const identity=await f.adapter.identity(900001);
+    await assert.rejects(()=>f.adapter.send(identity,'receipt regression'));
+    assert.equal(f.messages.length,1);
+    await assert.rejects(()=>f.adapter.verifyDelivery(identity,'receipt regression'));
+    assert.equal(f.messages.length,1);
   } finally {await f.close();}
 });
 
@@ -210,6 +233,10 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
     const uncertainToken='9'.repeat(64), uncertainProof=await issue(900025,uncertainToken);
     const retry=await call('/v1/activation/request',{...request,source_player:{id:900025}},uncertainToken);
     assert.equal(retry.json().state,'uncertain'); const count=f.messages.length;
+    f.setReceiptParticipant('Other');
+    assert.equal((await call('/v1/activation/confirm',uncertainProof,uncertainToken)).statusCode,503);
+    assert.equal((await admin.query('select 1 from public.ingestion_credentials where token_hash=$1',[hashBearerToken(uncertainToken)])).rowCount,0);
+    f.setReceiptParticipant('JoueurFixture');
     assert.equal((await call('/v1/activation/confirm',uncertainProof,uncertainToken)).statusCode,200);
     assert.equal(f.messages.length,count);
   } finally {await app.close();await f.close();await admin.end(); await cluster.query(`drop database ${name}`); await cluster.query(`drop role ${role}`);await cluster.end();}

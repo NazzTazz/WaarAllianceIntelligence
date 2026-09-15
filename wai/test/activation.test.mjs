@@ -6,6 +6,19 @@ import { JSDOM } from 'jsdom';
 import { webcrypto } from 'node:crypto';
 
 const source = fs.readFileSync(new URL('../src/runtime/activation.js', import.meta.url), 'utf8');
+test('failed challenge is cleared with only the declared GM permissions', async () => {
+  const metadata = fs.readFileSync(new URL('../src/userscript.meta.js', import.meta.url), 'utf8');
+  const store = new Map([['waar-alliance-intel:activation:v1:900001', {candidate:'a'.repeat(64),challenge:{state:'failed',expires_at:new Date(Date.now()+600000).toISOString()}}],['credential','old']]);
+  const apis = {getValue:async k=>store.get(k),deleteValue:async k=>store.delete(k)};
+  const GM = Object.fromEntries(Object.entries(apis).filter(([name])=>metadata.includes(`GM.${name}`)));
+  const alerts=[];
+  const c=vm.createContext({GM,configuringAccess:false,document:{},navigator:{locks:{request:async(_,__,f)=>f({})}},accountFrom:()=>({id:900001}),accessAlliance:async()=>({id:900100}),window:{alert:m=>alerts.push(m)}});
+  vm.runInContext(source+'\nglobalThis.run=activateWai;',c);
+  await c.run();
+  assert.equal(store.has('waar-alliance-intel:activation:v1:900001'),false);
+  assert.equal(store.get('credential'),'old');
+  assert.equal(alerts.length,1);assert.doesNotMatch(alerts[0],/not a function/);
+});
 const challenge = { challenge_id: '1'.repeat(32), expires_at: '2026-09-15T19:00:00.000Z' };
 const code = '2'.repeat(32);
 const body = `[WAI-ACTIVATION-V1]\nChallenge: ${challenge.challenge_id}\nCode: ${code}\nExpiration: ${challenge.expires_at}\nIgnorez ce message si vous n'avez pas demandé l'activation de WAI.`;

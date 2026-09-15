@@ -81,7 +81,7 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
         const reserved = await database.query("update wai_internal.activation_challenges set state='sending',alliance_key=$2 where id=$1 and state='pending' and expires_at>now() returning id",[id,key(identity)]);
         if (reserved.rowCount !== 1) throw refused();
         try {
-          await waar!.send(identity,activationMessage(id,code,result.expires_at));
+          await waar!.send(identity,activationMessage(id,code,new Date(result.expires_at).toISOString()));
           await database.query("update wai_internal.activation_challenges set state='sent' where id=$1 and state='sending'",[id]);
           result.state = "sent";
         } catch {
@@ -115,6 +115,10 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
     let identity;
     try { identity = await waar!.identity(Number(row.player_id)); } catch { throw new AppError(503,"waar_unavailable","Waar indisponible. Réessayez plus tard."); }
     if (!admitted(policy,identity) || key(identity) !== row.alliance_key) throw refused();
+    if (row.state !== 'consumed') {
+      try { await waar!.verifyDelivery(identity,activationMessage(row.id,body.code,row.expires_at.toISOString())); }
+      catch { throw new AppError(503,'delivery_unverified','Destinataire du MP non vérifié. Réessayez ou contactez l’administrateur.'); }
+    }
     const confirmed = await database.query<{ ok:boolean }>("select wai_internal.activation_confirm($1,$2,$3,$4) as ok",[row.id,hash,codeHash,key(identity)]);
     if (!confirmed.rows[0]?.ok) throw refused();
     return { ok:true, source_player_id:identity.playerId, alliance_id:identity.allianceId, alliance_key:key(identity) };

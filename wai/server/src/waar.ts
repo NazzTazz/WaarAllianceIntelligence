@@ -6,6 +6,25 @@ export interface WaarOptions { origin: string; pseudo: string; password: string;
 
 function unavailable(): Error { return new Error("waar_unavailable"); }
 
+export function deliveryReceipt(html: string, identity: WaarIdentity, botId: number, message: string): boolean {
+  const $ = load(html);
+  const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+  const matches = $('.dm-conversation').slice(0, 20).filter((_, thread) => {
+    const participants = $(thread).find('.dm-conversation-header .dm-participants');
+    if (participants.length !== 1 || participants.text().trim() !== identity.name) return false;
+    return $(thread).find('.message').slice(-30).toArray().some(node => {
+      const author = $(node).find('.username a');
+      const bubble = $(node).find('.bubble');
+      if (author.length !== 1 || author.attr('href') !== `/profil/${botId}` || bubble.length !== 1 || bubble.find('*').toArray().some(e => !['p','br'].includes(e.tagName))) return false;
+      const copy = bubble.clone();
+      copy.find('br').replaceWith('\n');
+      copy.find('p').append('\n');
+      return normalize(copy.text()) === normalize(message);
+    });
+  });
+  return matches.length === 1;
+}
+
 // Only public UI contracts are parsed. Missing/ambiguous evidence fails closed.
 export function parseProfile(html: string, playerId: number, rankingHtml?: string): WaarIdentity {
   const $ = load(html);
@@ -136,5 +155,15 @@ export class WaarWeb {
     // A POST is never replayed on timeout or session expiry.
     const html = await this.http("/messages/discussion", data);
     if (accountId(html) !== this.options.accountId || !load(html)("#contenu_connecte").text().includes("Votre message a été envoyé !")) throw unavailable();
+    if (!deliveryReceipt(html, identity, this.options.accountId, message)) throw unavailable();
+    const recipient = await this.identity(identity.playerId);
+    if (recipient.name !== identity.name || recipient.allianceId !== identity.allianceId) throw unavailable();
+  }
+
+  async verifyDelivery(identity: WaarIdentity, message: string): Promise<void> {
+    const html = await this.page('/messages');
+    if (!deliveryReceipt(html, identity, this.options.accountId, message)) throw unavailable();
+    const recipient = await this.identity(identity.playerId);
+    if (recipient.name !== identity.name || recipient.allianceId !== identity.allianceId) throw unavailable();
   }
 }

@@ -1,5 +1,12 @@
 # Activation WAI par MP
 
+Le reçu d'envoi doit contenir le message exact signé par l'ID technique, dans
+une seule discussion dont `.dm-participants` correspond au pseudo exact du joueur.
+Le profil numérique est relu pour recouper ce pseudo. L'en-tête HTML observé ne
+fournit pas d'ID participant : aucun ID n'est déduit d'un avatar ou d'un texte libre.
+La confirmation recontrôle le reçu, y compris après un envoi incertain ; si le
+reçu manque ou désigne un autre participant, aucun credential n'est créé.
+
 `POST /v1/activation/request` réserve un challenge pour un Bearer candidat
 de 32 octets aléatoires (64 caractères hexadécimaux). Ce token est distinct du
 credential actif et n'autorise aucune collecte avant confirmation.
