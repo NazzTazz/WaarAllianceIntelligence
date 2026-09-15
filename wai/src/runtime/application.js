@@ -38,6 +38,8 @@
     try {
       const current = accountFrom(document);
       if (!current) return;
+      if (!sessionIdentityValid()) return;
+      await credentialToken();
       const state = await loadState(current.id);
       if (state.reportAckVersion !== REPORT_ACK_VERSION) {
         state.reportAckVersion = REPORT_ACK_VERSION;
@@ -46,6 +48,7 @@
         state.journalBackfillComplete = false;
       }
       const allianceDoc = await fetchDocument('/alliance', current.id);
+      const previousAllianceKey = sourceAlliance?.key;
       sourceAlliance = allianceFrom(allianceDoc, current);
       sourceBarracks = allianceBarracksFrom(allianceDoc);
       if (sourceAlliance.name) {
@@ -66,7 +69,12 @@
         sourceBarracks = state.lastBarracks;
       }
       state.lastAlliance = sourceAlliance;
+      if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
+        reloadWaiAccess('Alliance changée : rechargement de WAI');
+        return;
+      }
       await ensureRegistered(current, sourceAlliance);
+      if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       sourceArmy = state.lastArmyData;
       const [journalResult, army, mine, weather] = await Promise.all([
@@ -75,6 +83,7 @@
         fetchDocument('/mine', current.id),
         fetchDocument('/meteo', current.id).catch(() => null)
       ]);
+      if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       const events = journalResult.events;
       state.journalBackfillComplete = journalResult.backfillComplete;
@@ -107,17 +116,23 @@
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      console.warn('[Waar Alliance Intelligence]', error);
+      if (error?.code === 'auth') {
+        lastSimulation = null;
+        waiStatus = { connection: { status: 'auth_required', message: error.message } };
+        renderWaiPanel(waiStatus);
+      } else console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;
     }
   }
 
   sourcePlayer = accountFrom(document);
+  GM.registerMenuCommand?.('Configurer l’accès WAI', configureWaiAccess);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
   await collect();
+  if (!sessionIdentityValid()) return;
   renderArmyComposition();
   await decorateReportAcks();
   await decorateSpyCards(true);
@@ -127,6 +142,7 @@
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();
+    if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);
