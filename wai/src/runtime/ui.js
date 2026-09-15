@@ -1458,6 +1458,7 @@
       renderWaiPanel(waiStatus);
     } catch (error) {
       const status = error?.code === 'auth' ? 'auth_required' : 'unavailable';
+      if (accessPaused) return;
       if (status === 'auth_required') lastSimulation = null;
       waiStatus = { connection: { status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' } };
       renderWaiPanel(waiStatus);

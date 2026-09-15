@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 
 const source = fs.readFileSync(new URL('../src/runtime/storage-client.js', import.meta.url), 'utf8');
 const key = 'waar-alliance-intel:credential:v1';
@@ -27,7 +28,8 @@ function client({ stored = oldToken, candidate = newToken, status = 200 } = {}) 
     SIMULATE_API_URL: 'https://example.invalid/v1/simulate',
     CLIENT_VERSION: 'fixture', CREDENTIAL_KEY: key,
     sourcePlayer: { id: 900001 }, sourceAlliance: { id: 900002 },
-    renderWaiPanel: () => {}, lastSimulation: null, waiStatus: null, sourceArmy: null
+    renderWaiPanel: () => {}, closeStatsView: () => {}, waiLastSuccessAt: null,
+    lastSimulation: null, waiStatus: null, sourceArmy: null
   });
   vm.runInContext(`${source}\nglobalThis.api = { credentialToken, ensureRegistered, configureWaiAccess, requestWaiStatus };`, context);
   const respond = (options, responseStatus = status) => options.onload({
@@ -124,4 +126,49 @@ test('échec du stockage GM : l’accès précédent reste utilisable', async ()
   c.respond(await pendingCall(c));
   await importing;
   assert.equal(await c.api.credentialToken(), oldToken);
+});
+
+for (const status of [401, 403]) {
+  test(`refus ${status} : réponse concurrente tardive rejetée et nouvelles lectures bloquées`, async () => {
+    const c = client();
+    const first = c.api.requestWaiStatus({});
+    c.respond(await pendingCall(c));
+    const firstRequest = await pendingCall(c);
+    const second = c.api.requestWaiStatus({});
+    const secondRequest = await pendingCall(c);
+    const firstRejected = assert.rejects(first);
+    const secondRejected = assert.rejects(second);
+    c.respond(firstRequest, status);
+    c.respond(secondRequest, 200);
+    await Promise.all([firstRejected, secondRejected]);
+    await assert.rejects(c.api.requestWaiStatus({}));
+    assert.equal(c.calls.length, 0);
+    assert.equal(c.context.waiStatus.connection.status, 'auth_required');
+    assert.equal(c.store.get(key), oldToken);
+  });
+}
+
+test('refus : retrait des rapports, liens et détails avec restauration de la page native', async () => {
+  const c = client();
+  const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><a class="waar-sim-link">Simulation</a><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
+  c.context.document = dom.window.document;
+  const ui = fs.readFileSync(new URL('../src/runtime/ui.js', import.meta.url), 'utf8');
+  const closeFunction = ui.match(/  function closeStatsView\(\) \{[\s\S]*?\n  \}/)[0];
+  c.context.statsHiddenSiblings = [{ element: dom.window.document.querySelector('main'), hidden: false }];
+  c.context.evolutionCharts = [];
+  const destroyFunction = ui.match(/  function destroyEvolutionCharts\(\) \{[\s\S]*?\n  \}/)[0];
+  vm.runInContext(destroyFunction + '\n' + closeFunction, c.context);
+  c.context.lastSimulation = { sensitive: true };
+  c.context.sourceArmy = { sensitive: true };
+  const reading = c.api.requestWaiStatus({});
+  c.respond(await pendingCall(c));
+  const request = await pendingCall(c);
+  const rejected = assert.rejects(reading);
+  c.respond(request, 403);
+  await rejected;
+  assert.equal(dom.window.document.querySelector('.wai-injected-report, .waar-sim-link, .wai-report-status, #wai-stats-view'), null);
+  assert.equal(dom.window.document.querySelector('main').hidden, false);
+  assert.equal(c.context.lastSimulation, null);
+  assert.equal(c.context.sourceArmy, null);
+  dom.window.close();
 });

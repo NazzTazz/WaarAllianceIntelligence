@@ -9,16 +9,23 @@
     return Object.assign(new Error('Accès WAI à activer auprès de l’administrateur'), { code: 'auth' });
   }
 
-  function reloadWaiAccess(message) {
-    if (accessPaused) return;
+  function blockWaiAccess(message) {
     accessPaused = true;
     lastSimulation = null;
     sourceArmy = null;
+    waiLastSuccessAt = null;
+    closeStatsView();
+    registeredScopes.clear();
+    document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+    waiStatus = { connection: { status: 'auth_required', message } };
+    renderWaiPanel(waiStatus);
+  }
+
+  function reloadWaiAccess(message) {
+    if (accessPaused) return;
     sourcePlayer = accountFrom(document);
     sourceAlliance = null;
-    waiStatus = { connection: { status: 'auth_required', message } };
-    document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition, .wai-stats-view').forEach(node => node.remove());
-    renderWaiPanel(waiStatus);
+    blockWaiAccess(message);
     window.location.reload();
   }
 
@@ -60,9 +67,10 @@
       const latestAlliance = await accessAlliance(player);
       const latestKey = latestAlliance.id ? `id:${latestAlliance.id}` : `solo:${player.id}`;
       if (latestKey !== key || accountFrom(document)?.id !== player.id) throw new Error('Identité changée : recommencez la configuration');
+      const wasPaused = accessPaused;
       accessPaused = true;
       try { await GM.setValue(CREDENTIAL_KEY, candidate); }
-      catch (error) { accessPaused = false; throw error; }
+      catch (error) { accessPaused = wasPaused; throw error; }
       credentialPromise = null;
       registeredScopes.clear();
       registrationPromises.clear();
@@ -145,7 +153,10 @@
     try {
       return await pending;
     } catch (error) {
-      if (error?.code === 'auth') refusedScopes.set(scopeKey, error.message);
+      if (error?.code === 'auth') {
+        refusedScopes.set(scopeKey, error.message);
+        blockWaiAccess(error.message);
+      }
       throw error;
     } finally {
       registrationPromises.delete(scopeKey);
@@ -167,9 +178,7 @@
       if (response.status === 401 || response.status === 403) {
         const key = sourceAlliance?.id ? `id:${sourceAlliance.id}` : `solo:${playerId}`;
         refusedScopes.set(`${playerId}:${key}`, 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
-        lastSimulation = null;
-        waiStatus = { connection: { status: 'auth_required', message: 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.' } };
-        renderWaiPanel(waiStatus);
+        blockWaiAccess('Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
         return reject(accessError());
       }
       try { onload(response); } catch (_) { reject(new Error('Réponse WAI invalide')); }
