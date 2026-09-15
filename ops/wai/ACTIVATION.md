@@ -1,5 +1,8 @@
 # Activation WAI par MP
 
+La connexion du compte technique refuse un CAPTCHA dans le formulaire de login.
+Un CAPTCHA dans le formulaire d'inscription ne bloque pas cette connexion.
+
 Le reçu d'envoi doit contenir le message exact signé par l'ID technique, dans
 une seule discussion dont `.dm-participants` correspond au pseudo exact du joueur.
 Le profil numérique est relu pour recouper ce pseudo. L'en-tête HTML observé ne

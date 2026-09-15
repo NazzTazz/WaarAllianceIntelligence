@@ -28,7 +28,7 @@ test('delivery receipt binds exact participant, author and message in the same d
 function profile(alliance: number | null = 900100): string {
   return menu + '<div id="contenu_connecte"><div class="col-12"><h2>Profil de JoueurFixture</h2></div><div class="col-md-4"><table><tr><td>0</td></tr><tr><td>' + (alliance === null ? "Sans Alliance" : `<a href="/alliance/${alliance}">Alliance Fixture</a>`) + '</td></tr></table></div></div>';
 }
-async function fixture() {
+async function fixture(loginExtra = '') {
   const messages: string[] = [];
   let alliance: number | null = 900100;
   let logins = 0;
@@ -43,7 +43,7 @@ async function fixture() {
     const form = new URLSearchParams(Buffer.concat(chunks).toString());
     if (request.url === "/") {
       response.setHeader("set-cookie","prelogin=fixture; Secure; HttpOnly; Path=/");
-      return response.end('<form action="/login" method="post"><input name="_csrf_token" value="csrf-fixture"></form>');
+      return response.end('<form action="/login" method="post"><input name="_csrf_token" value="csrf-fixture">'+loginExtra+'</form><form action="/register" method="post"><input name="ins_captcha" type="text"></form>');
     }
     if (request.url === "/login" && request.method === "POST") {
       assert.match(request.headers.cookie ?? "",/prelogin=fixture/);
@@ -133,7 +133,7 @@ test('activation request returns the admission reason before sending any MP',asy
   } finally { await f.close(); }
 });
 
-test("real HTTP UI login checks CSRF, cookie jar and exact recipient",async()=>{
+test("real HTTP UI login ignores registration CAPTCHA and checks CSRF, cookie jar and exact recipient",async()=>{
   const f=await fixture();
   try {
     const [a,b]=await Promise.all([f.adapter.identity(900001),f.adapter.identity(900001)]);
@@ -145,6 +145,17 @@ test("real HTTP UI login checks CSRF, cookie jar and exact recipient",async()=>{
     f.loseSession(); f.setWrongAccount(); await assert.rejects(()=>f.adapter.identity(900001));
     await assert.rejects(()=>f.adapter.identity(900001)); assert.equal(f.logins(),3);
   } finally {await f.close();}
+});
+
+test('login CAPTCHA still blocks before posting credentials',async()=>{
+  for (const captcha of ['<input name="login_captcha">','<iframe src="/captcha"></iframe>']) {
+    const f = await fixture(captcha);
+    try {
+      await assert.rejects(()=>f.adapter.identity(900001),/waar_unavailable/);
+      assert.equal(f.logins(),0);
+      assert.equal(f.messages.length,0);
+    } finally { await f.close(); }
+  }
 });
 
 test('successful POST with another participant is rejected without replay',async()=>{
