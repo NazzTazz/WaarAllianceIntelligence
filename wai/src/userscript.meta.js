@@ -9,6 +9,7 @@
 // @grant        GM.xmlHttpRequest
 // @grant        GM.getValue
 // @grant        GM.setValue
+// @grant        GM.deleteValue
 // @grant        GM.notification
 // @grant        GM.registerMenuCommand
 // @connect      api.waar-tools.fr

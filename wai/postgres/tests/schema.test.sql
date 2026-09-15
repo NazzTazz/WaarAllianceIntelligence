@@ -76,8 +76,8 @@ begin
   if has_table_privilege('wai_app', 'public.ingestion_credentials', 'INSERT') then
     raise exception 'wai_app must not insert credentials directly';
   end if;
-  if not has_function_privilege('wai_app', 'public.wai_register_credential(text,bigint,bigint)', 'EXECUTE') then
-    raise exception 'wai_app must execute the bounded credential registration function';
+  if has_function_privilege('wai_app', 'public.wai_register_credential(text,bigint,bigint)', 'EXECUTE') then
+    raise exception 'wai_app must not execute legacy unproved registration';
   end if;
   if not has_column_privilege('wai_app', 'public.ingestion_credentials', 'last_used_at', 'UPDATE') then
     raise exception 'wai_app must update credential last-used time';
@@ -119,13 +119,14 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 3 then
-    raise exception 'migration runner did not record the three expected migrations';
+  if (select count(*) from wai_internal.schema_migrations) <> 4 then
+    raise exception 'migration runner did not record the four expected migrations';
   end if;
 end
 $$;
 
-set local role wai_app;
+-- Historical RPC behavior remains testable by its owner only.
+reset role;
 
 select pg_temp.assert_true(
   (public.wai_register_credential(repeat('c', 64), 958, 42)->>'registered')::boolean,
@@ -166,7 +167,7 @@ select pg_temp.assert_true(
   'one browser and player must have exactly one active alliance scope'
 );
 
-set local role wai_app;
+reset role;
 
 select pg_temp.assert_true(
   (public.wai_register_credential(repeat('c', 64), 958, 42)->>'registered')::boolean,
@@ -190,7 +191,7 @@ insert into public.ingestion_credential_scopes (
   repeat('f', 64), 958, 'id:99', false
 );
 
-set local role wai_app;
+reset role;
 
 select pg_temp.assert_true(
   public.wai_register_credential(repeat('f', 64), 958, 99)->>'error' = 'scope_revoked',

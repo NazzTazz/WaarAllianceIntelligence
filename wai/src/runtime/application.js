@@ -128,6 +128,7 @@
 
   sourcePlayer = accountFrom(document);
   GM.registerMenuCommand?.('Configurer l’accès WAI', configureWaiAccess);
+  GM.registerMenuCommand?.('Activer WAI via un message privé', activateWai);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();

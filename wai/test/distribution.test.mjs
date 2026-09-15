@@ -14,7 +14,7 @@ test('the published userscript imports its credential without automatic provisio
   assert.match(script, /waar-alliance-intel:credential:v1/);
   assert.match(script, /\/v1\/register/);
   assert.match(script, /Configurer l’accès WAI/);
-  assert.doesNotMatch(script, /generateCredential|getRandomValues/);
+  assert.doesNotMatch(fs.readFileSync(new URL('../src/runtime/storage-client.js', import.meta.url), 'utf8'), /generateCredential|getRandomValues/);
   assert.equal(fs.existsSync(path.join(root, 'tools/build-release.mjs')), false);
   assert.equal(Object.hasOwn(packageJson.scripts, 'release:build'), false);
 });

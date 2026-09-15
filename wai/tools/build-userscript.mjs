@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'ui.js', 'application.js'];
+const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'application.js'];
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').trimEnd();
 const metadataSource = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
 const metadata = `${metadataSource.trimEnd()}\n`;

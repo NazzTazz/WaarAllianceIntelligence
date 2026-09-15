@@ -1,5 +1,8 @@
 # Stack candidate WAI sur VPS
 
+L'[activation par MP WaarTools](ACTIVATION.md) utilise un overlay explicite,
+désactivé par défaut, avec deux secrets supplémentaires hors Git.
+
 Statut : packaging candidat de #62. Supabase reste l'API de production et aucun
 userscript ne doit pointer ici avant la bascule #63.
 

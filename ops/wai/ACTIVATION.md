@@ -1,0 +1,108 @@
+# Activation WAI par MP
+
+Le reçu d'envoi doit contenir le message exact signé par l'ID technique, dans
+une seule discussion dont `.dm-participants` correspond au pseudo exact du joueur.
+Le profil numérique est relu pour recouper ce pseudo. L'en-tête HTML observé ne
+fournit pas d'ID participant : aucun ID n'est déduit d'un avatar ou d'un texte libre.
+La confirmation recontrôle le reçu, y compris après un envoi incertain ; si le
+reçu manque ou désigne un autre participant, aucun credential n'est créé.
+
+`POST /v1/activation/request` réserve un challenge pour un Bearer candidat
+de 32 octets aléatoires (64 caractères hexadécimaux). Ce token est distinct du
+credential actif et n'autorise aucune collecte avant confirmation.
+`POST /v1/activation/confirm` vérifie le code du MP, le joueur et son alliance,
+puis crée le credential et son unique scope dans une transaction PostgreSQL.
+Le code contient 128 bits aléatoires et expire après dix minutes. Seules les
+empreintes SHA-256 du code et du credential sont persistées.
+
+## Configuration opérateur
+
+Désactivé par défaut (`WAI_ACTIVATION_ENABLED=0`), sans besoin de secrets Waar.
+Après migrations, utiliser explicitement
+`-f ops/wai/compose.yaml -f ops/wai/compose.activation.yaml` sur la candidate.
+Créer hors Git `/opt/wai/secrets/waartools_pseudo` et `waartools_password`.
+Garder le répertoire `0700 root`, les deux fichiers `0600` appartenant à l'UID/GID
+du processus API (`1000:1000` pour `USER node` dans l'image actuelle). Les secrets
+Compose issus de fichiers sont des bind mounts : leur option `mode` ne corrige
+pas un propriétaire hôte incompatible. Vérifier leur lisibilité dans la candidate
+sans afficher leur contenu, puis fournir :
+
+- `WAI_ACTIVATION_ENABLED=1` ;
+- `WAI_WAARTOOLS_PLAYER_ID` : ID exact du compte technique, contrôlé au login ;
+- `WAI_ACTIVATION_ALLIANCES` : IDs admis séparés par des virgules ;
+- `WAI_ACTIVATION_SOLO_PLAYERS` : IDs des joueurs explicitement solo admis ;
+- `WAI_ACTIVATION_EXCLUDED_PLAYERS` : exclusions prioritaires.
+
+Listes vides = aucune admission. Aucun wildcard. Secrets via `_FILE` uniquement ;
+cookies en mémoire. Les routes du jeu sont fixes, les redirections HTTPS de même
+origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refusent
+l'opération. La reconnexion est coordonnée et limitée, avec cooldown après échec.
+
+Pour couper les MP, remettre `WAI_ACTIVATION_ENABLED=0` et recréer l'API.
+Les credentials existants et le [fallback manuel](CREDENTIALS.md) restent actifs.
+Les déploiements standards utilisent la pile sans overlay : réappliquer l'overlay
+explicitement après une promotion qui doit permettre les MP. Aucun déploiement
+automatique n'est ajouté.
+
+## Limites, états et rétention
+
+Réservations PostgreSQL partagées avant accès à Waar : un challenge/joueur/minute,
+cinq/joueur/heure, soixante globalement/heure, dix requêtes/IP/heure et
+cinq/candidat/heure. Les demandes refusées consomment aussi ces plafonds.
+Configurer ces valeurs via `WAI_ACTIVATION_LIMIT_PLAYER_MINUTE`,
+`WAI_ACTIVATION_LIMIT_PLAYER_HOUR`, `WAI_ACTIVATION_LIMIT_GLOBAL_HOUR`,
+`WAI_ACTIVATION_LIMIT_IP_HOUR` et `WAI_ACTIVATION_LIMIT_CANDIDATE_HOUR`
+(entiers de 1 à 10000, à fournir explicitement au conteneur).
+La reprise du même candidat ne renvoie aucun MP. Confirmation : trente/IP/minute,
+quinze/candidat/minute et cinq codes erronés/challenge.
+`trustProxy=false` ignore les en-têtes forwarding : derrière Caddy, les demandes
+partagent volontairement son budget IP. Adapter cette politique avant une ouverture
+à grande échelle via `WAI_ACTIVATION_TRUST_PROXY_IPS` (IP exactes du proxy séparées
+par des virgules), après vérification de son nettoyage des en-têtes entrants.
+Les valeurs booléennes, wildcard et nombres de hops sont refusés.
+
+États : `pending`, `sending`, `sent`, `uncertain`, `consumed`, `expired`, `failed`.
+Aucun rejeu après timeout/crash d'envoi : la preuve éventuellement reçue reste
+utilisable, sinon attendre l'expiration. Le code brut ne peut être reconstitué.
+Une confirmation répétée après perte de réponse réussit uniquement si le credential
+et son scope sont encore actifs. Les révocations historiques ne sont jamais purgées.
+
+Les nouveaux challenges purgent preuves et compteurs anciens. Programmer aussi
+une purge quotidienne avec le rôle de migration pour les périodes sans demandes :
+
+```sql
+DELETE FROM wai_internal.activation_challenges WHERE expires_at < now() - interval '1 day';
+DELETE FROM wai_internal.activation_limits WHERE started_at < now() - interval '1 day';
+```
+
+Ne journaliser ni Bearer, corps de requête, password, CSRF, code, cookies, HTML ou MP.
+Les erreurs API ne consignent que leur type et l'identifiant de requête.
+
+## Parcours joueur
+
+Le menu « Activer WAI via un message privé » démarre sur clic. GM conserve le
+candidat et le challenge séparément pour reprendre sans remplacer un accès existant
+après refus. Web Locks coordonne les onglets d'une même installation.
+Le lecteur interroge `/messages` toutes les dix secondes, seulement dans l'onglet
+visible, jusqu'au TTL. Il examine vingt discussions et trente messages/discussion
+du HTML initial ; aucun historique AJAX n'est chargé. Auteur ID exact, challenge,
+expiration et corps strict requis ; citations, liens et transferts refusés.
+
+Si le MP manque dans cette fenêtre, saisir le code dans le dialogue. Après trois
+échecs réseau, la saisie reste disponible. Le GET de la boîte peut modifier les
+compteurs de lecture selon le jeu ; aucune suppression, sortie de discussion ou
+soumission de formulaire n'est effectuée par le lecteur. Le menu « Configurer
+l’accès WAI » reste disponible pour le token fourni par l'opérateur.
+
+Le profil public prouve l'alliance à la demande et à la confirmation. Une absence
+d'indicateur n'est jamais assimilée à un joueur solo. Un changement d'alliance ou
+des installations actives dans une autre alliance imposent une revue opérateur.
+Aucun scope historique n'est accumulé, aucun suivi continu d'appartenance promis.
+
+## Avant ouverture
+
+Les fixtures sont synthétiques : HTTP réel, CSRF/cookies, DOM réel, PostgreSQL 17.
+Avant activation réelle sur la candidate, vérifier connexion, profil d'un membre,
+destinataire exact et MP vers le seul joueur explicitement désigné par l'utilisateur.
+Aucun secret, export HTML, ID réel ou message réel ne doit être committé.
+Une recette locale verte ne vaut pas validation VPS ou envoi en production.
