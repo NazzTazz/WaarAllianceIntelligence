@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Administration WAI — aperçu local</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="preview-bar"><span>APERÇU LOCAL · données fictives · aucune connexion au jeu</span><label>Voir comme <select id="viewer"><option value="maintainer">Mainteneur</option><option value="administrator">Administrateur</option><option value="player">Joueur</option></select></label><button id="reset">Réinitialiser</button></div>
+  <header class="game-header"><a class="game-logo" href="#">WAAR<span>Le monde vous attend.</span></a><div class="game-account">◈ 12 480 or <span>⚔ 8 200 soldats</span><span>✉ Messagerie</span><strong>Joueur démo</strong></div></header>
+  <nav class="game-nav" aria-label="Navigation Waar"><span>Journal</span><span>Attaquer</span><span>Alliance</span><span>Oracle</span><span>Classement</span><span>Forum</span><button id="stats-nav">Stats WAI</button><button id="admin-nav" class="active">Administration WAI</button></nav>
+  <main>
+    <section id="game-content" hidden><div class="page-heading"><h1>Journal de bord</h1><p>La vue WAI se ferme et restitue la page du jeu.</p></div><article class="card"><h2>Votre journal</h2><p>Les événements du jeu restent accessibles. Cliquez sur Administration WAI pour revenir à la proposition.</p></article></section>
+    <section id="admin-content" aria-label="Administration WAI">
+      <div class="page-heading"><div class="eyebrow">WAAR ALLIANCE INTELLIGENCE</div><div class="heading-line"><h1>Administration</h1><div><span id="viewer-badge" class="badge role">Mainteneur</span><button id="close-admin" class="quiet">Retour à Waar ↗</button></div></div><p>Gérez les accès à WAI et les messages adressés aux joueurs.</p></div>
+      <div class="overview"><div><span class="metric-label">Joueurs bloqués</span><strong id="blocked-count">1</strong></div><div><span class="metric-label">Alliances interdites</span><strong id="denied-count">1</strong></div><div><span class="metric-label">Responsables</span><strong id="role-count">2</strong></div><div class="default-policy"><span class="policy-dot"></span><div><strong>Accès ouvert par défaut</strong><span>Toutes les alliances et les joueurs solo sont admis.</span></div></div></div>
+      <nav class="tabs" aria-label="Sections d’administration"><button data-tab="players" class="active">Joueurs</button><button data-tab="alliances">Alliances</button><button data-tab="messages">Messages</button><button data-tab="roles">Responsabilités</button><button data-tab="history">Historique</button></nav>
+      <section id="content" class="card"></section>
+    </section>
+  </main>
+  <aside class="wai-panel"><div class="wai-header"><strong>◈ WAI</strong><span id="wai-status">Connecté</span></div><div id="wai-body"><strong>Joueur démo</strong><span>Alliance du Levant</span><hr><p>✓ Compte à jour</p><p>38 espionnages · 12 combats</p></div><footer>RC24 · API v5</footer></aside>
+  <footer class="game-footer">Waar · règles · messagerie · communauté</footer>
+  <dialog id="edit-dialog" aria-labelledby="dialog-title"><form id="edit-form"><div class="dialog-header"><div><div class="eyebrow" id="dialog-kind"></div><h2 id="dialog-title"></h2></div><button type="button" id="cancel-x" class="quiet" aria-label="Fermer">✕</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button type="button" id="cancel">Annuler</button><button type="submit" id="save" class="primary">Confirmer</button></div></form></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
