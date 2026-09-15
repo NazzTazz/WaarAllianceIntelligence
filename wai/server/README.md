@@ -37,9 +37,8 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 
 ## Routes
 
-- `POST /v1/register` enregistre de façon idempotente le credential généré par
-  une installation pour son couple joueur/alliance ; plusieurs navigateurs
-  peuvent partager le même scope ;
+- `POST /v1/register` vérifie uniquement un credential et un périmètre
+  joueur/alliance déjà provisionnés manuellement ; ne crée ni credential ni droit ;
 - `GET /health` vérifie seulement le processus ;
 - `GET /ready` exécute une requête minimale vers PostgreSQL ;
 - `POST /v1/ingest` conserve le contrat d'ingestion v2 : credential et scope,
@@ -55,7 +54,16 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 
 Le module `auth.ts` extrait un Bearer borné, le remplace immédiatement par son
 SHA-256 et résout ensuite le credential puis le scope `(source_player_id,
-alliance_key)`. La registration accepte un credential encore inconnu, dérive la
-clé depuis `alliance_id` et passe exclusivement par la fonction SQL bornée
-`wai_register_credential` ; l’API ne reçoit aucun droit d’insert direct sur les
-tables d’autorisation.
+alliance_key)`. L'inscription automatique est désactivée : `/v1/register`
+retourne `401` pour un token inconnu ou révoqué, `403` pour un périmètre absent ou
+révoqué et `200` avec `registered: false` pour un accès déjà autorisé. Cette route
+ne fait que des lectures SQL et n'appelle plus `wai_register_credential`.
+
+Les nouveaux accès et changements d'alliance doivent être provisionnés par
+l'opérateur après vérification. Le client existant peut toujours confirmer un
+credential manuel par cette route sans modification du userscript.
+
+Ce correctif ne révoque pas les accès créés auparavant. Avant la réouverture,
+auditer les credentials et périmètres existants et révoquer ceux non validés.
+Aucune migration n'est nécessaire ; la fonction SQL reste disponible pour les
+outils de provisionnement opérateur existants.

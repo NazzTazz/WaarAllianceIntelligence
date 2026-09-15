@@ -11,92 +11,73 @@ const config = parseConfig({
   DATABASE_URL: "postgresql://wai:test@postgres:5432/wai",
   WAI_ALLOWED_ORIGIN: "https://waar.me"
 });
+const manualToken = "manually-provisioned-test-token";
 
 function result<Row extends QueryResultRow>(rows: Row[]): QueryResult<Row> {
   return { rows, rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
 }
 
-test("registration hashes one credential per browser and accepts a shared player/alliance scope", async () => {
-  const statements: Array<{ text: string; values?: unknown[] }> = [];
-  const database = {
-    async query<Row extends QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<Row>> {
-      if (text.includes("wai_register_credential")) {
-        statements.push(values ? { text, values } : { text });
-        return result([{
-          result: {
-            ok: true,
-            registered: true,
-            source_player_id: Number(values?.[1]),
-            alliance_id: Number(values?.[2]),
-            alliance_key: "id:42"
+for (const scenario of [
+  { name: "manual alliance access", token: manualToken, player: 101, alliance: 42, status: 200 },
+  { name: "manual solo access", token: manualToken, player: 102, alliance: null, status: 200 },
+  { name: "missing bearer", token: null, player: 101, alliance: 42, status: 401 },
+  { name: "unknown bearer cannot enroll", token: "new-token", player: 101, alliance: 42, status: 401 },
+  { name: "revoked bearer", token: manualToken, player: 101, alliance: 42, status: 401, revoked: true },
+  { name: "another player cannot be claimed", token: manualToken, player: 103, alliance: 42, status: 403 },
+  { name: "another alliance cannot be claimed", token: manualToken, player: 101, alliance: 43, status: 403 },
+  { name: "solo scope cannot be self-granted", token: manualToken, player: 101, alliance: null, status: 403 },
+  { name: "revoked scope", token: manualToken, player: 101, alliance: 42, status: 403, scopeRevoked: true },
+  { name: "invalid identity", token: manualToken, player: 0, alliance: 42, status: 400 }
+]) {
+  test(`registration only verifies existing permissions: ${scenario.name}`, async () => {
+    const statements: string[] = [];
+    const database = {
+      async query<Row extends QueryResultRow>(sql: string, values?: unknown[]): Promise<QueryResult<Row>> {
+        statements.push(sql);
+        // Reject every query except the two existing read-only authorization checks.
+        if (sql === "select 1 from public.ingestion_credentials where token_hash = $1 and active") {
+          return result((values?.[0] === hashBearerToken(manualToken) && !scenario.revoked
+            ? [{ present: 1 }] : []) as unknown as Row[]);
+        }
+        if (sql.includes("from public.ingestion_credential_scopes") && sql.trimStart().startsWith("select ")) {
+          assert.match(sql, /and active/);
+          const allowed = values?.[0] === hashBearerToken(manualToken) && !scenario.scopeRevoked
+            && ((values?.[1] === 101 && values?.[2] === "id:42")
+              || (values?.[1] === 102 && values?.[2] === "solo:102"));
+          return result((allowed ? [{ source_player_id: String(values?.[1]), alliance_key: values?.[2] }] : []) as unknown as Row[]);
+        }
+        assert.fail(`Unexpected database call: ${sql}`);
+      },
+      async end() {}
+    };
+    const app = await buildApp({ config, database, logger: false });
+    try {
+      // Repeated calls must remain read-only, including for already registered clients.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await app.inject({
+          method: "POST",
+          url: "/v1/register",
+          headers: scenario.token === null ? {} : { authorization: "Bearer " + scenario.token },
+          payload: {
+            schema_version: 1,
+            source_player: { id: scenario.player },
+            source_alliance: { id: scenario.alliance }
           }
-        }] as unknown as Row[]);
+        });
+        assert.equal(response.statusCode, scenario.status, response.body);
+        if (scenario.status === 200) {
+          assert.deepEqual(response.json(), {
+            ok: true,
+            registered: false,
+            source_player_id: scenario.player,
+            alliance_id: scenario.alliance,
+            alliance_key: scenario.alliance === null ? `solo:${scenario.player}` : `id:${scenario.alliance}`
+          });
+        }
       }
-      return result([{ ready: 1 }] as unknown as Row[]);
-    },
-    async end() {}
-  };
-  const app = await buildApp({ config, database, logger: false });
-  const payload = {
-    schema_version: 1,
-    source_player: { id: 958, name: "Nazz" },
-    source_alliance: { id: 42, name: "Alliance" },
-    client: { version: "3.0.0-rc.18" }
-  };
-
-  for (const token of ["a".repeat(64), "b".repeat(64), "a".repeat(64)]) {
-    const response = await app.inject({
-      method: "POST",
-      url: "/v1/register",
-      headers: { authorization: "Bearer " + token, origin: "https://waar.me" },
-      payload
-    });
-    assert.equal(response.statusCode, 200, response.body);
-    assert.equal(response.json().alliance_key, "id:42");
-  }
-
-  assert.equal(statements.length, 3);
-  assert.equal(statements[0]?.values?.[0], hashBearerToken("a".repeat(64)));
-  assert.equal(statements[1]?.values?.[0], hashBearerToken("b".repeat(64)));
-  assert.notEqual(statements[0]?.values?.[0], statements[1]?.values?.[0]);
-  assert.deepEqual(statements.map(statement => statement.values?.slice(1)), [
-    [958, 42],
-    [958, 42],
-    [958, 42]
-  ]);
-  assert.equal(JSON.stringify(statements).includes("a".repeat(64)), false);
-  await app.close();
-});
-
-test("registration rejects malformed identity and missing credentials", async () => {
-  const database = {
-    async query<Row extends QueryResultRow>(): Promise<QueryResult<Row>> {
-      return result([] as Row[]);
-    },
-    async end() {}
-  };
-  const app = await buildApp({ config, database, logger: false });
-  const missingCredential = await app.inject({
-    method: "POST",
-    url: "/v1/register",
-    payload: {
-      schema_version: 1,
-      source_player: { id: 958 },
-      source_alliance: { id: 42 }
+      assert.ok(statements.every(sql => !sql.includes("wai_register_credential")));
+    } finally {
+      await app.close();
     }
   });
-  assert.equal(missingCredential.statusCode, 401);
-
-  const invalidPlayer = await app.inject({
-    method: "POST",
-    url: "/v1/register",
-    headers: { authorization: "Bearer " + "c".repeat(64) },
-    payload: {
-      schema_version: 1,
-      source_player: { id: 0 },
-      source_alliance: { id: 42 }
-    }
-  });
-  assert.equal(invalidPlayer.statusCode, 400);
-  await app.close();
-});
+}
