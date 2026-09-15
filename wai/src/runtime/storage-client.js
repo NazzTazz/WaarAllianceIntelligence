@@ -39,7 +39,7 @@
   async function credentialToken() {
     if (!credentialPromise) {
       credentialPromise = (async () => {
-        const stored = await GM.getValue(CREDENTIAL_KEY, null);
+        const stored = await GM.getValue(`${CREDENTIAL_KEY}:${sourcePlayer?.id}`, null) ?? await GM.getValue(CREDENTIAL_KEY, null);
         if (typeof stored === 'string' && /^[0-9a-f]{64}$/.test(stored)) return stored;
         return null;
       })();
@@ -69,7 +69,7 @@
       if (latestKey !== key || accountFrom(document)?.id !== player.id) throw new Error('Identité changée : recommencez la configuration');
       const wasPaused = accessPaused;
       accessPaused = true;
-      try { await GM.setValue(CREDENTIAL_KEY, candidate); }
+      try { await GM.setValue(`${CREDENTIAL_KEY}:${player.id}`, candidate); }
       catch (error) { accessPaused = wasPaused; throw error; }
       credentialPromise = null;
       registeredScopes.clear();

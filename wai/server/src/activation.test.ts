@@ -13,7 +13,7 @@ import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import { WaarWeb, parseProfile, deliveryReceipt } from "./waar.ts";
 
-const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",alliances:[900100],excludedPlayers:[] };
+const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",deniedAlliances:[],excludedPlayers:[] };
 const menu = '<div id="menu_joueur"><a href="/profil/900099">Avatar</a></div>';
 function receipt(message: string, participant = 'JoueurFixture'): string {
   return '<div class="dm-conversation"><a class="dm-conversation-header"><span class="dm-participants">'+participant+'</span></a><div class="message"><div class="username"><a href="/profil/900099">BotFixture</a></div><div class="bubble"><p>'+message.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('\n','<br>')+'</p></div></div></div>';
@@ -80,9 +80,10 @@ test("activation defaults closed and membership requires explicit evidence and a
   const member=parseProfile(profile(),900001);
   assert.equal(admitted(policy,member),true);
   assert.equal(admitted({...policy,excludedPlayers:[900001]},member),false);
-  assert.equal(admitted({...policy,alliances:[]},member),false);
+  assert.equal(admitted({...policy,deniedAlliances:[900100]},member),false);
+  assert.equal(admitted(policy,{...member,allianceId:900999}),true);
   assert.equal(admitted(policy,parseProfile(profile(null),900001)),true);
-  assert.equal(admitted({...policy,alliances:[]},parseProfile(profile(null),900001)),true);
+  assert.equal(admitted({...policy,deniedAlliances:[900100]},parseProfile(profile(null),900001)),true);
   assert.equal(admitted({...policy,excludedPlayers:[900001]},parseProfile(profile(null),900001)),false);
   assert.equal(admitted(policy,parseProfile(profile(null),policy.botId)),false);
   const textProfile=profile().replace('<a href="/alliance/900100">Alliance Fixture</a>','Alliance Fixture');
@@ -105,10 +106,10 @@ test('kill switch stops activation before any DB or Waar access',async()=>{
 test('activation admission distinguishes blocked accounts and unauthorized alliances',()=>{
   const identity = {playerId:900001,name:'Fixture',allianceId:900100};
   assert.doesNotThrow(()=>assertActivationAdmission(policy,identity));
-  assert.doesNotThrow(()=>assertActivationAdmission({...policy,alliances:[]},{...identity,allianceId:null}));
+  assert.doesNotThrow(()=>assertActivationAdmission({...policy,deniedAlliances:[900100]},{...identity,allianceId:null}));
   assert.throws(()=>assertActivationAdmission({...policy,excludedPlayers:[identity.playerId]},identity),{code:'activation_account_blocked',statusCode:403});
   assert.throws(()=>assertActivationAdmission(policy,{...identity,playerId:policy.botId}),{code:'activation_account_blocked',statusCode:403});
-  assert.throws(()=>assertActivationAdmission({...policy,alliances:[]},identity),{code:'activation_alliance_denied',statusCode:403});
+  assert.throws(()=>assertActivationAdmission({...policy,deniedAlliances:[900100]},identity),{code:'activation_alliance_denied',statusCode:403});
 });
 
 test('activation request returns the admission reason before sending any MP',async()=>{
@@ -116,7 +117,7 @@ test('activation request returns the admission reason before sending any MP',asy
   try {
     for (const [overrides,code] of [
       [{excludedPlayers:[900001]},'activation_account_blocked'],
-      [{alliances:[]},'activation_alliance_denied']
+      [{deniedAlliances:[900100]},'activation_alliance_denied']
     ] as const) {
       const database = {
         query:async(sql:string)=>({rows:sql.includes('activation_begin')?[{result:{id:'1'.repeat(32),created:true,expires_at:new Date(Date.now()+600000).toISOString()}}]:[],rowCount:1}),
@@ -272,7 +273,8 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
     vm.runInContext(client+'\nglobalThis.run = () => activateWai({automatic:true});',context);
     await (context.run as ()=>Promise<void>)();
     assert.equal(reloads,1);
-    const activated=store.get('waar-alliance-intel:credential:v1');assert.equal(typeof activated,'string');assert.notEqual(activated,token);
+    const activated=store.get('waar-alliance-intel:credential:v1:900030');assert.equal(typeof activated,'string');assert.notEqual(activated,token);
+    assert.equal(store.get('waar-alliance-intel:credential:v1'),token);
     assert.equal(store.has('waar-alliance-intel:activation:v1:900030'),false);
     assert.equal((await call('/v1/register',{...request,source_player:{id:900030}},activated as string)).statusCode,200);
     dom.window.close();

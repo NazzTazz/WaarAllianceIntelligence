@@ -8,8 +8,8 @@ const source = fs.readFileSync(new URL('../src/runtime/storage-client.js', impor
 const key = 'waar-alliance-intel:credential:v1';
 const oldToken = 'a'.repeat(64);
 const newToken = 'b'.repeat(64);
-function client({ stored = oldToken, candidate = newToken, status = 200 } = {}) {
-  const store = new Map(stored ? [[key, stored]] : []);
+function client({ stored = oldToken, candidate = newToken, status = 200, sharedStore, playerId = 900001 } = {}) {
+  const store = sharedStore ?? new Map(stored ? [[key, stored]] : []);
   const calls = [];
   const alerts = [];
   let reloads = 0;
@@ -21,21 +21,21 @@ function client({ stored = oldToken, candidate = newToken, status = 200 } = {}) 
       xmlHttpRequest: options => calls.push(options)
     },
     window: { prompt: () => candidate, alert: text => alerts.push(text), location: { reload: () => reloads++ } },
-    document: { querySelectorAll: () => [] }, accountFrom: () => ({ id: 900001 }),
+    document: { querySelectorAll: () => [] }, accountFrom: () => ({ id: playerId }),
     fetchDocument: async () => ({}), allianceFrom: () => ({ id: 900002 }),
     REGISTER_API_URL: 'https://example.invalid/v1/register',
     API_URL: 'https://example.invalid/v1/ingest',
     STATUS_API_URL: 'https://example.invalid/v1/status',
     SIMULATE_API_URL: 'https://example.invalid/v1/simulate',
     CLIENT_VERSION: 'fixture', CREDENTIAL_KEY: key,
-    sourcePlayer: { id: 900001 }, sourceAlliance: { id: 900002 },
+    sourcePlayer: { id: playerId }, sourceAlliance: { id: 900002 },
     renderWaiPanel: () => {}, closeStatsView: () => {}, waiLastSuccessAt: null,
     lastSimulation: null, waiStatus: null, sourceArmy: null
   });
   vm.runInContext(`${source}\nglobalThis.api = { credentialToken, ensureRegistered, configureWaiAccess, requestWaiStatus };`, context);
   const respond = (options, responseStatus = status) => options.onload({
     status: responseStatus,
-    responseText: JSON.stringify({ ok: true, registered: false, source_player_id: 900001, alliance_key: 'id:900002' })
+    responseText: JSON.stringify({ ok: true, registered: false, source_player_id: playerId, alliance_key: 'id:900002' })
   });
   return { context, api: context.api, store, calls, alerts, respond, reloads: () => reloads };
 }
@@ -60,8 +60,24 @@ test('import vérifié avant stockage GM puis rechargement ; registered:false ac
   assert.equal(c.store.get(key), oldToken);
   c.respond(request);
   await importing;
-  assert.equal(c.store.get(key), newToken);
+  assert.equal(c.store.get(key), oldToken);
+  assert.equal(c.store.get(`${key}:900001`), newToken);
   assert.equal(c.reloads(), 1);
+});
+
+test('switching players selects their own credential and preserves the legacy fallback', async () => {
+  const sharedStore = new Map([[key,oldToken],[`${key}:900002`,'c'.repeat(64)]]);
+  const first = client({sharedStore});
+  const importing = first.api.configureWaiAccess();
+  first.respond(await pendingCall(first));
+  await importing;
+  for (const [playerId,expected] of [[900001,newToken],[900002,'c'.repeat(64)],[900003,oldToken],[900001,newToken]]) {
+    const next = client({sharedStore,playerId});
+    assert.equal(await next.api.credentialToken(),expected);
+    assert.equal(next.calls.length,0);
+  }
+  assert.equal(sharedStore.get(key),oldToken);
+  assert.equal(sharedStore.get(`${key}:900002`),'c'.repeat(64));
 });
 for (const status of [401, 403]) {
   test(`import HTTP ${status} : accès précédent préservé`, async () => {

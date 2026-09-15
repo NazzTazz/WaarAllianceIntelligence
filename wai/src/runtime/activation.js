@@ -61,10 +61,12 @@
     }
     activationRunning = true;
     const outcomeKey = `${ACTIVATION_KEY_PREFIX}:${player.id}:outcome`;
+    const playerCredentialKey = `${CREDENTIAL_KEY}:${player.id}`;
+    const readPlayerCredential = async () => await GM.getValue(playerCredentialKey, null) ?? await GM.getValue(CREDENTIAL_KEY, null);
     try {
       if (automatic) activationPanel('configuring');
       if (!navigator.locks) throw new Error('Configuration automatique indisponible dans ce navigateur. Utilisez la configuration manuelle.');
-      const initialCredential = automatic ? expectedCredential === undefined ? await GM.getValue(CREDENTIAL_KEY, null) : expectedCredential : null;
+      const initialCredential = automatic ? expectedCredential === undefined ? await readPlayerCredential() : expectedCredential : null;
       const resumeWhenVisible = () => {
         const resume = () => {
           if (document.hidden) return;
@@ -76,7 +78,7 @@
       await navigator.locks.request(`wai-activation:${player.id}`, automatic ? {} : { ifAvailable: true }, async lock => {
         if (!lock) return window.alert('Une activation WAI est déjà en cours dans un autre onglet.');
         if (accountFrom(document)?.id !== player.id) throw new Error('Compte Waar changé. Rechargez la page.');
-        const latestCredential = automatic ? await GM.getValue(CREDENTIAL_KEY, null) : null;
+        const latestCredential = automatic ? await readPlayerCredential() : null;
         if (automatic && typeof latestCredential === 'string' && /^[0-9a-f]{64}$/.test(latestCredential) && latestCredential !== initialCredential) { window.location.reload(); return; }
         if (automatic && document.hidden) { resumeWhenVisible(); return; }
         const previous = automatic ? await GM.getValue(outcomeKey, null) : null;
@@ -89,19 +91,22 @@
         const sameAccount = () => { if (accountFrom(document)?.id !== player.id) throw new Error('Compte Waar changé. Recommencez l’activation.'); };
         sameAccount();
         let pending = await GM.getValue(storage, null);
-        if (!pending || !/^[0-9a-f]{64}$/.test(pending.candidate) || (pending.challenge && Date.parse(pending.challenge.expires_at) <= Date.now())) {
-          const bytes = crypto.getRandomValues(new Uint8Array(32));
-          pending = { candidate: [...bytes].map(v => v.toString(16).padStart(2, '0')).join('') };
-          await GM.setValue(storage, pending);
-        }
-        if (!pending.challenge) {
-          pending.challenge = await activationApi('request', pending.candidate, { schema_version: 1, source_player: player, source_alliance: alliance, client: { version: CLIENT_VERSION } });
-          if (!/^[0-9a-f]{32}$/.test(pending.challenge.challenge_id) || !Number.isSafeInteger(pending.challenge.bot_player_id) || pending.challenge.bot_player_id <= 0 || !Number.isFinite(Date.parse(pending.challenge.expires_at))) throw new Error('Challenge WAI invalide');
-          await GM.setValue(storage, pending);
-        }
-        if (['expired', 'failed'].includes(pending.challenge.state)) {
+        for (let renewal = 0; ; renewal++) {
+          sameAccount();
+          if (!pending || !/^[0-9a-f]{64}$/.test(pending.candidate) || (pending.challenge && Date.parse(pending.challenge.expires_at) <= Date.now())) {
+            const bytes = crypto.getRandomValues(new Uint8Array(32));
+            pending = { candidate: [...bytes].map(v => v.toString(16).padStart(2, '0')).join('') };
+            await GM.setValue(storage, pending);
+          }
+          if (!pending.challenge) {
+            pending.challenge = await activationApi('request', pending.candidate, { schema_version: 1, source_player: player, source_alliance: alliance, client: { version: CLIENT_VERSION } });
+            if (!/^[0-9a-f]{32}$/.test(pending.challenge.challenge_id) || !Number.isSafeInteger(pending.challenge.bot_player_id) || pending.challenge.bot_player_id <= 0 || !Number.isFinite(Date.parse(pending.challenge.expires_at))) throw new Error('Challenge WAI invalide');
+            await GM.setValue(storage, pending);
+          }
+          if (!['expired', 'failed'].includes(pending.challenge.state)) break;
           await GM.deleteValue(storage);
-          throw new Error('Ce challenge ne peut plus être utilisé. Relancez l’activation ou utilisez le fallback manuel.');
+          if (!automatic || renewal >= 1) throw new Error('Ce challenge ne peut plus être utilisé. Relancez l’activation ou utilisez le fallback manuel.');
+          pending = null;
         }
         const dialog = document.createElement('dialog');
         const status = document.createElement('p'); status.textContent = 'Code envoyé par MP. WAI vérifie votre messagerie pendant 10 minutes maximum.';
@@ -149,7 +154,7 @@
               if (verified.source_player_id !== player.id || verified.alliance_key !== scope || latestScope !== scope) throw new Error('Identité WAI incohérente');
               configuringAccess = true;
               const wasPaused = accessPaused; accessPaused = true;
-              try { await GM.setValue(CREDENTIAL_KEY, pending.candidate); } catch (error) { accessPaused = wasPaused; throw error; }
+              try { await GM.setValue(playerCredentialKey, pending.candidate); } catch (error) { accessPaused = wasPaused; throw error; }
               try { await GM.deleteValue(storage); } catch (_) { /* Access is committed; cleanup must not prevent reload. */ }
               try { await GM.deleteValue(outcomeKey); } catch (_) { /* The credential is already saved. */ }
               window.location.reload(); return;

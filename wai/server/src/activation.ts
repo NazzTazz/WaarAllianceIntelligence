@@ -12,14 +12,14 @@ import type { WaarIdentity } from "./waar.ts";
 
 export interface ActivationConfig {
   botId: number; pseudo: string; password: string; origin: string;
-  alliances: readonly number[]; excludedPlayers: readonly number[];
+  deniedAlliances: readonly number[]; excludedPlayers: readonly number[];
   limits?: Readonly<Record<string, number>>;
   trustedProxyIps?: readonly string[];
 }
 function ids(raw: string | undefined): number[] {
   if (!raw?.trim()) return [];
   const result = raw.split(",").map(v => Number(v.trim()));
-  if (result.some(v => !Number.isSafeInteger(v) || v <= 0)) throw new Error("Invalid activation allowlist");
+  if (result.some(v => !Number.isSafeInteger(v) || v <= 0)) throw new Error("Invalid activation ID list");
   return result;
 }
 export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | undefined {
@@ -41,16 +41,16 @@ export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | und
     if (!Number.isSafeInteger(value) || value<1 || value>10000) throw new Error('Invalid activation rate limit');
     limits[name]=value;
   }
-  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me", alliances: ids(env.WAI_ACTIVATION_ALLIANCES), excludedPlayers: ids(env.WAI_ACTIVATION_EXCLUDED_PLAYERS),limits,trustedProxyIps };
+  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me", deniedAlliances: ids(env.WAI_ACTIVATION_DENIED_ALLIANCES), excludedPlayers: ids(env.WAI_ACTIVATION_EXCLUDED_PLAYERS),limits,trustedProxyIps };
 }
 export function admitted(config: ActivationConfig, identity: WaarIdentity): boolean {
-  return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null || config.alliances.includes(identity.allianceId));
+  return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null || !config.deniedAlliances.includes(identity.allianceId));
 }
 export function assertActivationAdmission(config: ActivationConfig, identity: WaarIdentity): void {
   if (config.excludedPlayers.includes(identity.playerId) || identity.playerId === config.botId) {
     throw new AppError(403, 'activation_account_blocked', 'Ce compte est bloqué pour WAI. Contactez l’administrateur.');
   }
-  if (identity.allianceId !== null && !config.alliances.includes(identity.allianceId)) {
+  if (identity.allianceId !== null && config.deniedAlliances.includes(identity.allianceId)) {
     throw new AppError(403, 'activation_alliance_denied', 'Votre alliance n’est pas autorisée à utiliser WAI.');
   }
 }
