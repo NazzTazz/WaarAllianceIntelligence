@@ -73,7 +73,14 @@ trap rollback_link ERR
 export WAI_API_IMAGE="wai-api:$release_sha"
 export WAI_SECRETS_DIR=/opt/wai/secrets
 "$release_dir/ops/wai/initialize-secrets.sh"
-chown root:root /opt/wai/secrets /opt/wai/secrets/*
+chown root:root /opt/wai/secrets /opt/wai/secrets/{postgres_password,app_password,database_url,backup_passphrase}
+# File-backed Compose secrets retain host ownership. The API runs as node (1000).
+for name in waartools_pseudo waartools_password; do
+  if [[ -f "/opt/wai/secrets/$name" ]]; then
+    chown 1000:1000 "/opt/wai/secrets/$name"
+    chmod 0600 "/opt/wai/secrets/$name"
+  fi
+done
 "$release_dir/ops/wai/deploy.sh"
 "$release_dir/ops/wai/diagnose.sh"
 

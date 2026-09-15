@@ -12,7 +12,7 @@ test('failed challenge is cleared with only the declared GM permissions', async 
   const apis = {getValue:async k=>store.get(k),deleteValue:async k=>store.delete(k)};
   const GM = Object.fromEntries(Object.entries(apis).filter(([name])=>metadata.includes(`GM.${name}`)));
   const alerts=[];
-  const c=vm.createContext({GM,configuringAccess:false,document:{},navigator:{locks:{request:async(_,__,f)=>f({})}},accountFrom:()=>({id:900001}),accessAlliance:async()=>({id:900100}),window:{alert:m=>alerts.push(m)}});
+  const c=vm.createContext({GM,CREDENTIAL_KEY:'credential',configuringAccess:false,document:{},navigator:{locks:{request:async(_,__,f)=>f({})}},accountFrom:()=>({id:900001}),accessAlliance:async()=>({id:900100}),window:{alert:m=>alerts.push(m)}});
   vm.runInContext(source+'\nglobalThis.run=activateWai;',c);
   await c.run();
   assert.equal(store.has('waar-alliance-intel:activation:v1:900001'),false);
@@ -65,7 +65,7 @@ test('refus automatique : candidat séparé, credential actif conservé et aucun
   assert.deepEqual(alerts, ['Refus fixture']);
 });
 
-function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false } = {}) {
+function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false, requestStates = [] } = {}) {
   const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', pretendToBeVisual: true });
   const store = new Map([['credential', 'a'.repeat(64)]]), calls = [], states = [];
   const pending = { challenge_id: '1'.repeat(32), bot_player_id: 900099, expires_at: new Date(Date.now()+600000).toISOString(), state: 'sent' };
@@ -92,7 +92,7 @@ function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden =
         calls.push(options);
         assert.equal(dom.window.document.querySelector('dialog'), null);
         assert.equal(states.at(-1).status, 'configuring');
-        const data = options.url.endsWith('/request') ? pending : { ok: true, source_player_id: 900001, alliance_key: 'solo:900001' };
+        const data = options.url.endsWith('/request') ? {...pending,state:requestStates.shift() ?? pending.state} : { ok: true, source_player_id: 900001, alliance_key: 'solo:900001' };
         options.onload({ status: refusal ? 403 : 200, responseText: JSON.stringify(refusal ? {error:refusal} : {ok:true,...data}) });
       }
     }
@@ -106,8 +106,53 @@ test('automatic MP proof commits a verified solo credential without dialog or pl
   try {
     await f.run();
     assert.deepEqual(f.calls.map(call => call.url.split('/').at(-1)), ['request','confirm']);
-    assert.notEqual(f.store.get('credential'), 'a'.repeat(64));
+    assert.equal(f.store.get('credential'), 'a'.repeat(64));
+    assert.match(f.store.get('credential:900001'), /^[0-9a-f]{64}$/);
+    assert.notEqual(f.store.get('credential:900001'), 'a'.repeat(64));
     assert.equal(f.reloads(), 1);
+  } finally { f.close(); }
+});
+
+test('automatic onboarding replaces a cached failed challenge and finishes without a click', async () => {
+  const f = automaticFixture();
+  f.store.set('waar-alliance-intel:activation:v1:900001',{candidate:'c'.repeat(64),challenge:{state:'failed',expires_at:new Date(Date.now()+600000).toISOString()}});
+  try {
+    await f.run();
+    assert.deepEqual(f.calls.map(call=>call.url.split('/').at(-1)),['request','confirm']);
+    assert.notEqual(f.calls[0].headers.Authorization,'Bearer '+'c'.repeat(64));
+    assert.equal(f.reloads(),1);
+  } finally { f.close(); }
+});
+
+for (const state of ['failed','expired']) {
+  test(`automatic onboarding renews a ${state} challenge returned by the server`, async () => {
+    const f = automaticFixture({requestStates:[state,'sent']});
+    try {
+      await f.run();
+      assert.deepEqual(f.calls.map(call=>call.url.split('/').at(-1)),['request','request','confirm']);
+      assert.notEqual(f.calls[0].headers.Authorization,f.calls[1].headers.Authorization);
+      assert.equal(f.reloads(),1);
+    } finally { f.close(); }
+  });
+}
+
+test('automatic renewal is bounded if the replacement challenge also fails', async () => {
+  const f = automaticFixture({requestStates:['failed','failed']});
+  try {
+    await f.run();
+    assert.equal(f.calls.length,2);
+    assert.equal(f.reloads(),0);
+    assert.equal(f.store.get('credential'),'a'.repeat(64));
+    assert.equal(f.states.at(-1).status,'configuration_error');
+  } finally { f.close(); }
+});
+
+test('uncertain delivery is confirmed without requesting another MP', async () => {
+  const f = automaticFixture({requestStates:['uncertain']});
+  try {
+    await f.run();
+    assert.deepEqual(f.calls.map(call=>call.url.split('/').at(-1)),['request','confirm']);
+    assert.equal(f.reloads(),1);
   } finally { f.close(); }
 });
 
@@ -123,7 +168,7 @@ test('automatic refusal stays in panel, preserves credential and is cached acros
 });
 
 test('an activation completed in another tab reloads without requesting another MP', async () => {
-  const f = automaticFixture({beforeLock:store=>store.set('credential','b'.repeat(64))});
+  const f = automaticFixture({beforeLock:store=>store.set('credential:900001','b'.repeat(64))});
   try {
     await f.run();
     assert.equal(f.calls.length, 0);
