@@ -9,12 +9,24 @@ import { registerIngestRoute } from "./ingest.ts";
 import { registerRegistrationRoute } from "./registration.ts";
 import { registerSimulateRoute } from "./simulate.ts";
 import { registerStatusRoute } from "./status.ts";
+import { registerActivationRoutes } from "./activation.ts";
+import type { ActivationConfig } from "./activation.ts";
+import type { WaarWeb } from "./waar.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
   "request.headers.authorization",
   "headers.authorization",
   "authorization",
+  "req.headers.cookie",
+  "request.headers.cookie",
+  "headers.cookie",
+  "req.body",
+  "request.body",
+  "password",
+  "*.password",
+  "code",
+  "*.code",
   "databaseUrl",
   "*.databaseUrl"
 ] as const;
@@ -23,6 +35,8 @@ export interface BuildAppOptions {
   readonly config: AppConfig;
   readonly database: Database;
   readonly logger?: boolean;
+  readonly activation?: ActivationConfig;
+  readonly waar?: WaarWeb;
 }
 
 function errorBody(request: FastifyRequest, code: string, message: string) {
@@ -39,6 +53,7 @@ function errorBody(request: FastifyRequest, code: string, message: string) {
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: options.config.bodyLimit,
+    trustProxy: options.activation?.trustedProxyIps?.length ? [...options.activation.trustedProxyIps] : false,
     logger: options.logger === false ? false : {
       level: options.config.logLevel,
       redact: {
@@ -70,6 +85,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   registerRegistrationRoute(app, options.database);
+  registerActivationRoutes(app, options.database, options.activation, options.waar);
   registerIngestRoute(app, options.database);
   registerStatusRoute(app, options.database);
   registerSimulateRoute(app, options.database);

@@ -1,5 +1,9 @@
 # Distribution du userscript WAI
 
+L'activation par MP est disponible via le menu « Activer WAI via un message privé »
+quand l'opérateur l'a activée. Le provisionnement manuel décrit ci-dessous reste
+un fallback. Voir [le protocole et les limites](../ops/wai/ACTIVATION.md).
+
 Le livrable public est servi par `static.waar-tools.fr` et directement
 installable dans Tampermonkey ou Greasemonkey. Il ne contient aucun jeton,
 placeholder de secret ou configuration propre à un joueur. Le dépôt GitHub

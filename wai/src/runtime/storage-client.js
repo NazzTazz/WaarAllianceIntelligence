@@ -50,7 +50,7 @@
   }
 
   async function configureWaiAccess() {
-    if (configuringAccess) return;
+    if (configuringAccess || activationRunning) return;
     configuringAccess = true;
     try {
       const entered = window.prompt('Collez le token individuel fourni par l’administrateur WAI :');

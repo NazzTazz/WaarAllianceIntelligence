@@ -38,8 +38,9 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     const migration = await readFile(new URL(`../../postgres/migrations/${name}`, import.meta.url), "utf8");
     await admin.query(migration);
   }
-  await admin.query("create role wai_api_test login password 'wai_api_test_only'");
-  await admin.query("grant wai_app to wai_api_test");
+  const testRole = `wai_api_test_${process.pid}`;
+  await admin.query(`create role ${testRole} login password 'wai_api_test_only'`);
+  await admin.query(`grant wai_app to ${testRole}`);
   await admin.query(
     "insert into public.ingestion_credentials (token_hash) values ($1)",
     [hashBearerToken(token)]
@@ -51,7 +52,7 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
   );
 
   const appUrl = new URL(adminDatabaseUrl);
-  appUrl.username = "wai_api_test";
+  appUrl.username = testRole;
   appUrl.password = "wai_api_test_only";
   const appPool = new Pool({ connectionString: appUrl.toString(), max: 2 });
   const app = await buildApp({
@@ -605,6 +606,7 @@ export -f openssl
     assert.equal(mixedAttackers.statusCode, 400, mixedAttackers.body);
   } finally {
     await app.close();
+    await admin.query(`drop role ${testRole}`);
     await admin.end();
   }
 });

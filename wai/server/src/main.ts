@@ -1,11 +1,13 @@
 import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
+import { activationConfig } from "./activation.ts";
 import { createDatabasePool } from "./database.ts";
 
 async function run(): Promise<void> {
   const config = parseConfig(process.env);
   const database = createDatabasePool(config);
-  const app = await buildApp({ config, database });
+  const activation = activationConfig(process.env);
+  const app = await buildApp({ config, database, ...(activation ? { activation } : {}) });
   let closing = false;
 
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {

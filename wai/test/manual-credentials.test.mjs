@@ -14,6 +14,7 @@ function client({ stored = oldToken, candidate = newToken, status = 200 } = {}) 
   const alerts = [];
   let reloads = 0;
   const context = vm.createContext({
+    activationRunning: false,
     GM: {
       getValue: async (name, fallback) => store.get(name) ?? fallback,
       setValue: async (name, value) => store.set(name, value),

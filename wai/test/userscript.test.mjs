@@ -690,7 +690,7 @@ test('sans token : panneau d’activation, menu disponible et aucun appel WAI ap
   const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only' });
   const { window } = dom;
   let poll;
-  let menu;
+  const menus = [];
   let calls = 0;
   window.Chart = class { destroy() {} };
   window.console.warn = () => {};
@@ -699,14 +699,14 @@ test('sans token : panneau d’activation, menu disponible et aucun appel WAI ap
     getValue: async (_key, fallback) => fallback,
     setValue: async () => { throw new Error('Aucune écriture de credential attendue'); },
     notification: () => {},
-    registerMenuCommand: (label, callback) => { menu = { label, callback }; },
+    registerMenuCommand: (label, callback) => { menus.push({ label, callback }); },
     xmlHttpRequest: () => calls++
   };
   window.eval(script);
   await waitFor(() => poll);
   for (let i = 0; i < 3; i++) await poll();
   assert.equal(calls, 0);
-  assert.equal(menu.label, 'Configurer l’accès WAI');
+  assert.deepEqual(menus.map(menu => menu.label), ['Configurer l’accès WAI', 'Activer WAI via un message privé']);
   assert.match(window.document.querySelector('.wai-last-sync').textContent, /Accès WAI à activer auprès de l’administrateur/);
   dom.window.close();
 });
