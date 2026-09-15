@@ -309,6 +309,10 @@ export -f openssl
     });
     assert.equal(status.statusCode, 200, status.body);
     const statusPayload = status.json();
+    const rc23Status = await app.inject({method:'POST',url:'/v1/status',headers:{authorization:`Bearer ${token}`},payload:{...statusBody,client:{version:'3.0.0-rc.23'}}});
+    assert.equal(rc23Status.statusCode,200,rc23Status.body);
+    assert.equal(rc23Status.json().connection.serverVersion,'5');
+    assert.equal(rc23Status.json().client.updateRequired,false);
     assert.equal(statusPayload.currentPlayer.name, "Joueur Fixture");
     assert.deepEqual(statusPayload.stats.player, { spyReports: 1, combatReports: 1 });
     assert.deepEqual(statusPayload.stats.alliance, { spyReports: 1, combatReports: 1 });

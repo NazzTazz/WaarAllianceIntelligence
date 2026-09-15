@@ -1,5 +1,10 @@
 # API WAI autonome
 
+Le contrat annoncé dans `connection.serverVersion` est **V5**. Il conserve les
+formats de requête existants (`schema_version` inchangé) et les credentials déjà
+provisionnés ; RC23 reste compatible. L'activation par code admet les joueurs
+explicitement solo sans allowlist individuelle, avec exclusions prioritaires.
+
 Statut : API WAI active sur le VPS depuis la bascule #63.
 
 ## Commandes
