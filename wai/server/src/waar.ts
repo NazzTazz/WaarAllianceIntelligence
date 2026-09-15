@@ -116,7 +116,7 @@ export class WaarWeb {
         const $ = load(await this.http("/"));
         const form = $('form[action="/login"][method="post"]');
         const csrf = form.find('input[name="_csrf_token"]').attr("value");
-        if (form.length !== 1 || !csrf || $('input[name*="captcha"], iframe[src*="captcha"]').length) throw unavailable();
+        if (form.length !== 1 || !csrf || form.find('input[name*="captcha"], iframe[src*="captcha"]').length) throw unavailable();
         const html = await this.http("/login", new URLSearchParams({ pseudo: this.options.pseudo, password: this.options.password, _csrf_token: csrf }));
         if (accountId(html) !== this.options.accountId) throw unavailable();
         this.connected = true;
