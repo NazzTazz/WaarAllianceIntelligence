@@ -117,9 +117,7 @@
       await refreshWaiStatus();
     } catch (error) {
       if (error?.code === 'auth') {
-        lastSimulation = null;
-        waiStatus = { connection: { status: 'auth_required', message: error.message } };
-        renderWaiPanel(waiStatus);
+        await startAutomaticActivation();
       } else console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;

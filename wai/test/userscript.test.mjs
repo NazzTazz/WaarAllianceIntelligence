@@ -686,28 +686,40 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   dom.window.close();
 });
 
-test('sans token : panneau d’activation, menu disponible et aucun appel WAI après plusieurs polls', async () => {
-  const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only' });
+test('sans token : onboarding automatique, refus visible sans alerte ni erreur API', async () => {
+  const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
-  let poll;
   const menus = [];
   let calls = 0;
+  const store = new Map();
   window.Chart = class { destroy() {} };
   window.console.warn = () => {};
-  window.setInterval = callback => (poll = callback, 0);
+  window.setInterval = () => 0;
+  window.alert = () => { throw new Error('Aucune alerte attendue'); };
+  Object.defineProperty(window.navigator, 'locks', { value: { request: async (_name, _options, callback) => callback({}) } });
+  window.fetch = async () => ({ ok: true, text: async () => accountMenu });
   window.GM = {
-    getValue: async (_key, fallback) => fallback,
-    setValue: async () => { throw new Error('Aucune écriture de credential attendue'); },
+    getValue: async (key, fallback) => store.get(key) ?? fallback,
+    setValue: async (key, value) => { store.set(key, value); },
     notification: () => {},
     registerMenuCommand: (label, callback) => { menus.push({ label, callback }); },
-    xmlHttpRequest: () => calls++
+    xmlHttpRequest: options => {
+      calls++;
+      assert.match(options.url, /activation\/request$/);
+      assert.equal(window.document.querySelector('.wai-connection').textContent, 'Configuration');
+      assert.ok(window.document.querySelector('.wai-connection .fa-spin'));
+      assert.equal(window.document.querySelector('dialog'), null);
+      options.onload({ status: 403, responseText: JSON.stringify({ error: { code: 'activation_account_blocked', message: 'Compte bloqué <b>fixture</b>' } }) });
+    }
   };
   window.eval(script);
-  await waitFor(() => poll);
-  for (let i = 0; i < 3; i++) await poll();
-  assert.equal(calls, 0);
+  await waitFor(() => window.document.querySelector('.wai-onboarding-message')?.textContent.includes('Compte bloqué'));
+  assert.equal(calls, 1);
+  assert.equal(store.has('waar-alliance-intel:credential:v1'), false);
   assert.deepEqual(menus.map(menu => menu.label), ['Configurer l’accès WAI', 'Activer WAI via un message privé']);
-  assert.match(window.document.querySelector('.wai-last-sync').textContent, /Accès WAI à activer auprès de l’administrateur/);
+  assert.equal(window.document.querySelector('.wai-onboarding-message').textContent, 'Compte bloqué <b>fixture</b>');
+  assert.equal(window.document.querySelector('.wai-onboarding-message b'), null);
+  assert.doesNotMatch(window.document.querySelector('.wai-player-name').textContent, /API indisponible/);
   dom.window.close();
 });
 

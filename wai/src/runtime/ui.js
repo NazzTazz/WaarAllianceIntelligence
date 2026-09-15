@@ -1267,18 +1267,24 @@
     if (!panel) return;
     const connection = model.connection?.status || 'connecting';
     const connectionLabels = {
-      connecting: 'Connexion…', syncing: 'Synchronisation…', ok: 'Connecté',
+      connecting: 'Connexion…', syncing: 'Synchronisation…', ok: 'Connecté', configuring: 'Configuration', configuration_error: 'Configuration interrompue',
       unavailable: 'Indisponible', auth_required: 'Accès refusé', update_required: 'Mise à jour requise'
     };
     const badge = panel.querySelector('.wai-connection');
     badge.className = `wai-connection wai-connection-${connection}`;
     badge.replaceChildren();
     const dot = document.createElement('i');
-    dot.className = connection === 'syncing' ? 'fas fa-circle-notch fa-spin' : 'fas fa-circle';
+    dot.className = ['syncing', 'configuring'].includes(connection) ? 'fas fa-circle-notch fa-spin' : 'fas fa-circle';
     badge.append(dot, document.createTextNode(connectionLabels[connection] || connection));
 
     const player = model.currentPlayer || {};
-    const apiUnavailable = connection === 'unavailable' || connection === 'auth_required';
+    const apiUnavailable = connection === 'unavailable';
+    const onboarding = ['configuring', 'configuration_error', 'auth_required'].includes(connection);
+    panel.classList.toggle('wai-onboarding', onboarding);
+    panel.classList.toggle('wai-configuring', connection === 'configuring');
+    const notice = panel.querySelector('.wai-onboarding-message');
+    notice.textContent = connection === 'configuring' ? '' : model.connection?.message || '';
+    notice.hidden = !onboarding || connection === 'configuring';
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -1355,7 +1361,7 @@
     const last = panel.querySelector('.wai-last-sync');
     last.textContent = connection === 'ok' && waiLastSuccessAt
       ? `Synchronisé ${intelligenceDate(waiLastSuccessAt)}`
-      : model.connection?.message || (connection === 'connecting' ? 'Premier contact avec WAI' : 'Données conservées localement');
+      : connection === 'configuring' ? '' : model.connection?.message || (connection === 'connecting' ? 'Premier contact avec WAI' : 'Données conservées localement');
   }
 
   async function installWaiPanel() {
@@ -1371,6 +1377,7 @@
         <button class="wai-collapse" type="button" title="Replier WAI" aria-label="Replier WAI"><i class="far fa-chevron-right"></i></button>
       </div>
       <div class="toast-body wai-panel-body">
+        <div class="wai-onboarding-message" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -1529,6 +1536,10 @@
         color:var(--text-muted); background:transparent; border:0; border-radius:var(--radius-sm); cursor:pointer; opacity:.55; }
       .wai-collapse:hover { color:var(--text); background:var(--surface); opacity:1; }
       .wai-panel-body { padding:.55rem .6rem; font-size:.8rem; line-height:1.4; }
+      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message) { display:none; }
+      .wai-onboarding .wai-last-sync { display:none; }
+      .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
+      .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

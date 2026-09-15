@@ -6,10 +6,11 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import { JSDOM } from "jsdom";
 import { Pool } from "pg";
-import { activationConfig, admitted } from "./activation.ts";
+import { activationConfig, admitted, assertActivationAdmission } from "./activation.ts";
 import { hashBearerToken } from "./auth.ts";
 import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
+import type { Database } from "./database.ts";
 import { WaarWeb, parseProfile, deliveryReceipt } from "./waar.ts";
 
 const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",alliances:[900100],excludedPlayers:[] };
@@ -99,6 +100,37 @@ test('kill switch stops activation before any DB or Waar access',async()=>{
     }
     assert.equal((await app.inject({method:'GET',url:'/health'})).statusCode,200);
   } finally {await app.close();}
+});
+
+test('activation admission distinguishes blocked accounts and unauthorized alliances',()=>{
+  const identity = {playerId:900001,name:'Fixture',allianceId:900100};
+  assert.doesNotThrow(()=>assertActivationAdmission(policy,identity));
+  assert.doesNotThrow(()=>assertActivationAdmission({...policy,alliances:[]},{...identity,allianceId:null}));
+  assert.throws(()=>assertActivationAdmission({...policy,excludedPlayers:[identity.playerId]},identity),{code:'activation_account_blocked',statusCode:403});
+  assert.throws(()=>assertActivationAdmission(policy,{...identity,playerId:policy.botId}),{code:'activation_account_blocked',statusCode:403});
+  assert.throws(()=>assertActivationAdmission({...policy,alliances:[]},identity),{code:'activation_alliance_denied',statusCode:403});
+});
+
+test('activation request returns the admission reason before sending any MP',async()=>{
+  const f = await fixture();
+  try {
+    for (const [overrides,code] of [
+      [{excludedPlayers:[900001]},'activation_account_blocked'],
+      [{alliances:[]},'activation_alliance_denied']
+    ] as const) {
+      const database = {
+        query:async(sql:string)=>({rows:sql.includes('activation_begin')?[{result:{id:'1'.repeat(32),created:true,expires_at:new Date(Date.now()+600000).toISOString()}}]:[],rowCount:1}),
+        end:async()=>{}
+      } as unknown as Database;
+      const app = await buildApp({config:parseConfig({DATABASE_URL:'postgresql://fixture@localhost/fixture',WAI_ALLOWED_ORIGIN:policy.origin}),database,activation:{...policy,...overrides},waar:f.adapter,logger:false});
+      try {
+        const response = await app.inject({method:'POST',url:'/v1/activation/request',headers:{authorization:'Bearer '+'a'.repeat(64)},payload:{schema_version:1,source_player:{id:900001},source_alliance:{id:900100}}});
+        assert.equal(response.statusCode,403,response.body);
+        assert.equal(response.json().error.code,code);
+        assert.equal(f.messages.length,0);
+      } finally { await app.close(); }
+    }
+  } finally { await f.close(); }
 });
 
 test("real HTTP UI login ignores registration CAPTCHA and checks CSRF, cookie jar and exact recipient",async()=>{
@@ -219,6 +251,7 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
       document:dom.window.document,DOMParser:dom.window.DOMParser,location:{origin:policy.origin},
       window:{alert:(message:string)=>{throw new Error(message);},location:{reload:()=>reloads++},setTimeout:()=>{throw new Error('The MP proof was not found: '+dom.window.document.querySelector('dialog p')?.textContent);}},
       configuringAccess:false,accessPaused:false,AbortSignal,CLIENT_VERSION:'fixture',CREDENTIAL_KEY:'waar-alliance-intel:credential:v1',
+      waiStatus:null,renderWaiPanel:()=>{},
       accountFrom:(doc:Document)=>({id:Number(doc.querySelector('#menu_joueur a')?.getAttribute('href')?.split('/').pop())}),
       accessAlliance:async()=>({id:900100}),
       registerInstallation:async(candidate:string)=>{
@@ -236,7 +269,7 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
         }}
     });
     const client=await readFile(new URL('../../src/runtime/activation.js',import.meta.url),'utf8');
-    vm.runInContext(client+'\nglobalThis.run = activateWai;',context);
+    vm.runInContext(client+'\nglobalThis.run = () => activateWai({automatic:true});',context);
     await (context.run as ()=>Promise<void>)();
     assert.equal(reloads,1);
     const activated=store.get('waar-alliance-intel:credential:v1');assert.equal(typeof activated,'string');assert.notEqual(activated,token);
