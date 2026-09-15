@@ -2,7 +2,7 @@ import { clean, integer, observedPlayerName } from "./ingest-contract.ts";
 
 type JsonObject = Record<string, unknown>;
 
-export const SERVER_VERSION = "4";
+export const SERVER_VERSION = "5";
 export const MINIMUM_CLIENT_VERSION = "3.0.0-rc.10";
 
 export interface StatusRequest {

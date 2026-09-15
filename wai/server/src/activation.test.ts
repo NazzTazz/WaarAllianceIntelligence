@@ -12,7 +12,7 @@ import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
 import { WaarWeb, parseProfile, deliveryReceipt } from "./waar.ts";
 
-const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",alliances:[900100],soloPlayers:[],excludedPlayers:[] };
+const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",alliances:[900100],excludedPlayers:[] };
 const menu = '<div id="menu_joueur"><a href="/profil/900099">Avatar</a></div>';
 function receipt(message: string, participant = 'JoueurFixture'): string {
   return '<div class="dm-conversation"><a class="dm-conversation-header"><span class="dm-participants">'+participant+'</span></a><div class="message"><div class="username"><a href="/profil/900099">BotFixture</a></div><div class="bubble"><p>'+message.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('\n','<br>')+'</p></div></div></div>';
@@ -80,7 +80,10 @@ test("activation defaults closed and membership requires explicit evidence and a
   assert.equal(admitted(policy,member),true);
   assert.equal(admitted({...policy,excludedPlayers:[900001]},member),false);
   assert.equal(admitted({...policy,alliances:[]},member),false);
-  assert.equal(admitted(policy,parseProfile(profile(null),900001)),false);
+  assert.equal(admitted(policy,parseProfile(profile(null),900001)),true);
+  assert.equal(admitted({...policy,alliances:[]},parseProfile(profile(null),900001)),true);
+  assert.equal(admitted({...policy,excludedPlayers:[900001]},parseProfile(profile(null),900001)),false);
+  assert.equal(admitted(policy,parseProfile(profile(null),policy.botId)),false);
   const textProfile=profile().replace('<a href="/alliance/900100">Alliance Fixture</a>','Alliance Fixture');
   assert.throws(()=>parseProfile(textProfile,900001));
   assert.equal(parseProfile(textProfile,900001,'<a href="/alliance/voir/900100">Alliance Fixture</a>').allianceId,900100);
@@ -239,5 +242,19 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
     f.setReceiptParticipant('JoueurFixture');
     assert.equal((await call('/v1/activation/confirm',uncertainProof,uncertainToken)).statusCode,200);
     assert.equal(f.messages.length,count);
+    await admin.query('truncate wai_internal.activation_limits');
+    f.setAlliance(null);
+    const soloToken='e'.repeat(64);
+    const soloRequest={schema_version:1,source_player:{id:900040},source_alliance:{id:null},client:{version:'3.0.0-rc.23'}};
+    const soloStart=await call('/v1/activation/request',soloRequest,soloToken);
+    assert.equal(soloStart.statusCode,200,soloStart.body);
+    assert.equal((await call('/v1/register',soloRequest,soloToken)).statusCode,401);
+    const soloProof={challenge_id:soloStart.json().challenge_id,code:f.messages.at(-1)!.match(/Code: ([0-9a-f]{32})/)![1]!};
+    assert.equal((await call('/v1/activation/confirm',soloProof,soloToken)).statusCode,200);
+    const scopes=await admin.query('select alliance_key from public.ingestion_credential_scopes where token_hash=$1',[hashBearerToken(soloToken)]);
+    assert.deepEqual(scopes.rows,[{alliance_key:'solo:900040'}]);
+    const soloStatus=await call('/v1/status',soloRequest,soloToken);
+    assert.equal(soloStatus.statusCode,200,soloStatus.body);
+    assert.equal(soloStatus.json().connection.serverVersion,'5');
   } finally {await app.close();await f.close();await admin.end(); await cluster.query(`drop database ${name}`); await cluster.query(`drop role ${role}`);await cluster.end();}
 });

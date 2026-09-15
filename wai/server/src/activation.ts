@@ -12,7 +12,7 @@ import type { WaarIdentity } from "./waar.ts";
 
 export interface ActivationConfig {
   botId: number; pseudo: string; password: string; origin: string;
-  alliances: readonly number[]; soloPlayers: readonly number[]; excludedPlayers: readonly number[];
+  alliances: readonly number[]; excludedPlayers: readonly number[];
   limits?: Readonly<Record<string, number>>;
   trustedProxyIps?: readonly string[];
 }
@@ -41,10 +41,10 @@ export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | und
     if (!Number.isSafeInteger(value) || value<1 || value>10000) throw new Error('Invalid activation rate limit');
     limits[name]=value;
   }
-  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me", alliances: ids(env.WAI_ACTIVATION_ALLIANCES), soloPlayers: ids(env.WAI_ACTIVATION_SOLO_PLAYERS), excludedPlayers: ids(env.WAI_ACTIVATION_EXCLUDED_PLAYERS),limits,trustedProxyIps };
+  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me", alliances: ids(env.WAI_ACTIVATION_ALLIANCES), excludedPlayers: ids(env.WAI_ACTIVATION_EXCLUDED_PLAYERS),limits,trustedProxyIps };
 }
 export function admitted(config: ActivationConfig, identity: WaarIdentity): boolean {
-  return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null ? config.soloPlayers.includes(identity.playerId) : config.alliances.includes(identity.allianceId));
+  return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null || config.alliances.includes(identity.allianceId));
 }
 function key(identity: WaarIdentity): string { return identity.allianceId === null ? `solo:${identity.playerId}` : `id:${identity.allianceId}`; }
 export function activationMessage(id: string, code: string, expires: string): string {

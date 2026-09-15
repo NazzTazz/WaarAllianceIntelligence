@@ -30,10 +30,14 @@ sans afficher leur contenu, puis fournir :
 - `WAI_ACTIVATION_ENABLED=1` ;
 - `WAI_WAARTOOLS_PLAYER_ID` : ID exact du compte technique, contrôlé au login ;
 - `WAI_ACTIVATION_ALLIANCES` : IDs admis séparés par des virgules ;
-- `WAI_ACTIVATION_SOLO_PLAYERS` : IDs des joueurs explicitement solo admis ;
 - `WAI_ACTIVATION_EXCLUDED_PLAYERS` : exclusions prioritaires.
 
-Listes vides = aucune admission. Aucun wildcard. Secrets via `_FILE` uniquement ;
+Les joueurs explicitement « Sans Alliance » sur Waar sont admis après preuve
+par code, sans liste individuelle. Les exclusions restent prioritaires. L'ancienne
+variable `WAI_ACTIVATION_SOLO_PLAYERS` est ignorée et peut être supprimée.
+Une liste d'alliances vide refuse les membres d'alliance, mais pas les solos.
+Le service reste désactivé tant que `WAI_ACTIVATION_ENABLED` ne vaut pas `1`.
+Secrets via `_FILE` uniquement ;
 cookies en mémoire. Les routes du jeu sont fixes, les redirections HTTPS de même
 origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refusent
 l'opération. La reconnexion est coordonnée et limitée, avec cooldown après échec.
