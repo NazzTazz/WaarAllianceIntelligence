@@ -27,7 +27,9 @@ Créer hors Git `/opt/wai/secrets/waartools_pseudo` et `waartools_password`.
 Garder le répertoire `0700 root`, les deux fichiers `0600` appartenant à l'UID/GID
 du processus API (`1000:1000` pour `USER node` dans l'image actuelle). Les secrets
 Compose issus de fichiers sont des bind mounts : leur option `mode` ne corrige
-pas un propriétaire hôte incompatible. Vérifier leur lisibilité dans la candidate
+pas un propriétaire hôte incompatible. Le déploiement réapplique `1000:1000` et
+`0600` aux deux fichiers WaarTools existants, sans modifier leur contenu ni les
+autres secrets opérateur. Vérifier leur lisibilité dans la candidate
 sans afficher leur contenu, puis fournir :
 
 - `WAI_ACTIVATION_ENABLED=1` ;
