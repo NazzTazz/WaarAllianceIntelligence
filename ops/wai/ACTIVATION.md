@@ -13,8 +13,12 @@ empreintes SHA-256 du code et du credential sont persistées.
 Désactivé par défaut (`WAI_ACTIVATION_ENABLED=0`), sans besoin de secrets Waar.
 Après migrations, utiliser explicitement
 `-f ops/wai/compose.yaml -f ops/wai/compose.activation.yaml` sur la candidate.
-Créer hors Git `/opt/wai/secrets/waartools_pseudo` et `waartools_password`
-(répertoire 0700, fichiers 0600), puis fournir :
+Créer hors Git `/opt/wai/secrets/waartools_pseudo` et `waartools_password`.
+Garder le répertoire `0700 root`, les deux fichiers `0600` appartenant à l'UID/GID
+du processus API (`1000:1000` pour `USER node` dans l'image actuelle). Les secrets
+Compose issus de fichiers sont des bind mounts : leur option `mode` ne corrige
+pas un propriétaire hôte incompatible. Vérifier leur lisibilité dans la candidate
+sans afficher leur contenu, puis fournir :
 
 - `WAI_ACTIVATION_ENABLED=1` ;
 - `WAI_WAARTOOLS_PLAYER_ID` : ID exact du compte technique, contrôlé au login ;
