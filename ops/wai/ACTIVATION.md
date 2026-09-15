@@ -34,13 +34,15 @@ sans afficher leur contenu, puis fournir :
 
 - `WAI_ACTIVATION_ENABLED=1` ;
 - `WAI_WAARTOOLS_PLAYER_ID` : ID exact du compte technique, contrôlé au login ;
-- `WAI_ACTIVATION_ALLIANCES` : IDs admis séparés par des virgules ;
+- `WAI_ACTIVATION_DENIED_ALLIANCES` : IDs interdits séparés par des virgules (vide par défaut) ;
 - `WAI_ACTIVATION_EXCLUDED_PLAYERS` : exclusions prioritaires.
 
 Les joueurs explicitement « Sans Alliance » sur Waar sont admis après preuve
 par code, sans liste individuelle. Les exclusions restent prioritaires. L'ancienne
 variable `WAI_ACTIVATION_SOLO_PLAYERS` est ignorée et peut être supprimée.
-Une liste d'alliances vide refuse les membres d'alliance, mais pas les solos.
+Toutes les alliances sont autorisées par défaut, même les nouvelles. Seules les
+exclusions explicites sont refusées. L'ancienne variable `WAI_ACTIVATION_ALLIANCES`
+est ignorée et peut être supprimée ; son absence ne refuse personne.
 Le service reste désactivé tant que `WAI_ACTIVATION_ENABLED` ne vaut pas `1`.
 Secrets via `_FILE` uniquement ;
 cookies en mémoire. Les routes du jeu sont fixes, les redirections HTTPS de même
@@ -98,9 +100,18 @@ Les textes sont pour l'instant standard, leur personnalisation sera traitée sé
 Une seule tentative automatique est lancée par page. Les échecs sont conservés
 dans GM pendant une minute (cinq minutes pour un refus) pour éviter les relances
 à chaque navigation. Le menu « Activer WAI via un message privé » permet une reprise
-manuelle immédiate. GM conserve le
+manuelle immédiate.
+
+Un challenge `failed` ou `expired`, conservé localement ou renvoyé par le serveur,
+est remplacé automatiquement une seule fois par tentative. Un envoi `uncertain`
+reste vérifié avec le même challenge, sans renvoi de MP.
+
+GM conserve le
 candidat et le challenge séparément pour reprendre sans remplacer un accès existant
 après refus. Web Locks coordonne les onglets d'une même installation.
+Les credentials activés ou importés sont stockés par ID joueur dans GM. La clé
+globale historique reste un fallback de lecture, sans être écrasée par une nouvelle
+activation : passer d'un compte à l'autre ne remplace plus son credential.
 Le lecteur interroge `/messages` toutes les dix secondes, seulement dans l'onglet
 visible, jusqu'au TTL. Il examine vingt discussions et trente messages/discussion
 du HTML initial ; aucun historique AJAX n'est chargé. Auteur ID exact, challenge,
