@@ -317,8 +317,8 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     assert.notEqual(boskanResult.inference.confidence, "exacte");
 
     const nextAllianceId = allianceId + 1;
-    const switched = await app.inject({
-      method: "POST",
+    const switchRequest = {
+      method: "POST" as const,
       url: "/v1/register",
       headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
       payload: {
@@ -326,7 +326,19 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
         source_player: { id: playerId },
         source_alliance: { id: nextAllianceId }
       }
-    });
+    };
+    const deniedSwitch = await app.inject(switchRequest);
+    assert.equal(deniedSwitch.statusCode, 403, deniedSwitch.body);
+    const unchangedScopes = await admin.query<{ alliance_key: string }>(
+      `select alliance_key from public.ingestion_credential_scopes
+        where token_hash = $1 and source_player_id = $2 and active`,
+      [hashBearerToken(token), playerId]
+    );
+    assert.deepEqual(unchangedScopes.rows.map(row => row.alliance_key), [`id:${allianceId}`]);
+    // Only the operator connection may provision the verified alliance change.
+    await admin.query("select public.wai_register_credential($1, $2, $3)",
+      [hashBearerToken(token), playerId, nextAllianceId]);
+    const switched = await app.inject(switchRequest);
     assert.equal(switched.statusCode, 200, switched.body);
     assert.equal(switched.json().alliance_key, `id:${nextAllianceId}`);
     const activeScopes = await admin.query<{ alliance_key: string }>(
@@ -384,8 +396,8 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
 
     const allyToken = "fixture-new-alliance-member-token";
     const allyPlayerId = playerId + 2;
-    const allyRegistration = await app.inject({
-      method: "POST",
+    const allyRequest = {
+      method: "POST" as const,
       url: "/v1/register",
       headers: { authorization: `Bearer ${allyToken}` },
       payload: {
@@ -393,7 +405,17 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
         source_player: { id: allyPlayerId },
         source_alliance: { id: nextAllianceId }
       }
-    });
+    };
+    const deniedAlly = await app.inject(allyRequest);
+    assert.equal(deniedAlly.statusCode, 401, deniedAlly.body);
+    const unknownCredential = await admin.query(
+      "select 1 from public.ingestion_credentials where token_hash = $1",
+      [hashBearerToken(allyToken)]
+    );
+    assert.equal(unknownCredential.rowCount, 0);
+    await admin.query("select public.wai_register_credential($1, $2, $3)",
+      [hashBearerToken(allyToken), allyPlayerId, nextAllianceId]);
+    const allyRegistration = await app.inject(allyRequest);
     assert.equal(allyRegistration.statusCode, 200, allyRegistration.body);
     await admin.query(
       `insert into public.army_snapshots_v2 (
@@ -476,3 +498,4 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
     await admin.end();
   }
 });
+
