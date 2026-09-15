@@ -217,15 +217,18 @@ serveur, cible, action, avant/après, date et identifiant de requête. Aucun Bea
 code MP, cookie, mot de passe ni corps HTML du jeu dans cet historique ou les logs.
 Limiter l'audit aux informations administratives WAI nécessaires.
 
-Les exclusions en base remplacent les variables d'allowlist. Documenter la
-transition des exclusions individuelles existantes et le retrait des anciennes
-variables devenues sans effet. Ne pas attribuer une autorisation implicite aux
+Les exclusions en base remplacent les variables d'exclusion
+`WAI_ACTIVATION_DENIED_ALLIANCES` et `WAI_ACTIVATION_EXCLUDED_PLAYERS` de RC24.
+Conserver les exclusions explicites existantes lors de cette transition ;
+l'ancienne allowlist `WAI_ACTIVATION_ALLIANCES` est déjà ignorée.
+Documenter le retrait des variables devenues sans effet. Ne pas attribuer une autorisation implicite aux
 comptes techniques : WaarTools reste exclu de l'onboarding ordinaire.
 
 ## 8. Compatibilité et exploitation
 
 - Partir de main après les corrections RC24 ; conserver leur login et leurs
-  permissions de secrets. Aucun accès au code privé de Waar n'est requis.
+  permissions de secrets, leurs credentials GM par joueur et la reprise des
+  challenges échoués. Aucun accès au code privé de Waar n'est requis.
 - Documenter les changements de contrat et la version minimale client. Ne pas
   incrémenter arbitrairement une version puis annoncer RC23 compatible sans test.
 - Les anciens clients ne peuvent contourner les exclusions ou conserver un scope
