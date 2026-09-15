@@ -190,6 +190,7 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://wai:wai_ci_only@localhost:5432/wai
+      WAI_TEST_OPERATOR: '1'
       WAI_ALLOWED_ORIGIN: https://waar.me
     steps:
       - uses: actions/checkout@v4
@@ -209,6 +210,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ops/wai/test-release-scripts.sh
+      - run: bash ops/wai/test-provision-player.sh
 
   wai-stack:
     name: WAI candidate Docker stack

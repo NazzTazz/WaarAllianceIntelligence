@@ -147,7 +147,7 @@ vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
 3. Créer le tag sur un commit intégré à `main`.
 4. Laisser le workflow `WAI release` reconstruire, vérifier et publier le
    userscript directement installable, sans credential embarqué.
-5. Le credential est généré dans le stockage GM et enregistré automatiquement selon
+5. Le credential individuel est provisionné par l'opérateur, vérifié puis importé dans GM selon
    `wai/DISTRIBUTION.md`.
 
 ### Simulateur public et Supabase

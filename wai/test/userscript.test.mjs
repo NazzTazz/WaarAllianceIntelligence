@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { JSDOM } from 'jsdom';
+import { JSDOM, VirtualConsole } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
 const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
@@ -59,7 +59,7 @@ const waitFor = async (predicate, timeout = 2000) => {
 test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
-  const store = new Map();
+  const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   let conflictedReportId = null;
   let statusAnomaly = false;
   let detailPolls = 0;
@@ -428,7 +428,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   let activeArmyHtml = armyCompositionHtml();
   const dom = new JSDOM(activeArmyHtml, { url: 'https://waar.me/armee', runScripts: 'outside-only' });
   const { window } = dom;
-  const store = new Map();
+  const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   const chartConfigs = [];
   let destroyedCharts = 0;
   let poll = null;
@@ -539,9 +539,12 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
     <td><a href="/profil/910002">Cible Sans Preuve</a></td>
     <td><a href="/attaquer/910002">Attaquer</a></td>
   </tr></tbody></table>`;
-  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only' });
+  const navigationErrors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', error => navigationErrors.push(error));
+  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only', virtualConsole });
   const { window } = dom;
-  const store = new Map();
+  const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   let poll = null;
   let plusRequests = 0;
   let simulationFails = true;
@@ -669,20 +672,42 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');
   assert.deepEqual(registrationKeys, ['id:900002']);
 
-  activeAllianceHtml = idOnlyAccountMenu;
-  await poll();
-  await waitFor(() => registrationKeys.length === 2);
-  assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001']);
-
-  activeAllianceHtml = allianceHtml.replace(accountMenu, idOnlyAccountMenu);
-  await poll();
-  await waitFor(() => registrationKeys.length === 3);
-  assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001', 'id:900002']);
-
   statusFails = true;
   await poll();
   await waitFor(() => window.document.querySelector('.wai-connection-unavailable'));
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'API indisponible');
+  activeAllianceHtml = idOnlyAccountMenu;
+  await poll();
+  assert.deepEqual(registrationKeys, ['id:900002']);
+  assert.match(window.document.querySelector('.wai-last-sync').textContent, /Alliance changée/);
+  assert.equal(navigationErrors.length, 1);
+  assert.match(navigationErrors[0].message, /navigation/);
+  assert.equal(window.document.querySelector('.waar-attack-sim-link'), null);
+  dom.window.close();
+});
+
+test('sans token : panneau d’activation, menu disponible et aucun appel WAI après plusieurs polls', async () => {
+  const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only' });
+  const { window } = dom;
+  let poll;
+  let menu;
+  let calls = 0;
+  window.Chart = class { destroy() {} };
+  window.console.warn = () => {};
+  window.setInterval = callback => (poll = callback, 0);
+  window.GM = {
+    getValue: async (_key, fallback) => fallback,
+    setValue: async () => { throw new Error('Aucune écriture de credential attendue'); },
+    notification: () => {},
+    registerMenuCommand: (label, callback) => { menu = { label, callback }; },
+    xmlHttpRequest: () => calls++
+  };
+  window.eval(script);
+  await waitFor(() => poll);
+  for (let i = 0; i < 3; i++) await poll();
+  assert.equal(calls, 0);
+  assert.equal(menu.label, 'Configurer l’accès WAI');
+  assert.match(window.document.querySelector('.wai-last-sync').textContent, /Accès WAI à activer auprès de l’administrateur/);
   dom.window.close();
 });
 

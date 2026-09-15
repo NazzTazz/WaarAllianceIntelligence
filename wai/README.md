@@ -45,8 +45,8 @@ contrat versionné. Exemple synthétique :
 }
 ```
 
-Chaque installation génère automatiquement son Bearer et l’enregistre avec le
-couple `(source_player_id, alliance_id)` observé dans Waar. Le serveur dérive
+Chaque installation reçoit un Bearer individuel provisionné par l'opérateur
+après validation du couple `(source_player_id, alliance_id)`. Le serveur dérive
 `alliance_key`, ne stocke que le SHA-256 du credential et autorise plusieurs
 navigateurs pour le même couple. L’API refuse ensuite toute lecture ou écriture
 hors des scopes enregistrés.
@@ -129,9 +129,9 @@ La pile Supabase complète nécessite Docker, Deno et la CLI Supabase. Voir
 
 ## Installation et distribution
 
-Installer directement l’artefact d’une GitHub Release `wai-v<version>` dans
-Tampermonkey ou Greasemonkey. Le credential propre au navigateur est généré et
-enregistré automatiquement au premier chargement de Waar.
+Installer le userscript servi par `static.waar-tools.fr` dans Tampermonkey ou
+Greasemonkey, puis importer le token fourni par l'administrateur via le menu
+« Configurer l’accès WAI ». Aucun droit n'est attribué automatiquement.
 
 La procédure reproductible figure dans [`DISTRIBUTION.md`](DISTRIBUTION.md).
 

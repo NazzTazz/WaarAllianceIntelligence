@@ -60,8 +60,17 @@ révoqué et `200` avec `registered: false` pour un accès déjà autorisé. Cet
 ne fait que des lectures SQL et n'appelle plus `wai_register_credential`.
 
 Les nouveaux accès et changements d'alliance doivent être provisionnés par
-l'opérateur après vérification. Le client existant peut toujours confirmer un
-credential manuel par cette route sans modification du userscript.
+l'opérateur après vérification, selon [CREDENTIALS.md](../../ops/wai/CREDENTIALS.md).
+Le userscript propose « Configurer l’accès WAI » pour importer un token vérifié.
+
+Sur une base PostgreSQL 17 **vide et isolée**, exécuter `npm run check` avec
+`DATABASE_URL` pointant vers cette base et `WAI_TEST_OPERATOR=1`. Bash, OpenSSL
+et psql doivent être dans le PATH (`WAI_TEST_BASH` peut désigner Bash). Le test
+utilise le script opérateur réel avec un adaptateur de transport Docker vers
+psql local : génération, hash, transaction et parcours HTTP Fastify sont réels.
+Les migrations sont appliquées par le test : ne jamais viser une base existante
+ou de production. La CI active ce parcours ; Docker Compose reste couvert par
+`ops/wai/test-stack.sh`.
 
 Ce correctif ne révoque pas les accès créés auparavant. Avant la réouverture,
 auditer les credentials et périmètres existants et révoquer ceux non validés.

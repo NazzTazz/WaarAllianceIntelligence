@@ -742,8 +742,10 @@
   }
 
   function scheduleDecoration() {
+    if (!sessionIdentityValid()) return;
     window.clearTimeout(decorateTimer);
     decorateTimer = window.setTimeout(async () => {
+      if (!sessionIdentityValid()) return;
       installStatsNavigation();
       await installWaiPanel();
       await decorateReportAcks();
@@ -1432,6 +1434,7 @@
 
   async function refreshWaiStatus() {
     if (!waiPanel()) return;
+    if (accessPaused) return;
     waiStatus = { ...(waiStatus || {}), connection: { ...(waiStatus?.connection || {}), status: 'syncing' } };
     renderWaiPanel(waiStatus);
     const observedAt = now();
@@ -1449,15 +1452,15 @@
         }
       });
       if (!response?.ok) throw new Error(response?.error || 'Réponse de statut WAI invalide');
+      if (accessPaused || accountFrom(document)?.id !== sourcePlayer?.id) return;
       waiLastSuccessAt = now();
       waiStatus = response;
       renderWaiPanel(waiStatus);
     } catch (error) {
       const status = error?.code === 'auth' ? 'auth_required' : 'unavailable';
-      waiStatus = {
-        ...(waiStatus || {}),
-        connection: { ...(waiStatus?.connection || {}), status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' }
-      };
+      if (accessPaused) return;
+      if (status === 'auth_required') lastSimulation = null;
+      waiStatus = { connection: { status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' } };
       renderWaiPanel(waiStatus);
     }
   }

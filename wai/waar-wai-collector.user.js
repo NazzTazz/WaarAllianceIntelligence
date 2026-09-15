@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.23
+// @version      3.0.0-rc.24
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -10,6 +10,7 @@
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.notification
+// @grant        GM.registerMenuCommand
 // @connect      api.waar-tools.fr
 // @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js#sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ
 // @run-at       document-idle
@@ -23,7 +24,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.23';
+  const CLIENT_VERSION = '3.0.0-rc.24';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -465,12 +466,39 @@
   let credentialPromise = null;
   const registrationPromises = new Map();
   const registeredScopes = new Set();
+  const refusedScopes = new Map();
+  let accessPaused = false;
+  let configuringAccess = false;
 
-  function generateCredential() {
-    const bytes = new Uint8Array(32);
-    if (!globalThis.crypto?.getRandomValues) throw new Error('Générateur aléatoire indisponible');
-    globalThis.crypto.getRandomValues(bytes);
-    return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+  function accessError() {
+    return Object.assign(new Error('Accès WAI à activer auprès de l’administrateur'), { code: 'auth' });
+  }
+
+  function blockWaiAccess(message) {
+    accessPaused = true;
+    lastSimulation = null;
+    sourceArmy = null;
+    waiLastSuccessAt = null;
+    closeStatsView();
+    registeredScopes.clear();
+    document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+    waiStatus = { connection: { status: 'auth_required', message } };
+    renderWaiPanel(waiStatus);
+  }
+
+  function reloadWaiAccess(message) {
+    if (accessPaused) return;
+    sourcePlayer = accountFrom(document);
+    sourceAlliance = null;
+    blockWaiAccess(message);
+    window.location.reload();
+  }
+
+  function sessionIdentityValid() {
+    if (typeof document === 'undefined') return false;
+    if (accountFrom(document)?.id === sourcePlayer?.id) return !accessPaused;
+    reloadWaiAccess('Compte changé : rechargement de WAI');
+    return false;
   }
 
   async function credentialToken() {
@@ -478,12 +506,56 @@
       credentialPromise = (async () => {
         const stored = await GM.getValue(CREDENTIAL_KEY, null);
         if (typeof stored === 'string' && /^[0-9a-f]{64}$/.test(stored)) return stored;
-        const generated = generateCredential();
-        await GM.setValue(CREDENTIAL_KEY, generated);
-        return generated;
+        return null;
       })();
     }
-    return credentialPromise;
+    const token = await credentialPromise;
+    if (!token || accessPaused) throw accessError();
+    return token;
+  }
+
+  async function configureWaiAccess() {
+    if (configuringAccess) return;
+    configuringAccess = true;
+    try {
+      const entered = window.prompt('Collez le token individuel fourni par l’administrateur WAI :');
+      if (entered === null) return;
+      const candidate = entered.trim();
+      if (!/^[0-9a-f]{64}$/.test(candidate)) throw new Error('Token attendu : 64 caractères hexadécimaux minuscules');
+      const player = accountFrom(document);
+      if (!player) throw new Error('Connectez-vous à Waar avant de configurer WAI');
+      const alliance = await accessAlliance(player);
+      const response = await registerInstallation(candidate, player, alliance);
+      const key = alliance.id ? `id:${alliance.id}` : `solo:${player.id}`;
+      if (response.alliance_key !== key || response.source_player_id !== player.id) throw new Error('Identité WAI incohérente');
+      if (accountFrom(document)?.id !== player.id) throw new Error('Compte changé : recommencez la configuration');
+      const latestAlliance = await accessAlliance(player);
+      const latestKey = latestAlliance.id ? `id:${latestAlliance.id}` : `solo:${player.id}`;
+      if (latestKey !== key || accountFrom(document)?.id !== player.id) throw new Error('Identité changée : recommencez la configuration');
+      const wasPaused = accessPaused;
+      accessPaused = true;
+      try { await GM.setValue(CREDENTIAL_KEY, candidate); }
+      catch (error) { accessPaused = wasPaused; throw error; }
+      credentialPromise = null;
+      registeredScopes.clear();
+      registrationPromises.clear();
+      refusedScopes.clear();
+      window.alert('Accès WAI sauvegardé. La page va être rechargée.');
+      window.location.reload();
+    } catch (error) {
+      window.alert(error?.code === 'auth' ? 'Token refusé pour ce joueur et cette alliance. L’accès précédent est conservé.' : error.message);
+    } finally {
+      configuringAccess = false;
+    }
+  }
+
+  async function accessAlliance(player) {
+    let alliance = allianceFrom(await fetchDocument('/alliance', player.id), player);
+    if (alliance.name) {
+      alliance = allianceFromRanking(await fetchDocument('/classement/alliances', player.id), alliance);
+      if (!alliance.id) throw new Error('Alliance courante non identifiée');
+    }
+    return alliance;
   }
 
   function registerInstallation(token, player, alliance) {
@@ -501,11 +573,14 @@
         timeout: 15000,
         onload: response => {
           if (response.status >= 200 && response.status < 300) {
-            const body = JSON.parse(response.responseText);
-            if (body?.ok) resolve(body);
-            else reject(new Error('Enregistrement WAI refusé'));
+            try {
+              const body = JSON.parse(response.responseText);
+              if (body?.ok) resolve(body);
+              else reject(new Error('Enregistrement WAI refusé'));
+            } catch (_) { reject(new Error('Réponse de vérification WAI invalide')); }
           } else if (response.status === 401 || response.status === 403) {
-            reject(Object.assign(new Error('Enregistrement WAI refusé'), { code: 'auth' }));
+            const message = response.status === 401 ? 'Accès WAI à activer auprès de l’administrateur' : 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.';
+            reject(Object.assign(new Error(message), { code: 'auth' }));
           } else {
             reject(new Error(`Enregistrement WAI : HTTP ${response.status}`));
           }
@@ -519,12 +594,15 @@
   async function ensureRegistered(player, alliance) {
     const allianceKey = alliance.id ? `id:${alliance.id}` : `solo:${player.id}`;
     const scopeKey = `${player.id}:${allianceKey}`;
+    if (accessPaused) throw accessError();
+    if (refusedScopes.has(scopeKey)) throw Object.assign(new Error(refusedScopes.get(scopeKey)), { code: 'auth' });
     if (registeredScopes.has(scopeKey)) return allianceKey;
     let pending = registrationPromises.get(scopeKey);
     if (!pending) {
       pending = (async () => {
         const token = await credentialToken();
         const response = await registerInstallation(token, player, alliance);
+        if (accessPaused) throw accessError();
         if (response.alliance_key !== allianceKey) throw new Error('Scope WAI incohérent');
         const playerScopePrefix = `${player.id}:`;
         for (const registeredScope of registeredScopes) {
@@ -539,9 +617,37 @@
     }
     try {
       return await pending;
+    } catch (error) {
+      if (error?.code === 'auth') {
+        refusedScopes.set(scopeKey, error.message);
+        blockWaiAccess(error.message);
+      }
+      throw error;
     } finally {
       registrationPromises.delete(scopeKey);
     }
+  }
+
+  async function authorizedToken() {
+    const current = accountFrom(document);
+    if (!sessionIdentityValid() || !current || !sourceAlliance) throw accessError();
+    await ensureRegistered(current, sourceAlliance);
+    return credentialToken();
+  }
+
+  function accessRequest(options, reject) {
+    const playerId = sourcePlayer?.id;
+    const onload = options.onload;
+    GM.xmlHttpRequest({ ...options, onload: response => {
+      if (!sessionIdentityValid() || sourcePlayer?.id !== playerId) return reject(accessError());
+      if (response.status === 401 || response.status === 403) {
+        const key = sourceAlliance?.id ? `id:${sourceAlliance.id}` : `solo:${playerId}`;
+        refusedScopes.set(`${playerId}:${key}`, 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
+        blockWaiAccess('Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
+        return reject(accessError());
+      }
+      try { onload(response); } catch (_) { reject(new Error('Réponse WAI invalide')); }
+    } });
   }
 
   async function loadState(playerId) {
@@ -576,9 +682,9 @@
   }
 
   async function send(payload) {
-    const token = await credentialToken();
+    const token = await authorizedToken();
     return new Promise((resolve, reject) => {
-      GM.xmlHttpRequest({
+      accessRequest({
         method: 'POST',
         url: API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -590,14 +696,14 @@
         },
         onerror: () => reject(new Error('API Waar injoignable')),
         ontimeout: () => reject(new Error('Délai dépassé pour l’API Waar'))
-      });
+      }, reject);
     });
   }
 
   async function requestSimulationBatch(requests, options = {}) {
-    const token = await credentialToken();
+    const token = await authorizedToken();
     return new Promise((resolve, reject) => {
-      GM.xmlHttpRequest({
+      accessRequest({
         method: 'POST',
         url: SIMULATE_API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -613,14 +719,14 @@
         },
         onerror: () => reject(new Error('API de simulation injoignable')),
         ontimeout: () => reject(new Error('Délai dépassé pour l’API de simulation'))
-      });
+      }, reject);
     });
   }
 
   async function requestWaiStatus(observation) {
-    const token = await credentialToken();
+    const token = await authorizedToken();
     return new Promise((resolve, reject) => {
-      GM.xmlHttpRequest({
+      accessRequest({
         method: 'POST',
         url: STATUS_API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -633,7 +739,7 @@
         },
         onerror: () => reject(new Error('Serveur WAI injoignable')),
         ontimeout: () => reject(new Error('Délai dépassé pour le statut WAI'))
-      });
+      }, reject);
     });
   }
 
@@ -1402,8 +1508,10 @@
   }
 
   function scheduleDecoration() {
+    if (!sessionIdentityValid()) return;
     window.clearTimeout(decorateTimer);
     decorateTimer = window.setTimeout(async () => {
+      if (!sessionIdentityValid()) return;
       installStatsNavigation();
       await installWaiPanel();
       await decorateReportAcks();
@@ -2092,6 +2200,7 @@
 
   async function refreshWaiStatus() {
     if (!waiPanel()) return;
+    if (accessPaused) return;
     waiStatus = { ...(waiStatus || {}), connection: { ...(waiStatus?.connection || {}), status: 'syncing' } };
     renderWaiPanel(waiStatus);
     const observedAt = now();
@@ -2109,15 +2218,15 @@
         }
       });
       if (!response?.ok) throw new Error(response?.error || 'Réponse de statut WAI invalide');
+      if (accessPaused || accountFrom(document)?.id !== sourcePlayer?.id) return;
       waiLastSuccessAt = now();
       waiStatus = response;
       renderWaiPanel(waiStatus);
     } catch (error) {
       const status = error?.code === 'auth' ? 'auth_required' : 'unavailable';
-      waiStatus = {
-        ...(waiStatus || {}),
-        connection: { ...(waiStatus?.connection || {}), status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' }
-      };
+      if (accessPaused) return;
+      if (status === 'auth_required') lastSimulation = null;
+      waiStatus = { connection: { status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' } };
       renderWaiPanel(waiStatus);
     }
   }
@@ -2354,6 +2463,8 @@
     try {
       const current = accountFrom(document);
       if (!current) return;
+      if (!sessionIdentityValid()) return;
+      await credentialToken();
       const state = await loadState(current.id);
       if (state.reportAckVersion !== REPORT_ACK_VERSION) {
         state.reportAckVersion = REPORT_ACK_VERSION;
@@ -2362,6 +2473,7 @@
         state.journalBackfillComplete = false;
       }
       const allianceDoc = await fetchDocument('/alliance', current.id);
+      const previousAllianceKey = sourceAlliance?.key;
       sourceAlliance = allianceFrom(allianceDoc, current);
       sourceBarracks = allianceBarracksFrom(allianceDoc);
       if (sourceAlliance.name) {
@@ -2382,7 +2494,12 @@
         sourceBarracks = state.lastBarracks;
       }
       state.lastAlliance = sourceAlliance;
+      if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
+        reloadWaiAccess('Alliance changée : rechargement de WAI');
+        return;
+      }
       await ensureRegistered(current, sourceAlliance);
+      if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       sourceArmy = state.lastArmyData;
       const [journalResult, army, mine, weather] = await Promise.all([
@@ -2391,6 +2508,7 @@
         fetchDocument('/mine', current.id),
         fetchDocument('/meteo', current.id).catch(() => null)
       ]);
+      if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       const events = journalResult.events;
       state.journalBackfillComplete = journalResult.backfillComplete;
@@ -2423,17 +2541,23 @@
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      console.warn('[Waar Alliance Intelligence]', error);
+      if (error?.code === 'auth') {
+        lastSimulation = null;
+        waiStatus = { connection: { status: 'auth_required', message: error.message } };
+        renderWaiPanel(waiStatus);
+      } else console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;
     }
   }
 
   sourcePlayer = accountFrom(document);
+  GM.registerMenuCommand?.('Configurer l’accès WAI', configureWaiAccess);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
   await collect();
+  if (!sessionIdentityValid()) return;
   renderArmyComposition();
   await decorateReportAcks();
   await decorateSpyCards(true);
@@ -2443,6 +2567,7 @@
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();
+    if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);

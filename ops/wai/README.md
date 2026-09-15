@@ -5,6 +5,9 @@ userscript ne doit pointer ici avant la bascule #63.
 
 ## Invariants
 
+Le provisionnement manuel individuel, l'installation client, la révocation et
+l'audit historique sont décrits dans [CREDENTIALS.md](CREDENTIALS.md).
+
 - Caddy est le seul service publiant des ports hôte ; le Compose applicatif ne
   contient aucune section `ports`. La passerelle versionnée
   `caddy-compose.yaml` publie uniquement 80/443.

@@ -52,6 +52,7 @@ const rules = Object.freeze({
       'wai/test/build.test.mjs',
       'wai/test/distribution.test.mjs',
       'wai/test/userscript.test.mjs',
+      'wai/test/manual-credentials.test.mjs',
     ),
     rootPackage,
     simulatorContract,
@@ -64,7 +65,7 @@ const rules = Object.freeze({
     simulatorContract,
   ),
   wai_postgres: any(under('wai/postgres/'), exact('wai/compose.local.yaml')),
-  wai_server: any(under('wai/server/'), sharedEngine, rootPackage, simulatorContract),
+  wai_server: any(under('wai/server/'), exact('ops/wai/provision-player.sh', 'ops/wai/test-provision-player.sh'), sharedEngine, rootPackage, simulatorContract),
   wai_ops: any(
     under('ops/wai/'),
     exact(

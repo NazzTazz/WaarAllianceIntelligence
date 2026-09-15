@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import test from "node:test";
 
 import { Pool } from "pg";
@@ -66,6 +69,113 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
   const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
 
   try {
+    // Exercise the actual operator script and psql against this empty test DB.
+    // Docker transport is adapted locally; SQL, randomness and hashing are real.
+    if (process.env.WAI_TEST_OPERATOR === "1") {
+      const execute = promisify(execFile);
+      const script = fileURLToPath(new URL("../../../ops/wai/provision-player.sh", import.meta.url));
+      const transport = `
+docker() {
+  if [[ $1 == ps ]]; then printf 'isolated-postgres\\n'; return; fi
+  [[ $1 == exec && $2 == -i && $3 == isolated-postgres ]] || return 1
+  shift 7
+  psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 "$@"
+}
+export -f docker
+bash "$@"`;
+      const provision = async (collisionToken?: string) => {
+        const generator = collisionToken ? `
+openssl() { if [[ $1 == rand ]]; then printf '%s' "$TEST_COLLISION_TOKEN"; else command openssl "$@"; fi; }
+export -f openssl
+` : "";
+        const result = await execute(process.env.WAI_TEST_BASH ?? "bash", ["-c", generator + transport, "operator-test", script, "900080", "900100"], {
+          env: { ...process.env, ...(collisionToken ? { TEST_COLLISION_TOKEN: collisionToken } : {}) }
+        });
+        const manualToken = result.stdout.split(/\r?\n/).find((line) => /^[0-9a-f]{64}$/.test(line));
+        assert.ok(manualToken, "operator must emit a token after commit");
+        return manualToken;
+      };
+      const firstToken = await provision();
+      const secondToken = await provision();
+      assert.notEqual(firstToken, secondToken);
+      await assert.rejects(() => provision(firstToken));
+      const credentials = await admin.query(
+        `select c.token_hash, s.source_player_id::text, s.alliance_key
+         from public.ingestion_credentials c join public.ingestion_credential_scopes s using (token_hash)
+         where s.source_player_id = 900080`
+      );
+      assert.equal(credentials.rowCount, 2);
+      for (const row of credentials.rows) {
+        assert.ok([hashBearerToken(firstToken), hashBearerToken(secondToken)].includes(row.token_hash));
+        assert.equal(row.alliance_key, "id:900100");
+      }
+      const operatorCall = async (url: string, payload: object, bearer = firstToken) => await app.inject({
+        method: "POST", url, headers: { authorization: `Bearer ${bearer}` }, payload
+      });
+      const identity = { source_player: { id: 900080 }, source_alliance: { id: 900100 } };
+      const confirmed = await operatorCall("/v1/register", { schema_version: 1, ...identity });
+      assert.equal(confirmed.statusCode, 200, confirmed.body);
+      assert.equal(confirmed.json().registered, false);
+      assert.equal((await operatorCall("/v1/ingest", { schema_version: 2, ...identity, events: [{
+        event_id: "mine:manual", kind: "mine", observed_at: hoursAgo(1), data: { niveau: 1, production_h: 10 }
+      }] })).statusCode, 200);
+      assert.equal((await operatorCall("/v1/status", { schema_version: 1, action: "status", ...identity })).statusCode, 200);
+      assert.equal((await operatorCall("/v1/register", {
+        schema_version: 1, ...identity, source_player: { id: 900081 }
+      })).statusCode, 403);
+      // A scope insertion failure must roll back the preceding credential insert.
+      await admin.query(`create function public.test_reject_manual_scope() returns trigger language plpgsql as $$
+        begin if new.source_player_id = 900080 then raise exception 'synthetic scope failure'; end if; return new; end $$`);
+      await admin.query(`create trigger test_reject_manual_scope before insert on public.ingestion_credential_scopes
+        for each row execute function public.test_reject_manual_scope()`);
+      const before = await admin.query("select count(*)::int as n from public.ingestion_credentials");
+      await assert.rejects(() => provision());
+      const after = await admin.query("select count(*)::int as n from public.ingestion_credentials");
+      assert.equal(after.rows[0].n, before.rows[0].n);
+      await admin.query("drop trigger test_reject_manual_scope on public.ingestion_credential_scopes");
+      await admin.query("drop function public.test_reject_manual_scope()");
+      await admin.query("update public.ingestion_credentials set active = false where token_hash = $1", [hashBearerToken(firstToken)]);
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity })).statusCode, 401);
+      assert.equal((await operatorCall("/v1/ingest", { schema_version: 2, ...identity, events: [] })).statusCode, 401);
+      assert.equal((await operatorCall("/v1/status", { schema_version: 1, action: "status", ...identity })).statusCode, 401);
+      assert.equal((await operatorCall("/v1/simulate", { requests: [{ attacker_id: 900080, target_id: 900081 }] })).statusCode, 401);
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity }, secondToken)).statusCode, 200);
+      const thirdToken = await provision();
+      const documentation = await readFile(new URL("../../../ops/wai/CREDENTIALS.md", import.meta.url), "utf8");
+      const recipes = [...documentation.matchAll(/```sql\r?\n([\s\S]*?)```/g)].map((match) => match[1]);
+      assert.equal(recipes.length, 4);
+      const [revokeInstallation, revokeScope, changeAlliance, audit] = recipes;
+      assert.ok(revokeInstallation && revokeScope && changeAlliance && audit);
+      const recipe = async (sql: string, hash: string) => await new Promise<void>((resolve, reject) => {
+        const child = spawn("psql", [adminDatabaseUrl, "-X", "-q", "-v", "ON_ERROR_STOP=1",
+          "-v", `token_hash=${hash}`, "-v", "player_id=900080", "-v", "new_scope=id:900101", "-v", "scope=id:900101"]);
+        let errors = "";
+        child.stdout.resume();
+        child.stderr.on("data", (data: Buffer) => { errors += data.toString(); });
+        child.on("error", reject);
+        child.on("close", (code) => { if (code === 0) resolve(); else reject(new Error(errors)); });
+        child.stdin.end(sql);
+      });
+      await recipe(audit, hashBearerToken(secondToken)); // Read-only audit.
+      await assert.rejects(() => recipe(changeAlliance, hashBearerToken(firstToken))); // Revoked credential stays revoked.
+      await recipe(changeAlliance, hashBearerToken(secondToken));
+      const newIdentity = { ...identity, source_alliance: { id: 900101 } };
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...newIdentity }, secondToken)).statusCode, 200);
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity }, secondToken)).statusCode, 403);
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity }, thirdToken)).statusCode, 403);
+      await recipe(revokeScope, hashBearerToken(secondToken));
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...newIdentity }, secondToken)).statusCode, 403);
+      const active = await admin.query("select active from public.ingestion_credentials where token_hash = $1", [hashBearerToken(secondToken)]);
+      assert.equal(active.rows[0].active, true);
+      await recipe(revokeInstallation, hashBearerToken(secondToken));
+      assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...newIdentity }, secondToken)).statusCode, 401);
+      const retained = await admin.query("select count(*)::int as n from public.raw_events_v2 where source_player_id = 900080");
+      assert.equal(retained.rows[0].n, 1);
+      // Remove only synthetic data created by this subflow, keeping existing count assertions intact.
+      await admin.query("delete from public.raw_events_v2 where source_player_id = 900080");
+      await admin.query("delete from public.mine_snapshots_v2 where source_player_id = 900080");
+      await admin.query("delete from public.player_knowledge_v2 where player_id = 900080");
+    }
     assert.equal((await call(envelope([]), null)).statusCode, 401);
     assert.equal((await call({ schema_version: 1 }, "unknown")).statusCode, 401);
     assert.equal((await call(envelope([], playerId + 1))).statusCode, 403);
