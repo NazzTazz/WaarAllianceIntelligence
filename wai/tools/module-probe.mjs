@@ -1,5 +1,6 @@
 // Local, synthetic API only. Run with Node 24: node tools/module-probe.mjs
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { buildApp } from '../server/src/app.ts';
 import { parseConfig } from '../server/src/config.ts';
 import { moduleDiscoveryConfig } from '../server/src/modules.ts';
@@ -10,16 +11,11 @@ const rows = values => ({ rows: values, rowCount: values.length, fields: [], com
 const database = {
   async query(sql, values) {
     if (sql.includes('from public.ingestion_credentials')) return rows(values[0] === hashBearerToken(token) ? [{ found: 1 }] : []);
-    if (sql.includes('from public.ingestion_credential_scopes')) return rows([{ source_player_id: '900001' }]);
+    if (sql.includes('wai_internal.membership_identity')) return rows([{ player_id: values[0] === hashBearerToken(token) ? '900001' : null }]);
     throw new Error('Probe database: unsupported query');
   },
   async end() {}
 };
-const app = await buildApp({
-  config: parseConfig({ DATABASE_URL: 'postgresql://fixture:fixture@localhost/unused', WAI_ALLOWED_ORIGIN: 'https://waar.me' }),
-  database, logger: false,
-  modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: '900001:maintainer' })
-});
 const manager = readFileSync(new URL('../src/runtime/module-manager.js', import.meta.url), 'utf8');
 const script = `// ==UserScript==
 // @name         WAI - Sonde import distant (fixture locale)
@@ -82,7 +78,19 @@ const script = `// ==UserScript==
   };
 })();
 `;
-app.get('/probe.user.js', async (_request, reply) => reply.type('text/javascript; charset=utf-8').send(script));
-await app.listen({ host: '127.0.0.1', port: 18765 });
-console.log('Sonde locale : http://127.0.0.1:18765/probe.user.js');
-console.log('Installer manuellement dans Tampermonkey, ouvrir Waar, cliquer Tester. Ctrl+C pour arrêter.');
+export async function buildModuleProbe() {
+  const app = await buildApp({
+    config: parseConfig({ DATABASE_URL: 'postgresql://fixture:fixture@localhost/unused', WAI_ALLOWED_ORIGIN: 'https://waar.me' }),
+    database, logger: false,
+    modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: '900001:maintainer' })
+  });
+  app.get('/probe.user.js', async (_request, reply) => reply.type('text/javascript; charset=utf-8').send(script));
+  return app;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const app = await buildModuleProbe();
+  await app.listen({ host: '127.0.0.1', port: 18765 });
+  console.log('Sonde locale : http://127.0.0.1:18765/probe.user.js');
+  console.log('Installer manuellement dans Tampermonkey, ouvrir Waar, cliquer Tester. Ctrl+C pour arrêter.');
+}

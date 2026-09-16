@@ -132,6 +132,12 @@ le parcours découverte → code → preuve, les erreurs MIME/intégrité/redire
 l’annulation, la réponse tardive et le démontage. JSDOM simule la frontière de
 l’import natif ; ses tests ne remplacent pas la sonde Tampermonkey.
 
+La fixture de la sonde utilise aussi `membership_identity`. Le test serveur
+`module-probe.test.ts` instancie la sonde réelle et vérifie découverte, code,
+empreinte et preuve, ainsi que le refus d'un credential inconnu. Une modification
+de la sonde déclenche cette suite en CI. Ce contrôle ne remplace pas un essai
+dans le navigateur.
+
 ```bash
 cd wai
 npm run build
