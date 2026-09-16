@@ -80,12 +80,11 @@ begin
     raise exception 'request id conflict';
   end if;
   if not exists(
-    select 1 from wai_internal.installation_players i
-    join public.ingestion_credentials c using(token_hash)
+    select 1 from public.ingestion_credentials c
     join public.ingestion_credential_scopes s using(token_hash)
-    where i.player_id=p_player and s.source_player_id=p_player and c.active and s.active
+    where s.source_player_id=p_player and c.active and s.active
       and not exists(select 1 from public.ingestion_credential_scopes other
-        where other.token_hash=i.token_hash and other.source_player_id<>p_player)
+        where other.token_hash=c.token_hash and other.source_player_id<>p_player)
   ) then raise exception 'player is not authenticated'; end if;
   select jsonb_build_object(
     'role',(select to_jsonb(r) from wai_internal.admin_roles r where player_id=p_player),

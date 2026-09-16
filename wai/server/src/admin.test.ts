@@ -117,10 +117,9 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     assert.deepEqual((await app.inject({ method:"GET",url:"/v1/modules",headers:sharedHeaders })).json().modules, []);
     assert.equal((await app.inject({ method:"GET",url:`/v1/modules/${ADMIN_MODULE_ID}/api/state?section=players`,headers:sharedHeaders })).statusCode,403);
   } finally {
-    await app?.close();
-    await pool.end().catch(()=>{});
+    if (app) await app.close(); else await pool.end();
     await admin.end().catch(()=>{});
-    await cluster.query(`drop database if exists ${databaseName} with (force)`).catch(()=>{});
+    await cluster.query(`drop database if exists ${databaseName}`).catch(()=>{});
     await cluster.query(`drop role if exists ${roleName}`).catch(()=>{});
     await cluster.end();
   }

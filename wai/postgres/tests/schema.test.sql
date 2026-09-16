@@ -119,8 +119,18 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 5 then
-    raise exception 'migration runner did not record the five expected migrations';
+  if (select count(*) from wai_internal.schema_migrations) <> 6 then
+    raise exception 'migration runner did not record the six expected migrations';
+  end if;
+  if to_regprocedure('wai_internal.admin_bootstrap(bigint,uuid,bigint[],bigint[])') is null then
+    raise exception 'administration bootstrap is missing';
+  end if;
+  if has_function_privilege('wai_app','wai_internal.admin_bootstrap(bigint,uuid,bigint[],bigint[])','EXECUTE') then
+    raise exception 'API role must not execute administration bootstrap';
+  end if;
+  if not has_table_privilege('wai_app','wai_internal.admin_roles','SELECT,INSERT,UPDATE')
+    or not has_table_privilege('wai_app','wai_internal.admin_audit','SELECT,INSERT') then
+    raise exception 'API role is missing bounded administration privileges';
   end if;
   if has_table_privilege('wai_app','wai_internal.membership_proofs','UPDATE')
     or has_table_privilege('wai_app','public.ingestion_credential_scopes','UPDATE') then
