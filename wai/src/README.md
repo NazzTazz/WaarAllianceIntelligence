@@ -15,8 +15,8 @@ ordre explicite :
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été
 modifié à la main. Aucun credential n'est embarqué : un token individuel fourni
-par l'opérateur est vérifié puis importé dans le stockage GM via le menu du
-gestionnaire de userscripts. Voir [DISTRIBUTION.md](../DISTRIBUTION.md).
+par l'opérateur peut être vérifié puis importé via le bouton de secours du panneau
+WAI. Le parcours normal utilise automatiquement le MP. Voir [DISTRIBUTION.md](../DISTRIBUTION.md).
 
 ## Procédure obligatoire
 

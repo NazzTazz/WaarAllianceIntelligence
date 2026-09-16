@@ -2,13 +2,50 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
 const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
+test('own profile heading resolves identity without borrowing another player name', () => {
+  const c = vm.createContext({ URL });
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/runtime/domain.js'), 'utf8') + '\nglobalThis.read=accountFrom;', c);
+  const html = '<nav id="menu_joueur"><a title="Accès à mon profil" href="/profil/900001"><img></a></nav><main><h2>Profil de Pseudo Fixture</h2><a href="/profil/9000010">Autre joueur</a></main>';
+  for (const [path, expected] of [['/profil/900001', 'Pseudo Fixture'], ['/profil/900002', null], ['/journal_de_bord', null]]) {
+    const dom = new JSDOM(html, { url: `https://waar.me${path}` });
+    assert.equal(c.read(dom.window.document).id, 900001);
+    assert.equal(c.read(dom.window.document).name, expected);
+    dom.window.close();
+  }
+});
 function journalHtml() {
   return fs.readFileSync(path.join(root, 'test/fixtures/Journal_synthetic.html'), 'utf8');
 }
+
+for (const scenario of ['own', 'redirect', 'foreign', 'changed-account']) test(`identity enrichment from own profile: ${scenario}`, async () => {
+  const menu = id => `<nav id="menu_joueur"><a href="/profil/${id}"><img></a></nav>`;
+  const dom = new JSDOM(menu(900001), { url: 'https://waar.me/messages' });
+  let calls = 0;
+  const c = vm.createContext({
+    URL, AbortSignal, DOMParser: dom.window.DOMParser, document: dom.window.document,
+    location: { origin: 'https://waar.me' }, sourcePlayer: { id: 900001, name: null },
+    fetch: async path => {
+      calls++; assert.equal(path, '/profil/900001');
+      return { ok: true, url: scenario === 'redirect' ? 'https://waar.me/profil/900002' : scenario === 'foreign' ? 'https://other.example/profil/900001' : 'https://waar.me/profil/900001',
+        text: async () => menu(scenario === 'changed-account' ? 900002 : 900001) + '<main><h2>Profil de Pseudo Fixture</h2></main>' };
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/runtime/domain.js'), 'utf8') + fs.readFileSync(path.join(root, 'src/runtime/collectors.js'), 'utf8') + '\nglobalThis.resolve=resolvePlayerName;', c);
+  const player = { id: 900001, name: null };
+  await c.resolve(player);
+  assert.equal(player.name, scenario === 'own' ? 'Pseudo Fixture' : null);
+  c.sourcePlayer = player;
+  const next = { id: 900001, name: null };
+  await c.resolve(next);
+  assert.equal(next.name, player.name);
+  assert.equal(calls, 1, 'no repeated profile fetch every poll');
+  dom.window.close();
+});
 
 const accountMenu = `
   <nav id="menu_joueur"><a href="https://waar.me/profil/900001" title="Accès à mon profil">Joueur Fixture</a></nav>`;
@@ -684,12 +721,17 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   dom.window.close();
 });
 
-test('sans token : onboarding automatique, refus visible sans alerte ni erreur API', async () => {
+for (const scenario of ['absent', 'legacy401', 'legacy403', 'pending']) test(`onboarding automatique ${scenario} : refus visible et secours dans WAI`, async () => {
   const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
   const menus = [];
   let calls = 0;
   const store = new Map();
+  if (scenario.startsWith('legacy')) store.set('waar-alliance-intel:credential:v1', 'a'.repeat(64));
+  if (scenario === 'pending') {
+    store.set('waar-alliance-intel:credential:v1:900001', 'a'.repeat(64));
+    store.set('waar-alliance-intel:activation:v1:900001', { candidate: 'b'.repeat(64) });
+  }
   window.Chart = class { destroy() {} };
   window.console.warn = () => {};
   window.setInterval = () => 0;
@@ -703,6 +745,10 @@ test('sans token : onboarding automatique, refus visible sans alerte ni erreur A
     registerMenuCommand: (label, callback) => { menus.push({ label, callback }); },
     xmlHttpRequest: options => {
       calls++;
+      if (options.url.endsWith('/register') && scenario.startsWith('legacy')) {
+        options.onload({ status: scenario === 'legacy401' ? 401 : 403, responseText: JSON.stringify({ error: { code: 'forbidden_scope' } }) });
+        return;
+      }
       assert.match(options.url, /activation\/request$/);
       assert.equal(window.document.querySelector('.wai-connection').textContent, 'Configuration');
       assert.ok(window.document.querySelector('.wai-connection .fa-spin'));
@@ -712,12 +758,18 @@ test('sans token : onboarding automatique, refus visible sans alerte ni erreur A
   };
   window.eval(script);
   await waitFor(() => window.document.querySelector('.wai-onboarding-message')?.textContent.includes('Compte bloqué'));
-  assert.equal(calls, 1);
-  assert.equal(store.has('waar-alliance-intel:credential:v1'), false);
-  assert.deepEqual(menus.map(menu => menu.label), ['Configurer l’accès WAI', 'Activer WAI via un message privé']);
+  assert.equal(calls, scenario.startsWith('legacy') ? 2 : 1);
+  assert.equal(store.has('waar-alliance-intel:credential:v1'), scenario.startsWith('legacy'));
+  assert.deepEqual(menus, []);
+  assert.equal(window.document.querySelector('.wai-onboarding-actions').hidden, false);
+  assert.match(window.document.querySelector('.wai-resume-activation').textContent, /Reprendre/);
   assert.equal(window.document.querySelector('.wai-onboarding-message').textContent, 'Compte bloqué <b>fixture</b>');
   assert.equal(window.document.querySelector('.wai-onboarding-message b'), null);
   assert.doesNotMatch(window.document.querySelector('.wai-player-name').textContent, /API indisponible/);
+  let prompted = false;
+  window.prompt = () => { prompted = true; return null; };
+  window.document.querySelector('.wai-import-credential').click();
+  assert.equal(prompted, true, 'the in-panel fallback actually opens the operator import');
   dom.window.close();
 });
 

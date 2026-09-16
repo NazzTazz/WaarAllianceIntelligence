@@ -8,12 +8,13 @@ const root = path.resolve(import.meta.dirname, '..');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const expectedTag = `wai-v${packageJson.version}`;
 
-test('the published userscript imports its credential without automatic provisioning', () => {
+test('the published userscript keeps operator import as an in-panel fallback without an embedded credential', () => {
   const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
   assert.doesNotMatch(script, /REPLACE_WITH_WAI_TOKEN|const TOKEN/);
   assert.match(script, /waar-alliance-intel:credential:v1/);
   assert.match(script, /\/v1\/register/);
-  assert.match(script, /Configurer l’accès WAI/);
+  assert.match(script, /wai-import-credential/);
+  assert.doesNotMatch(script, /GM.registerMenuCommand/);
   assert.doesNotMatch(fs.readFileSync(new URL('../src/runtime/storage-client.js', import.meta.url), 'utf8'), /generateCredential|getRandomValues/);
   assert.equal(fs.existsSync(path.join(root, 'tools/build-release.mjs')), false);
   assert.equal(Object.hasOwn(packageJson.scripts, 'release:build'), false);

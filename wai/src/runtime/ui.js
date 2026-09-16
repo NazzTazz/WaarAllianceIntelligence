@@ -1280,6 +1280,7 @@
     const player = model.currentPlayer || {};
     const apiUnavailable = connection === 'unavailable';
     const onboarding = ['configuring', 'configuration_error', 'auth_required', 'update_required'].includes(connection);
+    panel.querySelector('.wai-onboarding-actions').hidden = !['configuration_error', 'auth_required'].includes(connection);
     panel.classList.toggle('wai-onboarding', onboarding);
     panel.classList.toggle('wai-configuring', connection === 'configuring');
     const notice = panel.querySelector('.wai-onboarding-message');
@@ -1381,6 +1382,10 @@
       </div>
       <div class="toast-body wai-panel-body">
         <div class="wai-onboarding-message" role="status" hidden></div>
+        <div class="wai-onboarding-actions" hidden>
+          <button type="button" class="btn btn-sm btn-primary wai-resume-activation">Reprendre l’activation par MP</button>
+          <button type="button" class="btn btn-sm btn-link wai-import-credential">Importer un accès fourni par l’administrateur</button>
+        </div>
         <div class="wai-held-queue" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
@@ -1409,6 +1414,8 @@
         <span><span class="wai-client-version">${CLIENT_VERSION}</span> · <span class="wai-api-version">API —</span></span>
       </div>`;
     document.body.append(panel);
+    panel.querySelector('.wai-resume-activation').addEventListener('click', () => activateWai());
+    panel.querySelector('.wai-import-credential').addEventListener('click', configureWaiAccess);
     const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));
     const evolutionExpanded = Boolean(await GM.getValue(EVOLUTION_EXPANDED_KEY, false));
     panel.classList.toggle('wai-panel-collapsed', collapsed);
@@ -1540,10 +1547,11 @@
         color:var(--text-muted); background:transparent; border:0; border-radius:var(--radius-sm); cursor:pointer; opacity:.55; }
       .wai-collapse:hover { color:var(--text); background:var(--surface); opacity:1; }
       .wai-panel-body { padding:.55rem .6rem; font-size:.8rem; line-height:1.4; }
-      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message) { display:none; }
+      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message):not(.wai-onboarding-actions) { display:none; }
       .wai-onboarding .wai-last-sync { display:none; }
       .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
       .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+      .wai-onboarding-actions button { width:100%; margin-top:.5rem; white-space:normal; font-size:.75rem; }
       .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }

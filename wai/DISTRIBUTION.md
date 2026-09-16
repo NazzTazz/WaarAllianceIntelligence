@@ -1,9 +1,10 @@
 # Distribution du userscript WAI
 
-L'activation par MP démarre automatiquement si le credential est absent ou refusé,
+L'activation par MP démarre automatiquement si le credential est absent ou si
+le credential global historique est refusé (401 ou identité hors périmètre),
 quand l'opérateur l'a activée. La boîte WAI affiche « Configuration » pendant la
-vérification puis le motif d'un éventuel refus. Le menu « Activer WAI via un message
-privé » permet une reprise manuelle. Le provisionnement manuel décrit ci-dessous reste
+vérification puis le motif d'un éventuel refus. Le bouton « Reprendre l’activation
+par MP » du panneau WAI permet une reprise manuelle. Le provisionnement manuel reste
 un fallback. Voir [le protocole et les limites](../ops/wai/ACTIVATION.md).
 
 Le livrable public est servi par `static.waar-tools.fr` et directement
@@ -16,13 +17,15 @@ privé n'est pas exposé aux utilisateurs.
 1. Installer
    `https://static.waar-tools.fr/wai/waar-wai-collector.user.js`.
 2. Ouvrir Waar normalement.
-3. Demander un token individuel à l'administrateur, après validation du compte et
-   de l'alliance. Dans le menu du gestionnaire de userscripts, choisir
-   « Configurer l’accès WAI » et coller ce token. WAI vérifie l'accès avec l'identité
-   courante avant de sauvegarder dans GM, puis recharge la page.
+3. WAI demande et lit automatiquement le MP de vérification. La navigation reprend
+   le challenge en cours. Aucun menu Tampermonkey ni copier-coller n'est nécessaire.
 4. Le panneau intégré à Waar indique ensuite l’état de connexion.
 
-Sans token, le panneau affiche « Accès WAI à activer auprès de l’administrateur ».
+En secours, utiliser les boutons du panneau WAI pour saisir le code MP ou importer
+un accès fourni par l'administrateur. Un credential individuel révoqué reste refusé :
+WAI ne le remplace pas automatiquement. Les endpoints restent seuls décisionnaires.
+Après sauvegarde de l'accès accepté, WAI quitte côté joueur la discussion du MP
+validé, uniquement si elle contient ce seul message. La copie WaarTools reste en place.
 Un import annulé ou refusé conserve l'accès précédent. Un second navigateur doit
 recevoir son propre token, provisionné selon [la procédure opérateur](../ops/wai/CREDENTIALS.md).
 Les credentials bruts restent uniquement

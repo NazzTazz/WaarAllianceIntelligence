@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.26
+// @version      3.0.0-rc.27
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -11,7 +11,6 @@
 // @grant        GM.setValue
 // @grant        GM.deleteValue
 // @grant        GM.notification
-// @grant        GM.registerMenuCommand
 // @connect      api.waar-tools.fr
 // @require      https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js#sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ
 // @run-at       document-idle
@@ -25,7 +24,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.26';
+  const CLIENT_VERSION = '3.0.0-rc.27';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -73,16 +72,24 @@
     return (hash >>> 0).toString(16).padStart(8, '0');
   };
 
-  function accountFrom(doc) {
+  function accountFrom(doc, pageUrl = doc.URL) {
     const link = [...doc.querySelectorAll('#menu_joueur a[href*="/profil/"]')]
       .find(a => /Accès à mon profil/i.test(a.title || '')) || doc.querySelector('#menu_joueur a[href*="/profil/"]');
     if (!link) return null;
     const id = profileId(link.href);
     if (!id) return null;
-    const namedLink = doc.querySelector(`.jdb-rc-table a[href*="/profil/${id}"]`)
-      || [...doc.querySelectorAll(`a[href*="/profil/${id}"]`)]
+    const links = [...doc.querySelectorAll('a[href*="/profil/"]')].filter(a => profileId(a.getAttribute('href')) === id);
+    const namedLink = links.find(a => a.closest('.jdb-rc-table') && norm(a.textContent))
+      || links
         .find(a => norm(a.textContent) && !a.classList.contains('btn') && !a.hash);
-    const name = norm(namedLink?.textContent);
+    let name = norm(namedLink?.textContent);
+    try {
+      if (new URL(pageUrl).pathname.replace(/\/$/, '') === `/profil/${id}`) {
+        const headings = [...doc.querySelectorAll('#contenu_connecte h1,#contenu_connecte h2,main h1,main h2')]
+          .map(node => norm(node.textContent).match(/^Profil de (.+)$/)?.[1]).filter(Boolean);
+        if (headings.length === 1) name = headings[0];
+      }
+    } catch (_) { /* A detached document needs its verified response URL. */ }
     return {
       id,
       name: name && !/^Joueur[\s\u00a0\u202f]+\d+$/i.test(name) ? name : null
@@ -185,6 +192,22 @@
 
   function storageKey(prefix, playerId) {
     return `${prefix}:${playerId}`;
+  }
+
+  let identityLookupAttempted = false;
+  async function resolvePlayerName(player) {
+    if (player.name) return;
+    if (sourcePlayer?.id === player.id && sourcePlayer.name) { player.name = sourcePlayer.name; return; }
+    if (identityLookupAttempted) return;
+    identityLookupAttempted = true;
+    try {
+      const response = await fetch(`/profil/${player.id}`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      const url = new URL(response.url);
+      if (!response.ok || url.origin !== location.origin || url.pathname !== `/profil/${player.id}`) return;
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const observed = accountFrom(doc, response.url);
+      if (observed?.id === player.id && accountFrom(document)?.id === player.id) player.name = observed.name;
+    } catch (_) { /* Identity enrichment must not interrupt collection. */ }
   }
 
   async function fetchDocument(path, expectedPlayerId) {
@@ -852,6 +875,48 @@
   const ACTIVATION_KEY_PREFIX = 'waar-alliance-intel:activation:v1';
   let activationRunning = false;
   let automaticActivationAttempted = false;
+  let activationCleanupAttempted = false;
+
+  async function activationMailbox(player) {
+    const response = await fetch('/messages', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (!response.ok || new URL(response.url).origin !== location.origin || new URL(response.url).pathname !== '/messages') throw new Error('Messagerie indisponible');
+    const html = await response.text();
+    if (html.length > 2000000) throw new Error('Messagerie trop volumineuse');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (accountFrom(doc)?.id !== player.id || accountFrom(document)?.id !== player.id) throw new Error('Compte changé');
+    return doc;
+  }
+
+  function activationCleanupTarget(doc, challenge) {
+    const matches = [...doc.querySelectorAll('.dm-conversation')].filter(thread => activationProof(thread, challenge, challenge.bot_player_id));
+    if (matches.length !== 1) return null;
+    const thread = matches[0];
+    if (thread.querySelectorAll('.message').length !== 1 || norm(thread.querySelector('.dm-count')?.textContent) !== '1') return null;
+    const id = thread.id.match(/^discussion-(\d+)$/)?.[1];
+    const links = [...thread.querySelectorAll('a.dm-action[title="Quitter cette discussion"]')];
+    const path = `/messages/leave_discussion/${id}`;
+    return id && links.length === 1 && links[0].getAttribute('href') === path ? path : null;
+  }
+
+  async function retryActivationCleanup(player) {
+    if (activationCleanupAttempted) return;
+    const key = `${ACTIVATION_KEY_PREFIX}:${player.id}:cleanup`;
+    const pending = await GM.getValue(key, null);
+    if (!pending?.challenge || pending.challenge.bot_player_id === player.id) return;
+    activationCleanupAttempted = true;
+    try {
+      if (await GM.getValue(`${CREDENTIAL_KEY}:${player.id}`, null) !== pending.candidate) return;
+      const doc = await activationMailbox(player);
+      const path = activationCleanupTarget(doc, pending.challenge);
+      if (!path) { await GM.deleteValue(key); return; }
+      // This is Waar's recipient-side leave action. Never use the bot session.
+      if (accountFrom(document)?.id !== player.id) return;
+      const response = await fetch(path, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      if (!response.ok || new URL(response.url).origin !== location.origin) return;
+      const after = await activationMailbox(player);
+      if (!after.getElementById(`discussion-${path.split('/').at(-1)}`)) await GM.deleteValue(key);
+    } catch (_) { /* Saved access remains valid; retry after the next navigation. */ }
+  }
 
   function activationPanel(status, message = '') {
     waiStatus = { connection: { status, message } };
@@ -861,13 +926,35 @@
   async function startAutomaticActivation() {
     if (automaticActivationAttempted || activationRunning) return;
     automaticActivationAttempted = true;
-    const expectedCredential = credentialPromise ? await credentialPromise : null;
+    const player = accountFrom(document);
+    if (!player) return;
+    const expectedCredential = await GM.getValue(`${CREDENTIAL_KEY}:${player.id}`, null) ?? await GM.getValue(CREDENTIAL_KEY, null);
     blockWaiAccess('');
     await activateWai({ automatic: true, expectedCredential });
   }
 
+  async function resumePendingActivation() {
+    const player = accountFrom(document);
+    if (!player) return false;
+    const pending = await GM.getValue(`${ACTIVATION_KEY_PREFIX}:${player.id}`, null);
+    if (!pending || !/^[0-9a-f]{64}$/.test(pending.candidate)) return false;
+    if (accountFrom(document)?.id !== player.id) return false;
+    await startAutomaticActivation();
+    return true;
+  }
+
+  async function needsAutomaticActivation(error) {
+    if (error?.code !== 'auth') return false;
+    if (!await credentialPromise) return true;
+    // Only migrate the old shared storage slot automatically. An individually
+    // provisioned, revoked credential remains refused until explicit recovery.
+    return (error.status === 401 || error.serverCode === 'forbidden_scope')
+      && !await GM.getValue(`${CREDENTIAL_KEY}:${accountFrom(document)?.id}`, null);
+  }
+
   function activationProof(doc, challenge, botId) {
-    const nodes = [...doc.querySelectorAll('.dm-conversation')].slice(0, 20).flatMap(thread => [...thread.querySelectorAll('.message')].slice(-30));
+    const threads = doc.matches?.('.dm-conversation') ? [doc] : [...doc.querySelectorAll('.dm-conversation')].slice(0, 20);
+    const nodes = threads.flatMap(thread => [...thread.querySelectorAll('.message')].slice(-30));
     const proofs = new Set();
     for (const node of nodes) {
       const authors = node.querySelectorAll('.username a[href]');
@@ -971,7 +1058,7 @@
           const waitForConfiguration = async error => {
             if (error.status !== 503 || ![error.code, error.serverCode].includes('membership_pending')) throw error;
             if (configurationRetries++ >= 5) {
-              error.message = 'Configuration temporairement indisponible. Reprenez l’activation depuis le menu WAI.';
+              error.message = 'Configuration temporairement indisponible. Utilisez le bouton de reprise dans WAI.';
               throw error;
             }
             status.textContent = 'Configuration';
@@ -998,7 +1085,7 @@
                 readFailures = 0;
               } catch (error) {
                 readFailures++;
-                if (automatic && readFailures >= 3) throw Object.assign(new Error('Lecture de la messagerie Waar indisponible. Vous pouvez reprendre l’activation depuis le menu WAI.'), { code: 'waar_unavailable' });
+                if (automatic && readFailures >= 3) throw Object.assign(new Error('Lecture de la messagerie Waar indisponible. Utilisez le bouton de reprise dans WAI.'), { code: 'waar_unavailable' });
                 status.textContent = readFailures >= 3 ? 'Lecture automatique indisponible. Ouvrez votre messagerie et saisissez le code du MP ci-dessous.' : error.message;
               }
             }
@@ -1033,6 +1120,10 @@
               configuringAccess = true;
               const wasPaused = accessPaused; accessPaused = true;
               try { await GM.setValue(playerCredentialKey, pending.candidate); } catch (error) { accessPaused = wasPaused; throw error; }
+              try {
+                await GM.setValue(`${storage}:cleanup`, { candidate: pending.candidate, challenge: pending.challenge });
+                await retryActivationCleanup(player);
+              } catch (_) { /* Cleanup must never invalidate the saved credential. */ }
               try { await GM.deleteValue(storage); } catch (_) { /* Access is committed; cleanup must not prevent reload. */ }
               try { await GM.deleteValue(outcomeKey); } catch (_) { /* The credential is already saved. */ }
               window.location.reload(); return;
@@ -1044,7 +1135,7 @@
       });
     } catch (error) {
       if (automatic || error.code === 'membership_pending' || error.serverCode === 'membership_pending') {
-        const status = error.status === 403 || error.status === 401 ? 'auth_required' : error.code === 'network' ? 'unavailable' : 'configuration_error';
+        const status = error.status === 403 || error.status === 401 ? 'auth_required' : 'configuration_error';
         activationPanel(status, error.message);
         try { await GM.setValue(outcomeKey, { status, message: error.message, retryAt: Date.now() + (status === 'auth_required' ? 300000 : 60000) }); } catch (_) { /* Keep the visible error if storage is unavailable. */ }
       } else window.alert(error.message);
@@ -2334,6 +2425,7 @@
     const player = model.currentPlayer || {};
     const apiUnavailable = connection === 'unavailable';
     const onboarding = ['configuring', 'configuration_error', 'auth_required', 'update_required'].includes(connection);
+    panel.querySelector('.wai-onboarding-actions').hidden = !['configuration_error', 'auth_required'].includes(connection);
     panel.classList.toggle('wai-onboarding', onboarding);
     panel.classList.toggle('wai-configuring', connection === 'configuring');
     const notice = panel.querySelector('.wai-onboarding-message');
@@ -2435,6 +2527,10 @@
       </div>
       <div class="toast-body wai-panel-body">
         <div class="wai-onboarding-message" role="status" hidden></div>
+        <div class="wai-onboarding-actions" hidden>
+          <button type="button" class="btn btn-sm btn-primary wai-resume-activation">Reprendre l’activation par MP</button>
+          <button type="button" class="btn btn-sm btn-link wai-import-credential">Importer un accès fourni par l’administrateur</button>
+        </div>
         <div class="wai-held-queue" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
@@ -2463,6 +2559,8 @@
         <span><span class="wai-client-version">${CLIENT_VERSION}</span> · <span class="wai-api-version">API —</span></span>
       </div>`;
     document.body.append(panel);
+    panel.querySelector('.wai-resume-activation').addEventListener('click', () => activateWai());
+    panel.querySelector('.wai-import-credential').addEventListener('click', configureWaiAccess);
     const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));
     const evolutionExpanded = Boolean(await GM.getValue(EVOLUTION_EXPANDED_KEY, false));
     panel.classList.toggle('wai-panel-collapsed', collapsed);
@@ -2594,10 +2692,11 @@
         color:var(--text-muted); background:transparent; border:0; border-radius:var(--radius-sm); cursor:pointer; opacity:.55; }
       .wai-collapse:hover { color:var(--text); background:var(--surface); opacity:1; }
       .wai-panel-body { padding:.55rem .6rem; font-size:.8rem; line-height:1.4; }
-      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message) { display:none; }
+      .wai-onboarding .wai-panel-body > :not(.wai-onboarding-message):not(.wai-onboarding-actions) { display:none; }
       .wai-onboarding .wai-last-sync { display:none; }
       .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
       .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+      .wai-onboarding-actions button { width:100%; margin-top:.5rem; white-space:normal; font-size:.75rem; }
       .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
@@ -2797,6 +2896,7 @@
       if (accessPaused && !await resumeWaiAccess()) return;
       if (!sessionIdentityValid()) return;
       await credentialToken();
+      await resolvePlayerName(current);
       const state = await loadState(current.id);
       if (state.reportAckVersion !== REPORT_ACK_VERSION) {
         state.reportAckVersion = REPORT_ACK_VERSION;
@@ -2836,6 +2936,7 @@
         document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      await retryActivationCleanup(current);
       const context = { ...collectionContext };
       const generation = accessGeneration;
       if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
@@ -2886,7 +2987,7 @@
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      if (error?.code === 'auth' && !await credentialPromise) {
+      if (await needsAutomaticActivation(error)) {
         await startAutomaticActivation();
       } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
     } finally {
@@ -2895,12 +2996,10 @@
   }
 
   sourcePlayer = accountFrom(document);
-  GM.registerMenuCommand?.('Configurer l’accès WAI', configureWaiAccess);
-  GM.registerMenuCommand?.('Activer WAI via un message privé', activateWai);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
-  await collect();
+  if (!await resumePendingActivation()) await collect();
   if (sessionIdentityValid()) {
     renderArmyComposition();
     await decorateReportAcks();

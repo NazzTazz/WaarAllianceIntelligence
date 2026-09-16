@@ -95,8 +95,9 @@ Les erreurs API ne consignent que leur type et l'identifiant de requête.
 
 ## Parcours joueur
 
-L'onboarding démarre sans clic si le credential est absent. Un credential déjà
-présent et refusé n'est pas remplacé automatiquement ; les refus d'alliance et
+L'onboarding démarre sans clic si le credential est absent ou si le credential
+global historique reçoit 401 ou `forbidden_scope`. Un credential individuel
+refusé n'est pas remplacé automatiquement ; les refus d'alliance et
 vérifications en attente reprennent sans nouveau MP.
 Depuis RC26, une attente d'appartenance après confirmation reste en
 « Configuration » avec cinq reprises espacées de 30 secondes. Le candidat
@@ -113,8 +114,10 @@ leur message dans la boîte ; une réponse de refus n'est pas une panne API.
 Les textes sont pour l'instant standard, leur personnalisation sera traitée séparément.
 Une seule tentative automatique est lancée par page. Les échecs sont conservés
 dans GM pendant une minute (cinq minutes pour un refus) pour éviter les relances
-à chaque navigation. Le menu « Activer WAI via un message privé » permet une reprise
-manuelle immédiate.
+à chaque navigation. Le bouton « Reprendre l’activation par MP » du panneau WAI
+permet une reprise manuelle immédiate. Aucun menu du gestionnaire de userscripts
+n'est enregistré. Une navigation reprend automatiquement le candidat en attente,
+y compris après confirmation, sous les mêmes contrôles serveur.
 
 Un challenge `failed` ou `expired`, conservé localement ou renvoyé par le serveur,
 est remplacé automatiquement une seule fois par tentative. Un envoi `uncertain`
@@ -131,12 +134,16 @@ visible, jusqu'au TTL. Il examine vingt discussions et trente messages/discussio
 du HTML initial ; aucun historique AJAX n'est chargé. Auteur ID exact, challenge,
 expiration et corps strict requis ; citations, liens et transferts refusés.
 
-Si le MP manque dans cette fenêtre, reprendre via le menu et saisir le code dans
+Si le MP manque dans cette fenêtre, reprendre via le bouton WAI et saisir le code dans
 le dialogue. Après trois échecs de lecture, le parcours automatique affiche un message ;
 la saisie reste disponible dans le parcours manuel. Le GET de la boîte peut modifier les
-compteurs de lecture selon le jeu ; aucune suppression, sortie de discussion ou
-soumission de formulaire n'est effectuée par le lecteur. Le menu « Configurer
-l’accès WAI » reste disponible pour le token fourni par l'opérateur.
+compteurs de lecture selon le jeu. Après register accepté et sauvegarde du credential,
+un nettoyage séparé relit le MP exact et utilise l'action Waar « Quitter cette
+discussion » côté joueur. Le compte bot n'est jamais utilisé pour le nettoyage.
+Une discussion ambiguë, contenant plusieurs messages ou un lien inattendu reste
+intacte. La copie WaarTools est conservée. Une panne de nettoyage conserve l'accès
+et autorise une nouvelle tentative après navigation et register réussi.
+Le bouton d'import du panneau reste disponible pour le token fourni par l'opérateur.
 
 Le profil public prouve l'alliance à la demande et à la confirmation. Une absence
 d'indicateur n'est jamais assimilée à un joueur solo. Un changement d'alliance ou
