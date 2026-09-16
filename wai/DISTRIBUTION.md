@@ -54,6 +54,13 @@ GM restent conservées, sans réattribution à une nouvelle alliance. La procéd
 et les précautions de rollback sont dans
 [MEMBERSHIP.md](../ops/wai/MEMBERSHIP.md).
 
+RC26 corrige la finalisation de l'activation MP avec cette API : une réponse
+`membership_pending` lors de la confirmation ou du register final attend
+30 secondes, au maximum cinq reprises. Après confirmation, le candidat confirmé
+reste reprenable dans GM sans mémoriser le code MP ni renvoyer un message.
+Le register serveur reste obligatoire avant d'enregistrer le credential du joueur.
+Ce correctif du client fonctionne avec l'API RC25 déjà déployée.
+
 Avant la première publication, créer l'enregistrement DNS
 `static.waar-tools.fr` vers le VPS puis relancer **Deploy WAI candidate** avec
 `finalize_candidate=true`. La racine du domaine répond volontairement `404` :

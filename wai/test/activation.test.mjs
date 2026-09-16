@@ -65,9 +65,12 @@ test('refus automatique : candidat séparé, credential actif conservé et aucun
   assert.deepEqual(alerts, ['Refus fixture']);
 });
 
-function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false, requestStates = [] } = {}) {
+function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false, requestStates = [], registrationErrors = [], confirmErrors = [], manual = false, duringWait } = {}) {
   const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', pretendToBeVisual: true });
-  const store = new Map([['credential', 'a'.repeat(64)]]), calls = [], states = [];
+  const store = new Map([['credential', 'a'.repeat(64)]]), calls = [], states = [], waits = [], alerts = [];
+  let registrations = 0;
+  dom.window.HTMLDialogElement.prototype.showModal = function() {};
+  dom.window.HTMLDialogElement.prototype.close = function() {};
   const pending = { challenge_id: '1'.repeat(32), bot_player_id: 900099, expires_at: new Date(Date.now()+600000).toISOString(), state: 'sent' };
   let reloads = 0, playerId = 900001;
   Object.defineProperty(dom.window.document, 'hidden', { get: () => hidden });
@@ -75,31 +78,120 @@ function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden =
   const c = vm.createContext({
     crypto: webcrypto, URL, AbortSignal, DOMParser: dom.window.DOMParser,
     document: dom.window.document, location: { origin: 'https://waar.me' },
-    navigator: { locks: { request: async (_key, options, callback) => { assert.equal(options.ifAvailable, undefined); beforeLock?.(store); return callback({}); } } },
+    navigator: { locks: { request: async (_key, options, callback) => { assert.equal(options.ifAvailable, manual ? true : undefined); beforeLock?.(store); return callback({}); } } },
     accountFrom: () => ({ id: playerId }), accessAlliance: async () => ({ id: null }),
     configuringAccess: false, accessPaused: false, waiStatus: null, CREDENTIAL_KEY: 'credential', CLIENT_VERSION: 'fixture',
     renderWaiPanel: model => states.push(model.connection),
-    window: { alert: () => assert.fail('No alert during automatic activation'), location: { reload: () => reloads++ }, setTimeout: () => assert.fail('Proof should be read immediately') },
+    window: { alert: message => { if (!manual) assert.fail('No alert during automatic activation'); alerts.push(message); }, location: { reload: () => reloads++ }, setTimeout: (callback, ms) => {
+      assert.equal(ms, 30000); waits.push(ms); duringWait?.({ store, dom, context: c }); callback();
+    } },
     fetch: async () => {
       if (changeAccount) playerId = 900002;
       return { ok: true, url: 'https://waar.me/messages', text: async () => message({ content: proof.replaceAll('\n', '<br>') }) };
     },
-    registerInstallation: async () => ({ source_player_id: 900001, alliance_key: 'solo:900001' }),
+    registerInstallation: async () => {
+      registrations++;
+      const error = registrationErrors.shift();
+      if (error) throw Object.assign(new Error('Configuration'), error);
+      return { source_player_id: 900001, alliance_key: 'solo:900001' };
+    },
     GM: {
       getValue: async (k, fallback) => store.get(k) ?? fallback,
       setValue: async (k, value) => store.set(k, value), deleteValue: async k => store.delete(k),
       xmlHttpRequest: options => {
         calls.push(options);
-        assert.equal(dom.window.document.querySelector('dialog'), null);
-        assert.equal(states.at(-1).status, 'configuring');
+        if (!manual) {
+          assert.equal(dom.window.document.querySelector('dialog'), null);
+          assert.equal(states.at(-1).status, 'configuring');
+        }
+        const error = options.url.endsWith('/confirm') && confirmErrors.shift();
+        if (error) { options.onload({ status: error.status, responseText: JSON.stringify({ error }) }); return; }
         const data = options.url.endsWith('/request') ? {...pending,state:requestStates.shift() ?? pending.state} : { ok: true, source_player_id: 900001, alliance_key: 'solo:900001' };
         options.onload({ status: refusal ? 403 : 200, responseText: JSON.stringify(refusal ? {error:refusal} : {ok:true,...data}) });
       }
     }
   });
-  vm.runInContext(source+'\nglobalThis.run=()=>activateWai({automatic:true});',c);
-  return { run: c.run, store, calls, states, reloads: () => reloads, show: () => { hidden = false; dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')); }, close: () => dom.window.close() };
+  vm.runInContext(source+'\nglobalThis.run=()=>activateWai({automatic:'+!manual+'});',c);
+  return { run: c.run, store, calls, states, waits, alerts, registrations: () => registrations, reloads: () => reloads, show: () => { hidden = false; dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')); }, close: () => dom.window.close() };
 }
+
+const membershipPending = { status: 503, code: 'configuration', serverCode: 'membership_pending' };
+for (const manual of [false, true]) {
+  test(`post-confirmation membership wait completes without another MP or confirmation (manual=${manual})`, async () => {
+    const f = automaticFixture({ manual, registrationErrors: [membershipPending] });
+    try {
+      await f.run();
+      assert.deepEqual(f.calls.map(call => call.url.split('/').at(-1)), ['request','confirm']);
+      assert.equal(f.registrations(), 2);
+      assert.deepEqual(f.waits, [30000]);
+      assert.deepEqual(f.alerts, []);
+      assert.equal(f.reloads(), 1);
+      assert.notEqual(f.store.get('credential:900001'), 'a'.repeat(64));
+      assert.equal(f.store.has('waar-alliance-intel:activation:v1:900001'), false);
+    } finally { f.close(); }
+  });
+}
+
+test('confirmation retries the same proof after shared-worker contention', async () => {
+  const f = automaticFixture({ confirmErrors: [{status:503,code:'membership_pending',message:'Configuration'}] });
+  try {
+    await f.run();
+    assert.deepEqual(f.calls.map(call => call.url.split('/').at(-1)), ['request','confirm','confirm']);
+    assert.equal(f.calls[1].data, f.calls[2].data);
+    assert.equal(f.reloads(), 1);
+    assert.deepEqual(f.waits, [30000]);
+  } finally { f.close(); }
+});
+
+test('closing a pending finalization preserves the confirmed candidate, resumable after MP expiry', async () => {
+  const f = automaticFixture({ manual: true, registrationErrors: [membershipPending], duringWait: ({dom}) => dom.window.document.querySelector('dialog button').click() });
+  try {
+    await f.run();
+    assert.equal(f.reloads(), 0);
+    assert.equal(f.store.has('credential:900001'), false);
+    const pending = f.store.get('waar-alliance-intel:activation:v1:900001');
+    assert.equal(pending.confirmed.source_player_id, 900001);
+    assert.ok(!JSON.stringify(pending).includes('"code"'));
+    pending.challenge.expires_at = new Date(0).toISOString();
+    await f.run();
+    assert.deepEqual(f.calls.map(call => call.url.split('/').at(-1)), ['request','confirm']);
+    assert.equal(f.store.get('credential:900001'), pending.candidate);
+    assert.equal(f.reloads(), 1);
+  } finally { f.close(); }
+});
+
+test('membership wait is bounded and preserves the previous credential and confirmed candidate', async () => {
+  const f = automaticFixture({ manual: true, registrationErrors: Array(6).fill(membershipPending) });
+  try {
+    await f.run();
+    assert.equal(f.registrations(), 6); assert.equal(f.waits.length, 5);
+    assert.equal(f.reloads(), 0); assert.deepEqual(f.alerts, []);
+    assert.equal(f.store.get('credential'), 'a'.repeat(64));
+    assert.equal(f.store.has('credential:900001'), false);
+    assert.ok(f.store.get('waar-alliance-intel:activation:v1:900001').confirmed);
+    assert.equal(f.states.at(-1).status, 'configuration_error');
+  } finally { f.close(); }
+});
+
+test('revocation during finalization is terminal and never commits the candidate', async () => {
+  const f = automaticFixture({ registrationErrors: [{status:401,code:'auth'}] });
+  try {
+    await f.run();
+    assert.equal(f.registrations(), 1); assert.equal(f.waits.length, 0);
+    assert.equal(f.store.has('credential:900001'), false);
+    assert.equal(f.states.at(-1).status, 'auth_required');
+  } finally { f.close(); }
+});
+
+test('account change during membership wait never commits the former player credential', async () => {
+  const f = automaticFixture({ registrationErrors: [membershipPending], duringWait: ({context}) => { context.accountFrom = () => ({id:900002}); } });
+  try {
+    await f.run();
+    assert.equal(f.registrations(), 1); assert.equal(f.reloads(), 0);
+    assert.equal(f.store.has('credential:900001'), false);
+    assert.equal(f.store.has('credential:900002'), false);
+  } finally { f.close(); }
+});
 
 test('automatic MP proof commits a verified solo credential without dialog or player action', async () => {
   const f = automaticFixture();

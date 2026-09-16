@@ -98,6 +98,13 @@ Les erreurs API ne consignent que leur type et l'identifiant de requête.
 L'onboarding démarre sans clic si le credential est absent. Un credential déjà
 présent et refusé n'est pas remplacé automatiquement ; les refus d'alliance et
 vérifications en attente reprennent sans nouveau MP.
+Depuis RC26, une attente d'appartenance après confirmation reste en
+« Configuration » avec cinq reprises espacées de 30 secondes. Le candidat
+confirmé est conservé localement pour terminer le register sans nouvelle
+confirmation ni nouveau MP, y compris après fermeture ou expiration du code.
+Ce marqueur local n'accorde aucun accès : le serveur revalide toujours le
+credential avant son enregistrement définitif. Révocation et changement de
+compte interrompent la finalisation.
 Un credential
 historique accepté ne déclenche aucun MP. Pendant le parcours automatique, la boîte
 WAI affiche « Configuration » avec un indicateur animé, sans dialogue ni alerte.
