@@ -13,6 +13,52 @@ const sha256 = createHash('sha256').update(source).digest('hex');
 const descriptor = { id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
+for (const staleResult of ['before', 'after', 'error']) {
+  test(`admin navigation ignores stale player response (${staleResult})`, async () => {
+    const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+    const { window } = dom;
+    const root = window.document.querySelector('main');
+    const controller = new window.AbortController();
+    const reads = [], writes = [];
+    window.confirm = () => true;
+    window.prompt = () => '';
+    const module = window.eval(source.replace('export default module;', 'module;'));
+    const cleanup = await module.mount({
+      contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
+      getProof: async () => ({ playerId: 900001, role: 'maintainer' }),
+      request: (operation, options) => {
+        if (operation === 'mutate') { writes.push(options.body); return Promise.resolve({ ok: true }); }
+        return new Promise((resolve, reject) => reads.push({ query: options.query, resolve, reject }));
+      }
+    });
+    try {
+      root.querySelector('.wai-admin-poc-toggle').click();
+      root.querySelector('[data-section="alliances"]').click();
+      assert.equal(reads.length, 2, 'navigation starts its own request immediately');
+      assert.equal(reads[0].query.section, 'players');
+      assert.equal(reads[1].query.section, 'alliances');
+      const response = (section, item) => ({ section, counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, items: [item], next_cursor: null });
+      const stale = () => staleResult === 'error'
+        ? reads[0].reject(new Error('Obsolete request failed'))
+        : reads[0].resolve(response('players', { player_id: '123', player_name: 'Old player', blocked: false, version: '0' }));
+      if (staleResult === 'before') {
+        stale(); await tick();
+        assert.equal(root.querySelector('.wai-admin-row'), null);
+      }
+      reads[1].resolve(response('alliances', { alliance_id: '456', alliance_name: 'Current alliance', blocked: false, version: '0' }));
+      await tick();
+      if (staleResult !== 'before') { stale(); await tick(); }
+      assert.match(root.querySelector('.wai-admin-content').textContent, /Current alliance/);
+      assert.doesNotMatch(root.textContent, /Old player|Obsolete request failed/);
+      root.querySelector('.wai-admin-row button').click();
+      await tick();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].action, 'alliance_access');
+      assert.equal(writes[0].target_id, 456);
+    } finally { controller.abort(); cleanup(); window.close(); }
+  });
+}
+
 function harness() {
   const dom = new JSDOM('<aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
   const { window } = dom;
