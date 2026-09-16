@@ -10,7 +10,9 @@ ordre explicite :
 3. `collectors.js` — lecture des pages et création des événements ;
 4. `storage-client.js` — file persistante et appels des API WAI ;
 5. `ui.js` — enrichissement DOM, panneau et graphiques ;
-6. `application.js` — orchestration, flush et cycle de collecte.
+6. `admin-module.js` — vue minimale du module d’administration POC ;
+7. `module-manager.js` — découverte serveur, compatibilité et cycle de vie ;
+8. `application.js` — orchestration, flush et cycle de collecte.
 
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été

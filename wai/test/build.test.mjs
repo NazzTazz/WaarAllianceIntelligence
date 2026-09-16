@@ -7,7 +7,7 @@ import test from 'node:test';
 const root = path.resolve(import.meta.dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const generated = () => {
-  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'application.js'];
+  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'admin-module.js', 'module-manager.js', 'application.js'];
   const source = fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
   return read('src/userscript.meta.js').trimEnd() + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
 };
@@ -26,6 +26,8 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
     ['ui.js', 'function simulationLink'],
+    ['admin-module.js', "id: 'wai-admin'"],
+    ['module-manager.js', 'function refreshAuthorizedModules'],
     ['application.js', 'async function collect'],
   ]);
   for (const [file, marker] of expectations) {

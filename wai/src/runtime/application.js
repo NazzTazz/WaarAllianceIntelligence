@@ -108,6 +108,7 @@
         document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      startWaiModuleManager();
       await retryActivationCleanup(current);
       const context = { ...collectionContext };
       const generation = accessGeneration;
