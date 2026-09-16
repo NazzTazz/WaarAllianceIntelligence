@@ -10,12 +10,12 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.2.1', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
   test(`admin navigation ignores stale player response (${staleResult})`, async () => {
-    const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+    const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"><a class="nav-link active">Journal</a></nav><div id="menu_joueur"></div><article id="native">Waar</article><article id="already-hidden" hidden></article></div><main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
     const { window } = dom;
     const root = window.document.querySelector('main');
     const controller = new window.AbortController();
@@ -33,7 +33,7 @@ for (const staleResult of ['before', 'after', 'error']) {
     });
     try {
       root.querySelector('.wai-admin-poc-toggle').click();
-      root.querySelector('[data-section="alliances"]').click();
+      window.document.querySelector('[data-section="alliances"]').click();
       assert.equal(reads.length, 2, 'navigation starts its own request immediately');
       assert.equal(reads[0].query.section, 'players');
       assert.equal(reads[1].query.section, 'alliances');
@@ -43,24 +43,40 @@ for (const staleResult of ['before', 'after', 'error']) {
         : reads[0].resolve(response('players', { player_id: '123', player_name: 'Old player', blocked: false, version: '0' }));
       if (staleResult === 'before') {
         stale(); await tick();
-        assert.equal(root.querySelector('.wai-admin-row'), null);
+        assert.equal(window.document.querySelector('.wai-admin-row'), null);
       }
       reads[1].resolve(response('alliances', { alliance_id: '456', alliance_name: 'Current alliance', blocked: false, version: '0' }));
       await tick();
       if (staleResult !== 'before') { stale(); await tick(); }
-      assert.match(root.querySelector('.wai-admin-content').textContent, /Current alliance/);
-      assert.doesNotMatch(root.textContent, /Old player|Obsolete request failed/);
-      root.querySelector('.wai-admin-row button').click();
+      assert.match(window.document.querySelector('.wai-admin-content').textContent, /Current alliance/);
+      assert.doesNotMatch(window.document.body.textContent, /Old player|Obsolete request failed/);
+      window.document.querySelector('.wai-admin-row button').click();
       await tick();
       assert.equal(writes.length, 1);
       assert.equal(writes[0].action, 'alliance_access');
       assert.equal(writes[0].target_id, 456);
+      const view=window.document.querySelector('.wai-admin-view');
+      assert.equal(view.parentElement.id, 'contenu_connecte');
+      assert.equal(root.querySelector('.wai-admin-view'), null);
+      assert.equal(window.document.querySelector('#native').hidden, true);
+      window.document.querySelector('.wai-admin-back').click();
+      assert.equal(view.isConnected, false);
+      assert.equal(window.document.querySelector('#native').hidden, false);
+      assert.equal(window.document.querySelector('#already-hidden').hidden, true);
+      root.querySelector('.wai-admin-poc-toggle').click();
+      window.document.dispatchEvent(new window.Event('wai:content-view-opening'));
+      assert.equal(view.isConnected, false);
+      assert.equal(window.document.querySelector('#native').hidden, false);
+      root.querySelector('.wai-admin-poc-toggle').click();
+      controller.abort();
+      assert.equal(view.isConnected, false);
+      assert.equal(window.document.querySelector('#native').hidden, false);
     } finally { controller.abort(); cleanup(); window.close(); }
   });
 }
 
 function harness() {
-  const dom = new JSDOM('<aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+  const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><article>Waar</article></div><aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
   const { window } = dom;
   let player = { id: 900001 };
   let resolveCredential = async () => 'a'.repeat(64);
@@ -123,7 +139,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.2.0/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.2.1/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
