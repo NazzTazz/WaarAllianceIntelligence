@@ -138,6 +138,16 @@ conservés. De nouveaux lots sûrs peuvent passer devant eux. Le panneau indique
 les contributions retenues ; une file pleine suspend la nouvelle collecte, sans
 suppression. Web Locks coordonne enqueue/flush entre onglets.
 
+Depuis rc.29, les anciens lots sans contexte (ou sans révision, mais portant
+le même joueur et la même alliance) peuvent être repris depuis le panneau.
+Le joueur confirme explicitement l'absence de changement d'alliance depuis
+leur collecte. Après vérification de l'accès courant, WAI sauvegarde ces lots
+dans GM sous une clé `:legacy-backup:<timestamp>`, puis leur associe le contexte
+confirmé. Un échec de sauvegarde interdit la reprise. Un échec réseau conserve
+la file pour retry ; seul l'ACK permet son retrait. La sauvegarde locale reste
+disponible après l'envoi. Aucun lot marqué en quarantaine par le serveur,
+portant une révision connue ou un autre joueur/alliance n'est repris ainsi.
+
 La revue opérateur vérifie l'origine et choisit un traitement explicite.
 Cette tranche n'ajoute pas d'import historique automatisé : **ne pas modifier
 leur contexte pour les réémettre sous la nouvelle alliance**. Conserver les

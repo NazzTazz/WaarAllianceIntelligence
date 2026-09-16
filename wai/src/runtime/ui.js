@@ -1291,7 +1291,8 @@
     notice.hidden = !onboarding || connection === 'configuring';
     const heldNotice = panel.querySelector('.wai-held-queue');
     heldNotice.hidden = !heldQueueCount;
-    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s) après un changement de contexte. Contactez l’administrateur pour leur traitement.` : '';
+    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s). ${legacyQueueCount ? `${legacyQueueCount} ancienne(s) contribution(s) attendent une confirmation après mise à jour.` : 'Le contexte de collecte doit être vérifié par l’administrateur.'}` : '';
+    panel.querySelector('.wai-recover-queue').hidden = !legacyQueueCount || accessPaused;
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -1390,6 +1391,7 @@
           <button type="button" class="btn btn-sm btn-link wai-import-credential">Importer un accès fourni par l’administrateur</button>
         </div>
         <div class="wai-held-queue" role="status" hidden></div>
+        <button type="button" class="btn btn-sm btn-outline-primary wai-recover-queue" hidden>Reprendre les anciennes contributions</button>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -1449,6 +1451,23 @@
           open();
         }
       });
+    });
+    const recover = panel.querySelector('.wai-recover-queue');
+    recover.addEventListener('click', async () => {
+      recover.disabled = true;
+      try {
+        const player = accountFrom(document), alliance = sourceAlliance;
+        if (!player || !alliance) throw new Error('Attendez la reconnexion WAI.');
+        if (await recoverLegacyQueue(player, alliance)) {
+          await flush(player, alliance);
+          await refreshWaiStatus();
+        }
+      } catch (error) {
+        window.alert(`${error?.message || 'Envoi indisponible.'} Les contributions restent conservées localement ; WAI réessaiera l’envoi.`);
+      } finally {
+        recover.disabled = false;
+        renderWaiPanel();
+      }
     });
     renderWaiPanel(waiStatus || { connection: { status: 'connecting' } });
   }

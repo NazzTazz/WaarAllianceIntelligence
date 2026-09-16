@@ -2,9 +2,10 @@
     await queueLock(player.id, async () => {
       await ensureRegistered(player, alliance);
       const queue = await loadQueue(player.id);
-      if (!queue.length) { heldQueueCount = 0; return; }
+      if (!queue.length) { heldQueueCount = 0; legacyQueueCount = 0; return; }
       const selected = queue.filter(item => !item.quarantined && sameCollectionContext(item.collection_context, collectionContext)).slice(0, 500);
       heldQueueCount = queue.filter(item => item.quarantined || !sameCollectionContext(item.collection_context, collectionContext)).length;
+      legacyQueueCount = queue.filter(item => legacyQueueItem(item, collectionContext)).length;
       if (!selected.length) return;
       const batch = selected.map(item => item.event);
       let response;
