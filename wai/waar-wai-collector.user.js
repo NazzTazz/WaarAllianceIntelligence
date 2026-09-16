@@ -24,7 +24,6 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-  const MODULE_PROOF_API_URL = 'https://api.waar-tools.fr/v1/modules/wai-admin/poc';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
   const CLIENT_VERSION = '3.0.0-rc.28';
   const MODULE_HOST_CONTRACT_VERSION = 1;
@@ -2704,11 +2703,6 @@
       .wai-onboarding-actions button { width:100%; margin-top:.5rem; white-space:normal; font-size:.75rem; }
       .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-module-root { margin-top:.62rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
-      .wai-admin-poc { display:grid; gap:.45rem; }
-      .wai-admin-poc-toggle { width:100%; }
-      .wai-admin-poc-view { display:grid; gap:.18rem; padding:.5rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface-muted); }
-      .wai-admin-poc-view[hidden] { display:none; }
-      .wai-admin-poc-view span,.wai-admin-poc-view small { color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2837,261 +2831,165 @@
     document.head.append(style);
   }
 
-  const WAI_ADMIN_MODULE = Object.freeze({
-    id: 'wai-admin',
-    version: '0.1.0-poc.1',
-    hostContractVersion: 1,
-    async mount(host) {
-      if (host.contractVersion !== 1 || !(host.root instanceof HTMLElement)
-        || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function') {
-        throw new Error('Contrat hôte WAI incompatible');
-      }
-      const proof = await host.getProof();
-      if (proof.playerId !== host.playerId || proof.role !== host.role) throw new Error('Preuve serveur WAI incohérente');
-      const roleLabel = proof.role === 'maintainer' ? 'Mainteneur' : 'Administrateur';
-      const section = document.createElement('section');
-      section.className = 'wai-admin-poc';
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.className = 'btn btn-sm btn-primary wai-admin-poc-toggle';
-      toggle.setAttribute('aria-expanded', 'false');
-      toggle.textContent = 'Admin WAI';
-      const view = document.createElement('div');
-      view.className = 'wai-admin-poc-view';
-      view.hidden = true;
-      const title = document.createElement('strong');
-      title.textContent = 'Module d’administration';
-      const identity = document.createElement('span');
-      identity.textContent = `${roleLabel} · joueur ${proof.playerId}`;
-      const version = document.createElement('small');
-      version.textContent = `POC ${WAI_ADMIN_MODULE.version} · contrat hôte v${host.contractVersion}`;
-      const heartbeat = document.createElement('small');
-      heartbeat.className = 'wai-admin-poc-heartbeat';
-      const updateHeartbeat = () => { heartbeat.textContent = `Cycle actif · ${new Date().toLocaleTimeString('fr-FR')}`; };
-      updateHeartbeat();
-      view.append(title, identity, version, heartbeat);
-      section.append(toggle, view);
-      host.root.replaceChildren(section);
-
-      const onToggle = () => {
-        view.hidden = !view.hidden;
-        toggle.setAttribute('aria-expanded', String(!view.hidden));
-      };
-      toggle.addEventListener('click', onToggle);
-      const timer = window.setInterval(updateHeartbeat, 1000);
-      let cleaned = false;
-      const cleanup = () => {
-        if (cleaned) return;
-        cleaned = true;
-        window.clearInterval(timer);
-        toggle.removeEventListener('click', onToggle);
-        host.root.replaceChildren();
-      };
-      host.signal.addEventListener('abort', cleanup, { once: true });
-      return cleanup;
-    }
-  });
-
   let activeWaiModule = null;
-  let moduleDiscoveryRequest = null;
+  let pendingWaiModule = null;
   let moduleDiscoveryGeneration = 0;
   let moduleRefreshTimer = null;
-  let pendingWaiModule = null;
-
-  function moduleRegistry() {
-    return new Map([[WAI_ADMIN_MODULE.id, WAI_ADMIN_MODULE]]);
-  }
 
   function deactivateWaiModules() {
     moduleDiscoveryGeneration++;
-    moduleDiscoveryRequest?.abort?.();
-    moduleDiscoveryRequest = null;
     pendingWaiModule?.controller.abort();
-    pendingWaiModule?.root.remove();
+    pendingWaiModule?.root?.remove();
     pendingWaiModule = null;
     if (!activeWaiModule) return;
     activeWaiModule.controller.abort();
-    try { activeWaiModule.cleanup?.(); } catch (error) { console.warn('[WAI modules] nettoyage incomplet', error); }
+    try { activeWaiModule.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
     activeWaiModule.root.remove();
     activeWaiModule = null;
   }
 
-  function discoverAuthorizedModules(token) {
+  // Only paths constructed here may carry a credential. Discovery never supplies a URL.
+  function moduleRequest(path, token, signal) {
     return new Promise((resolve, reject) => {
-      const expectedUrl = new URL(MODULE_DISCOVERY_API_URL);
-      const request = GM.xmlHttpRequest({
-        method: 'GET',
-        url: expectedUrl.href,
-        headers: { Authorization: `Bearer ${token}` },
-        anonymous: true,
-        redirect: 'error',
-        timeout: 15000,
-        onload: response => {
-          if (response.finalUrl) {
-            const finalUrl = new URL(response.finalUrl);
-            if (finalUrl.origin !== expectedUrl.origin || finalUrl.pathname !== expectedUrl.pathname) {
-              reject(new Error('Redirection de découverte WAI refusée'));
-              return;
-            }
-          }
-          if (response.status === 401 || response.status === 403) {
-            resolve({ ok: true, schema_version: 1, host_contract_version: MODULE_HOST_CONTRACT_VERSION, modules: [] });
-            return;
-          }
-          if (response.status !== 200) {
-            reject(new Error(`Découverte des modules WAI : HTTP ${response.status}`));
-            return;
-          }
-          try { resolve(JSON.parse(response.responseText)); }
-          catch (_) { reject(new Error('Réponse de découverte des modules WAI invalide')); }
-        },
-        onerror: () => reject(new Error('Découverte des modules WAI indisponible')),
-        ontimeout: () => reject(new Error('Délai de découverte des modules WAI dépassé')),
-        onabort: () => reject(Object.assign(new Error('Découverte des modules WAI annulée'), { code: 'aborted' }))
-      });
-      moduleDiscoveryRequest = request;
-    });
-  }
-
-  function authorizedModuleDescriptor(discovery) {
-    if (!discovery?.ok || discovery.schema_version !== 1 || !Array.isArray(discovery.modules)) {
-      throw new Error('Contrat de découverte des modules WAI invalide');
-    }
-    if (discovery.host_contract_version !== MODULE_HOST_CONTRACT_VERSION || discovery.modules.length > 1) {
-      throw new Error('Version du gestionnaire de modules WAI incompatible');
-    }
-    if (!discovery.modules.length) return null;
-    const descriptor = discovery.modules[0];
-    const module = moduleRegistry().get(descriptor?.id);
-    if (!module || descriptor.version !== module.version || descriptor.host_contract_version !== module.hostContractVersion) {
-      throw new Error('Module WAI inconnu ou incompatible');
-    }
-    if (!['administrator', 'maintainer'].includes(descriptor.role)) {
-      throw new Error('Rôle de module WAI invalide');
-    }
-    return { descriptor, module };
-  }
-
-  function requestModuleProof(token, signal) {
-    return new Promise((resolve, reject) => {
-      const expectedUrl = new URL(MODULE_PROOF_API_URL);
+      const expected = new URL(MODULE_DISCOVERY_API_URL + path);
+      let request;
       let settled = false;
-      let abort = () => {};
-      const finish = operation => value => {
+      const finish = (operation, value) => {
         if (settled) return;
         settled = true;
         signal.removeEventListener('abort', abort);
         operation(value);
       };
-      const succeed = finish(resolve);
-      const fail = finish(reject);
-      const request = GM.xmlHttpRequest({
-        method: 'GET',
-        url: expectedUrl.href,
-        headers: { Authorization: `Bearer ${token}` },
-        anonymous: true,
-        redirect: 'error',
-        timeout: 15000,
-        onload: response => {
-          if (response.finalUrl) {
-            const finalUrl = new URL(response.finalUrl);
-            if (finalUrl.origin !== expectedUrl.origin || finalUrl.pathname !== expectedUrl.pathname) {
-              fail(new Error('Redirection du module WAI refusée'));
-              return;
-            }
-          }
-          if (response.status === 401 || response.status === 403) {
-            fail(Object.assign(new Error('Module WAI non autorisé'), { code: 'module_forbidden' }));
-            return;
-          }
-          if (response.status !== 200) {
-            fail(new Error(`Preuve du module WAI : HTTP ${response.status}`));
-            return;
-          }
-          try {
-            const body = JSON.parse(response.responseText);
-            if (!body?.ok || body.module !== WAI_ADMIN_MODULE.id || body.module_version !== WAI_ADMIN_MODULE.version
-              || body.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
-              || !Number.isSafeInteger(body.player_id) || !['administrator', 'maintainer'].includes(body.role)) {
-              throw new Error('Contrat de preuve du module WAI invalide');
-            }
-            succeed(Object.freeze({ playerId: body.player_id, role: body.role }));
-          } catch (error) { fail(error); }
-        },
-        onerror: () => fail(new Error('Preuve du module WAI indisponible')),
-        ontimeout: () => fail(new Error('Délai de preuve du module WAI dépassé')),
-        onabort: () => fail(Object.assign(new Error('Preuve du module WAI annulée'), { code: 'aborted' }))
-      });
-      abort = () => {
+      const abort = () => {
+        finish(reject, new DOMException('Module annulé', 'AbortError'));
         request?.abort?.();
-        fail(Object.assign(new Error('Preuve du module WAI annulée'), { code: 'aborted' }));
       };
+      if (signal.aborted) { abort(); return; }
       signal.addEventListener('abort', abort, { once: true });
-      if (signal.aborted) abort();
+      request = GM.xmlHttpRequest({
+        method: 'GET', url: expected.href,
+        headers: { Authorization: `Bearer ${token}` },
+        anonymous: true, redirect: 'error', timeout: 15000,
+        onload: response => {
+          if (response.finalUrl !== expected.href) {
+            finish(reject, new Error('Redirection de module refusée'));
+          } else if (response.status !== 200) {
+            finish(reject, new Error(`Module indisponible : HTTP ${response.status}`));
+          } else if (typeof response.responseText !== 'string' || response.responseText.length > 262144) {
+            finish(reject, new Error('Réponse de module trop volumineuse ou invalide'));
+          } else {
+            finish(resolve, response);
+          }
+        },
+        onerror: () => finish(reject, new Error('Transport de module indisponible')),
+        ontimeout: () => finish(reject, new Error('Délai de module dépassé')),
+        onabort: () => finish(reject, new DOMException('Module annulé', 'AbortError'))
+      });
     });
+  }
+
+  function authorizedModuleDescriptor(discovery) {
+    if (!discovery?.ok || discovery.schema_version !== 2
+      || discovery.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+      || !Array.isArray(discovery.modules) || discovery.modules.length > 1) {
+      throw new Error('Contrat de découverte incompatible');
+    }
+    if (!discovery.modules.length) return null;
+    const descriptor = discovery.modules[0];
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor?.id ?? '')
+      || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor?.version ?? '')
+      || descriptor.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+      || !/^[a-f0-9]{64}$/.test(descriptor?.sha256 ?? '')
+      || typeof descriptor.role !== 'string' || descriptor.role.length > 64) {
+      throw new Error('Descripteur de module incompatible');
+    }
+    return descriptor;
+  }
+
+  async function importWaiModule(source, descriptor, signal) {
+    const bytes = new TextEncoder().encode(source);
+    if (bytes.byteLength > 262144) throw new Error('Module trop volumineux');
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (hash !== descriptor.sha256) throw new Error('Intégrité du module invalide');
+    if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+    try {
+      // Native ESM only. A CSP rejection is a failure, never a reason to inject a script.
+      const namespace = await import(url);
+      if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
+      const module = namespace.default;
+      if (module?.id !== descriptor.id || module.version !== descriptor.version
+        || module.hostContractVersion !== MODULE_HOST_CONTRACT_VERSION || typeof module.mount !== 'function') {
+        throw new Error('Exports du module incompatibles');
+      }
+      return module;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   async function refreshAuthorizedModules() {
     const player = accountFrom(document);
-    if (!player?.id || player.id !== sourcePlayer?.id) {
-      deactivateWaiModules();
-      return;
-    }
-    let generation = ++moduleDiscoveryGeneration;
-    moduleDiscoveryRequest?.abort?.();
-    moduleDiscoveryRequest = null;
+    if (!player?.id || player.id !== sourcePlayer?.id) { deactivateWaiModules(); return; }
+    const generation = ++moduleDiscoveryGeneration;
     pendingWaiModule?.controller.abort();
-    pendingWaiModule?.root.remove();
-    pendingWaiModule = null;
-    let pending = null;
+    pendingWaiModule?.root?.remove();
+    const pending = { controller: new AbortController(), root: null };
+    pendingWaiModule = pending;
+    const { signal } = pending.controller;
+    const current = () => !signal.aborted && generation === moduleDiscoveryGeneration
+      && accountFrom(document)?.id === player.id;
     try {
       const token = await credentialToken();
-      const discovery = await discoverAuthorizedModules(token);
-      if (generation !== moduleDiscoveryGeneration || accountFrom(document)?.id !== player.id) return;
-      moduleDiscoveryRequest = null;
-      const authorized = authorizedModuleDescriptor(discovery);
-      if (!authorized) {
-        deactivateWaiModules();
-        return;
+      if (!current()) return;
+      const response = await moduleRequest('', token, signal);
+      if (!current()) return;
+      const descriptor = authorizedModuleDescriptor(JSON.parse(response.responseText));
+      if (!descriptor) { deactivateWaiModules(); return; }
+      if (activeWaiModule?.id === descriptor.id && activeWaiModule.version === descriptor.version
+        && activeWaiModule.sha256 === descriptor.sha256 && activeWaiModule.role === descriptor.role
+        && activeWaiModule.playerId === player.id) return;
+      if (activeWaiModule) {
+        activeWaiModule.controller.abort();
+        try { activeWaiModule.cleanup?.(); } finally { activeWaiModule.root.remove(); activeWaiModule = null; }
       }
-      const { descriptor, module } = authorized;
-      if (activeWaiModule?.id === module.id && activeWaiModule.version === module.version
-        && activeWaiModule.role === descriptor.role && activeWaiModule.playerId === player.id) return;
-      deactivateWaiModules();
-      generation = moduleDiscoveryGeneration;
+      const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
+      if (!current()) return;
+      if (!/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
+        throw new Error('Type de module invalide');
+      }
+      const module = await importWaiModule(code.responseText, descriptor, signal);
+      if (!current()) return;
       const panelBody = document.querySelector('#wai-panel .wai-panel-body');
-      if (!panelBody) throw new Error('Surface WAI indisponible pour le module');
+      if (!panelBody) throw new Error('Surface WAI indisponible');
       const root = document.createElement('div');
+      pending.root = root;
       root.className = 'wai-module-root';
-      root.dataset.waiModule = module.id;
+      root.dataset.waiModule = descriptor.id;
       panelBody.append(root);
-      const controller = new AbortController();
-      pending = { root, controller };
-      pendingWaiModule = pending;
       const cleanup = await module.mount(Object.freeze({
-        contractVersion: MODULE_HOST_CONTRACT_VERSION,
-        root,
-        signal: controller.signal,
-        playerId: player.id,
-        role: descriptor.role,
-        getProof: () => requestModuleProof(token, controller.signal)
+        contractVersion: MODULE_HOST_CONTRACT_VERSION, root, signal,
+        playerId: player.id, role: descriptor.role,
+        getProof: async () => {
+          const proof = JSON.parse((await moduleRequest(`/${descriptor.id}/proof`, token, signal)).responseText);
+          if (!proof?.ok || proof.module !== descriptor.id || proof.module_version !== descriptor.version
+            || proof.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+            || proof.player_id !== player.id || proof.role !== descriptor.role) throw new Error('Preuve de module incompatible');
+          return Object.freeze({ playerId: proof.player_id, role: proof.role });
+        }
       }));
-      if (generation !== moduleDiscoveryGeneration || accountFrom(document)?.id !== player.id) {
-        controller.abort();
-        cleanup?.();
-        root.remove();
-        return;
-      }
-      activeWaiModule = { id: module.id, version: module.version, role: descriptor.role, playerId: player.id, root, controller, cleanup };
-      if (pendingWaiModule === pending) pendingWaiModule = null;
+      if (!current()) { pending.controller.abort(); cleanup?.(); root.remove(); return; }
+      activeWaiModule = { ...descriptor, playerId: player.id, root, controller: pending.controller, cleanup };
     } catch (error) {
-      pending?.controller.abort();
-      pending?.root.remove();
-      if (pendingWaiModule === pending) pendingWaiModule = null;
-      if (generation !== moduleDiscoveryGeneration || error?.code === 'aborted') return;
-      moduleDiscoveryRequest = null;
+      pending.controller.abort();
+      pending.root?.remove();
+      if (generation !== moduleDiscoveryGeneration || error?.name === 'AbortError') return;
       deactivateWaiModules();
-      if (error?.code !== 'auth') console.warn('[WAI modules]', error instanceof Error ? error.message : error);
+      // Never log a downloaded source, credential, or raw transport response.
+      console.warn('[WAI modules] Chargement refusé ou indisponible');
+    } finally {
+      if (pendingWaiModule === pending) pendingWaiModule = null;
     }
   }
 

@@ -1,126 +1,167 @@
-# POC du gestionnaire de modules WAI — tranche 1
+# POC du chargement distant WAI — tranche 1
 
-Statut : décision technique et preuve reproductible de la tranche 1 de l’issue
-[#131](https://github.com/NazzTazz/WaarAllianceIntelligence/issues/131).
-Ce POC ne crée aucun endpoint de mutation administrative. Les contrats métier,
-le stockage des rôles et les écrans complets appartiennent à la tranche 2.
+Statut : reprise technique de la PR #135. **Chargement distant démontré dans
+Chrome 152 / Tampermonkey 5.5.0 le 16 septembre 2026. Firefox non vérifié.**
+La recette métier complète de T1 reste ouverte, notamment le défaut d’identité
+historique décrit plus bas.
 
-## Décision
+## Architecture retenue
 
-Le module `wai-admin` est une source séparée, assemblée de manière reproductible
-dans le userscript WAI commun. Le cœur contient un registre fermé de modules et
-n’active une entrée qu’après `GET /v1/modules`, avec le Bearer de l’installation.
-Le serveur dérive l’identité depuis le hash du credential et ses scopes actifs ;
-aucun ID ou rôle envoyé par le navigateur ne participe à la décision.
+Le userscript commun contient seulement un gestionnaire générique. Il ne contient
+ni registre administratif, ni identifiant de module admin, ni vue, ni styles
+administratifs. Le test du livrable généré vérifie cette séparation.
 
-Pour le POC, l’habilitation serveur vient de
-`WAI_ADMIN_MODULE_ENTITLEMENTS`, au format
-`<player_id>:administrator,<player_id>:maintainer`. La variable est vide par
-défaut. Elle est une bascule opérateur temporaire : la tranche 2 la remplacera
-par les rôles PostgreSQL, leur bootstrap audité et les contrôles de chaque
-endpoint. Un credential actif rattaché à plusieurs joueurs ne reçoit aucun
-module, même si l’un des joueurs figure dans cette variable.
+1. Le cœur appelle `GET /v1/modules` avec le Bearer de l’installation.
+2. Une réponse sans module arrête le parcours : aucun code de module téléchargé
+   ni importé pour un joueur ordinaire.
+3. Pour le descripteur autorisé, le cœur construit
+   `GET /v1/modules/:id/:version/code` sur l’origine API fixe. Le serveur
+   recalcule l’habilitation avant de servir le code JavaScript.
+4. Le cœur vérifie le type MIME, la taille (256 Kio), le SHA-256 annoncé, puis
+   crée un Blob JavaScript et exécute `await import(blobUrl)`.
+5. Il vérifie les exports, puis appelle `mount(host)`. L’URL Blob est révoquée
+   après l’import, y compris en cas d’échec.
+6. Le module obtient une preuve fraîche via `host.getProof()`, puis monte sa vue.
 
-Le code livré et le droit de l’exécuter sont volontairement distincts. Le code
-du module peut être présent dans le userscript ou un cache navigateur ; cela ne
-confère aucune capacité. La découverte et, à partir de la tranche 2, chaque
-lecture ou mutation privilégiée sont autorisées séparément par le serveur.
+Le fichier maintenu `wai/modules/admin.mjs` est un module ES autonome sans
+dépendance ni effet de bord lors de son import. Ses événements, styles et timers
+sont installés par `mount` et retirés par son nettoyage. Il est copié dans
+l’image API par `ops/wai/Dockerfile`, hors du userscript distribué.
 
-## Solutions comparées
+Ce n’est pas un import HTTP public : l’import natif ne sait pas ajouter le Bearer.
+Le téléchargement authentifié reste dans `GM.xmlHttpRequest`, sans cookie
+(`anonymous: true`) et avec `redirect: 'error'`. L’URL finale doit être
+exactement celle construite par le cœur. Aucun secret ne figure dans une URL,
+un Blob, le DOM ou un pont global.
 
-| Mécanisme | Résultat dans le contexte WAI |
-|---|---|
-| `@require` Tampermonkey | Refusé : la ressource est chargée et exécutée avant le userscript, donc avant toute découverte authentifiée. SRI protège l’intégrité mais ne rend pas le chargement conditionnel. |
-| `@resource` puis exécution | Refusé pour le POC : la ressource est préchargée pour tous. Son exécution dynamique demanderait ensuite un import de `blob:`/URL d’extension ou un pont de contexte dont la compatibilité Chrome/Firefox et CSP resterait à prouver. |
-| `import()` depuis l’origine statique | Refusé : l’import est bien conditionnel, mais son chargement dépend du CORS et du contexte d’exécution. Le monde principal subit la CSP de Waar ; le monde isolé d’une extension refuse les scripts externes avec sa CSP. Il introduirait aussi du code exécutable distant hors de l’artefact publié. |
-| Registre fermé assemblé au build | Retenu : même userscript pour tous, origine maîtrisée par la publication WAI, pas de code distant, pas d’`eval`, versions vérifiables et rollback par release. Seul le module désigné par la réponse authentifiée est monté. |
+Le Blob représente les octets du module téléchargé et vérifié ; ce n’est pas un
+interpréteur. Aucun `eval`, `new Function`, élément script injecté,
+`unsafeWindow`, `postMessage` ou assouplissement de CSP n’est utilisé.
+Si l’import natif est refusé par le navigateur, le chargement échoue fermé.
+Il n’existe aucun repli qui modifierait la CSP ou réintroduirait le module
+dans le bundle commun.
 
-Références consultées le 16 septembre 2026 : documentation Tampermonkey sur
-[`@require`](https://www.tampermonkey.net/documentation.php?q=externals),
-[`@sandbox`](https://www.tampermonkey.net/documentation.php?q=sandbox),
-[`@connect`](https://www.tampermonkey.net/documentation.php?q=connect) et
-[`GM.xmlHttpRequest`](https://www.tampermonkey.net/documentation.php?q=GM_xmlhttpRequest),
-documentation MDN de
-[`import()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import),
-et documentation Chrome sur la
-[CSP des content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts#isolated_world).
+## Contrats et frontières
 
-## Contrats versionnés
-
-Le cœur utilise le contrat hôte `1`. Le module POC est
-`wai-admin@0.1.0-poc.1`. La découverte répond sans cache partagé :
+Découverte : schéma `2`, contrat hôte `1`. Descripteur courant :
 
 ```json
 {
-  "ok": true,
-  "schema_version": 1,
+  "id": "wai-admin",
+  "version": "0.1.0-poc.2",
   "host_contract_version": 1,
-  "modules": [
-    {
-      "id": "wai-admin",
-      "version": "0.1.0-poc.1",
-      "host_contract_version": 1,
-      "role": "maintainer"
-    }
-  ]
+  "sha256": "<64 caractères hexadécimaux calculés sur les octets servis>",
+  "role": "maintainer"
 }
 ```
 
-Un joueur ordinaire ou un credential partagé reçoit `modules: []`. Un Bearer
-inconnu ou révoqué reçoit `401`. Une version, un module ou un rôle inconnu est
-refusé côté client et déclenche le démontage de la surface existante.
+L’identifiant, la version et l’empreinte arrivent uniquement après la découverte
+authentifiée. Le client ne suit aucune URL fournie par le descripteur. Le serveur
+sélectionne une ressource connue, sans construire un chemin de fichier depuis
+les paramètres HTTP. Les routes personnalisées sont `private, no-store`.
 
-L’interface remise au module contient uniquement : version du contrat, racine
-DOM dédiée, `AbortSignal`, ID du joueur courant, libellé de rôle et la capacité
-fermée `getProof()`. Cette capacité appelle uniquement
-`GET /v1/modules/wai-admin/poc` ; ce n’est pas un proxy d’URL ou de méthode.
-L’interface ne contient ni Bearer, ni primitive réseau générique, ni stockage GM,
-ni pont vers la page. Le rôle affiché n’est pas une autorisation d’endpoint.
-Le module ne termine son montage qu’après une preuve privilégiée fraîche. Un
-joueur ordinaire, une identité partagée ou une habilitation retirée reçoit `403`
-sur cet endpoint, y compris si le code du module est déjà disponible.
+Le module exporte par défaut `{ id, version, hostContractVersion, mount }`.
+L’hôte expose une racine DOM, un `AbortSignal`, l’identité affichée, le rôle,
+la version de contrat et `getProof()`. Cette capacité appelle seulement
+`GET /v1/modules/:id/proof` ; elle n’expose ni le credential ni une primitive
+réseau générique. Le module ne partage pas la fermeture lexicale du cœur.
 
-## Cycle de vie et révocation
+Le gestionnaire revalide toutes les 30 secondes et au retour au premier plan.
+Une disparition du module, un refus, une erreur réseau ou une incompatibilité
+retire la vue. Les téléchargements en cours sont annulés à la désactivation.
+Un import natif déjà engagé n’est pas annulable : son résultat tardif est ignoré
+et aucun montage n’est effectué. D’où l’obligation d’un module sans effet de bord
+hors `mount`. Un module inchangé reste monté après revalidation, sans nouveau
+téléchargement. Le moteur JavaScript peut conserver le code importé en mémoire ;
+cela ne confère aucun droit sur un endpoint.
 
-Le gestionnaire redécouvre les modules toutes les 30 secondes et au retour au
-premier plan. Il démonte la vue et annule son signal lorsque l’habilitation
-disparaît, que le credential est refusé, que le réseau échoue, que le contrat est
-incompatible ou que le compte change. Les réponses d’une génération ou d’un
-compte antérieur sont ignorées. Un échec du module ne bloque ni la collecte, ni
-les statistiques, ni le simulateur WAI.
+Pour cette tranche, `WAI_ADMIN_MODULE_ENTITLEMENTS` reste une bascule opérateur
+chargée au démarrage. Toute modification nécessite de recréer le processus API ;
+le prochain contrôle client constate ensuite le changement. Le SHA-256 lie la
+découverte au code servi ; ce n’est pas une signature indépendante de l’API.
 
-Les requêtes de découverte utilisent `redirect: "error"`, n’envoient pas les
-cookies de page et vérifient l’URL finale. Le Bearer reste dans l’en-tête des
-deux routes fixes sous `https://api.waar-tools.fr/v1/modules` ; il n’apparaît ni
-dans l’URL, ni dans le DOM, ni dans l’objet hôte du module.
+**Hors de cette correction technique :** le résolveur actuel considère seulement
+les scopes actifs. Un ancien credential partagé avec un scope désormais inactif
+peut donc encore être pris pour une identité individuelle. Sol doit corriger ce
+point en réutilisant la résolution durable de T0.5, avec tests PostgreSQL, avant
+la validation de T1 et toute promotion. Les futures règles de rôles/exclusions,
+le bootstrap et les mutations administratives restent hors de cette reprise.
 
-## Publication et rollback
+## Preuve Chrome et reproduction
 
-`wai/src/runtime/admin-module.js` et `module-manager.js` sont des sources
-maintenues. `npm run build` les assemble avec le cœur et régénère le userscript.
-Le couple module/contrat est donc rattaché au SHA et à la version du userscript.
-Le rollback republie une release antérieure complète ; il ne mélange pas un
-module ancien avec un cœur récent. Aucun module n’est téléchargé depuis une URL
-retournée par le serveur.
+Essai réalisé manuellement par le propriétaire le 16 septembre 2026 dans une
+page réelle de Waar, sous Windows 10 x64, Chrome `152.0.0.0`,
+Tampermonkey `5.5.0`. La capture fournie dans la conversation montre :
 
-## Preuves reproductibles
+- découverte authentifiée réussie ;
+- téléchargement de 3 122 octets depuis la route générique locale ;
+- SHA-256 et import natif réussis ;
+- module monté, bouton « Admin WAI » ouvert, identité synthétique 900001 et
+  heartbeat visibles pour `0.1.0-poc.2`.
+
+La sonde utilise les mêmes fonctions de transport et d’import que le gestionnaire
+de production et le même module servi par les routes Fastify. Elle ne contient
+pas le code admin. L’API locale utilise une base simulée et un credential public
+de fixture : cet essai démontre l’exécution distante dans Tampermonkey avec la
+page du jeu, **pas** l’autorisation sur PostgreSQL ni un déploiement HTTPS de l’API
+candidate. Le mode d’injection détaillé de Tampermonkey n’a pas été relevé.
+
+```bash
+cd wai/server
+npm ci
+cd ..
+node tools/module-probe.mjs
+```
+
+Installer manuellement `http://127.0.0.1:18765/probe.user.js` dans Tampermonkey,
+ouvrir/recharger Waar puis cliquer « Tester le module distant WAI ». Les étapes
+et les versions s’affichent dans la sonde. « Fermer la sonde » annule le signal,
+retire le module et son timer. Désinstaller ensuite ce userscript de diagnostic
+et arrêter le serveur par Ctrl+C. Il ne lit aucun stockage GM de WAI, n’appelle
+pas l’API de production et n’effectue aucune action de jeu.
+
+Firefox : non installé chez le propriétaire ; recette séparée prévue. Aucune
+compatibilité Firefox n’est déclarée acquise.
+
+## Vérifications automatisées et publication
+
+Les tests couvrent l’absence de code admin dans l’artefact commun, le refus du
+téléchargement direct non autorisé, la correspondance entre empreinte et octets,
+le parcours découverte → code → preuve, les erreurs MIME/intégrité/redirection,
+l’annulation, la réponse tardive et le démontage. JSDOM simule la frontière de
+l’import natif ; ses tests ne remplacent pas la sonde Tampermonkey.
 
 ```bash
 cd wai
-npm ci
 npm run build
 npm run check
 npm test
-
 cd server
-npm ci
 npm run check
 ```
 
-Les tests couvrent joueur ordinaire, administrateur, mainteneur, credential
-partagé, credential révoqué, retrait d’habilitation, réseau interrompu, contrat
-incompatible, refus privilégié entre découverte et montage, nettoyage et réponse
-tardive après changement de compte. Les essais manuels Tampermonkey doivent être
-consignés avec les versions exactes de
-Chrome, Firefox et Tampermonkey ; une page locale sans CSP ne vaut pas cette
-recette.
+La CI inclut les tests du gestionnaire dans `test:userscript`. Une modification
+de `wai/modules/` déclenche les contrôles client, serveur et image Docker.
+Le test de stack télécharge le module depuis l’image et compare son SHA-256
+au descripteur. Docker n’est pas disponible localement ; cette preuve relève
+de la CI candidate.
+
+Pour publier une modification du module, modifier sa source, augmenter sa version
+et celle du registre serveur dans le même commit, puis construire une image API
+immuable. Toute évolution incompatible du contrat demande aussi un nouveau cœur.
+Le rollback restaure le couple userscript/image API compatible. Les clients du
+premier POC (schéma 1) refusent proprement le schéma 2. Aucun merge, tag ni
+déploiement n’est déclenché par cette reprise.
+
+## Références techniques
+
+- [Import dynamique natif](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import).
+- [Transport GM et politique de redirection](https://www.tampermonkey.net/documentation.php?q=GM_xmlhttpRequest).
+- [Contextes Tampermonkey](https://www.tampermonkey.net/documentation.php?q=sandbox).
+
+`@require` et `@resource` préchargent leurs ressources sans attendre notre
+découverte authentifiée ; ils ne répondent pas au besoin. Le registre embarqué
+de la première version de #135 a été rejeté par le propriétaire. L’import distant
+direct ne fournit pas les en-têtes d’authentification nécessaires. Le choix
+GM → Blob → import natif est désormais étayé par l’essai Chrome ci-dessus ;
+la documentation seule ne vaut pas preuve pour Firefox.

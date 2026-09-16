@@ -61,7 +61,9 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
   scénarios du simulateur ;
 - `GET /v1/modules` découvre le module POC autorisé à partir du credential et
   d’une identité individuelle non ambiguë, avec `Cache-Control: private, no-store` ;
-- `GET /v1/modules/wai-admin/poc` fournit la preuve privilégiée minimale au
+- `GET /v1/modules/:id/:version/code` sert le module ES autorisé, versionné et
+  décrit par son SHA-256 ; le code reste hors du userscript commun ;
+- `GET /v1/modules/:id/proof` fournit la preuve privilégiée minimale au
   module ; l’autorisation est recalculée et un accès direct ordinaire reçoit `403` ;
 - toute autre route reçoit une erreur JSON homogène avec un `request_id`.
 

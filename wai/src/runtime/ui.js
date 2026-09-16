@@ -1554,11 +1554,6 @@
       .wai-onboarding-actions button { width:100%; margin-top:.5rem; white-space:normal; font-size:.75rem; }
       .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-module-root { margin-top:.62rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
-      .wai-admin-poc { display:grid; gap:.45rem; }
-      .wai-admin-poc-toggle { width:100%; }
-      .wai-admin-poc-view { display:grid; gap:.18rem; padding:.5rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface-muted); }
-      .wai-admin-poc-view[hidden] { display:none; }
-      .wai-admin-poc-view span,.wai-admin-poc-view small { color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

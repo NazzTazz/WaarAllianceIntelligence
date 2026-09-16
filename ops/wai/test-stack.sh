@@ -130,10 +130,22 @@ const modules = await fetch('http://127.0.0.1:3000/v1/modules', {
   headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
 });
 assert.equal(modules.status, 200);
-assert.deepEqual((await modules.json()).modules, [{
-  id: 'wai-admin', version: '0.1.0-poc.1', host_contract_version: 1, role: 'administrator'
+const descriptors = (await modules.json()).modules;
+assert.match(descriptors[0].sha256, /^[a-f0-9]{64}$/);
+assert.deepEqual(descriptors, [{
+  id: 'wai-admin', version: '0.1.0-poc.2', host_contract_version: 1, sha256: descriptors[0].sha256, role: 'administrator'
 }]);
-const proof = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/poc', {
+const code = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/0.1.0-poc.2/code', {
+  headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
+});
+assert.equal(code.status, 200);
+assert.match(code.headers.get('content-type'), /^text\/javascript/);
+assert.equal(code.headers.get('cache-control'), 'private, no-store');
+const source = await code.text();
+assert.match(source, /export default module/);
+const { createHash } = await import('node:crypto');
+assert.equal(createHash('sha256').update(source).digest('hex'), descriptors[0].sha256);
+const proof = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/proof', {
   headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
 });
 assert.equal(proof.status, 200);

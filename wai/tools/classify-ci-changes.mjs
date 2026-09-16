@@ -42,7 +42,7 @@ const rules = Object.freeze({
   ),
   sim_stack: any(under('ops/sim/', 'simulator/waar-sim/')),
   wai_userscript: any(
-    under('wai/src/', 'wai/test/fixtures/'),
+    under('wai/src/', 'wai/modules/', 'wai/test/fixtures/'),
     exact(
       'wai/waar-wai-collector.meta.js',
       'wai/waar-wai-collector.user.js',
@@ -53,6 +53,7 @@ const rules = Object.freeze({
       'wai/test/distribution.test.mjs',
       'wai/test/userscript.test.mjs',
       'wai/test/manual-credentials.test.mjs',
+      'wai/test/module-manager.test.mjs',
     ),
     rootPackage,
     simulatorContract,
@@ -65,7 +66,7 @@ const rules = Object.freeze({
     simulatorContract,
   ),
   wai_postgres: any(under('wai/postgres/'), exact('wai/compose.local.yaml')),
-  wai_server: any(under('wai/server/'), exact('ops/wai/provision-player.sh', 'ops/wai/test-provision-player.sh'), sharedEngine, rootPackage, simulatorContract),
+  wai_server: any(under('wai/server/', 'wai/modules/'), exact('ops/wai/provision-player.sh', 'ops/wai/test-provision-player.sh'), sharedEngine, rootPackage, simulatorContract),
   wai_ops: any(
     under('ops/wai/'),
     exact(
@@ -75,7 +76,7 @@ const rules = Object.freeze({
     ),
   ),
   wai_stack: any(
-    under('wai/server/', 'wai/postgres/', 'wai/shared/', 'ops/wai/migration/'),
+    under('wai/server/', 'wai/modules/', 'wai/postgres/', 'wai/shared/', 'ops/wai/migration/'),
     rootPackage,
     exact(
       'ops/wai/Dockerfile',

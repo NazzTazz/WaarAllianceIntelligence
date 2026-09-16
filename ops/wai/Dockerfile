@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY wai/server/tsconfig.json wai/server/tsconfig.build.json ./
 COPY wai/server/src ./src
+COPY wai/modules /app/wai/modules
 COPY wai/shared/simulation.js /app/wai/shared/simulation.js
 RUN npm run build
 
@@ -24,6 +25,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY --from=build --chown=node:node /app/wai/server/dist ./dist
 COPY --from=build --chown=node:node /app/wai/shared /app/wai/shared
+COPY --from=build --chown=node:node /app/wai/modules /app/wai/modules
 
 USER node
 EXPOSE 3000

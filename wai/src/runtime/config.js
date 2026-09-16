@@ -3,7 +3,6 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-  const MODULE_PROOF_API_URL = 'https://api.waar-tools.fr/v1/modules/wai-admin/poc';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
   const CLIENT_VERSION = '3.0.0-rc.28';
   const MODULE_HOST_CONTRACT_VERSION = 1;

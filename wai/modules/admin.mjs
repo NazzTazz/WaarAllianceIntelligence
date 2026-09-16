@@ -1,6 +1,6 @@
-  const WAI_ADMIN_MODULE = Object.freeze({
+const module = Object.freeze({
     id: 'wai-admin',
-    version: '0.1.0-poc.1',
+    version: '0.1.0-poc.2',
     hostContractVersion: 1,
     async mount(host) {
       if (host.contractVersion !== 1 || !(host.root instanceof HTMLElement)
@@ -8,6 +8,7 @@
         throw new Error('Contrat hôte WAI incompatible');
       }
       const proof = await host.getProof();
+      if (host.signal.aborted) throw new DOMException('Module annulé', 'AbortError');
       if (proof.playerId !== host.playerId || proof.role !== host.role) throw new Error('Preuve serveur WAI incohérente');
       const roleLabel = proof.role === 'maintainer' ? 'Mainteneur' : 'Administrateur';
       const section = document.createElement('section');
@@ -25,14 +26,22 @@
       const identity = document.createElement('span');
       identity.textContent = `${roleLabel} · joueur ${proof.playerId}`;
       const version = document.createElement('small');
-      version.textContent = `POC ${WAI_ADMIN_MODULE.version} · contrat hôte v${host.contractVersion}`;
+      version.textContent = `POC ${module.version} · contrat hôte v${host.contractVersion}`;
       const heartbeat = document.createElement('small');
       heartbeat.className = 'wai-admin-poc-heartbeat';
       const updateHeartbeat = () => { heartbeat.textContent = `Cycle actif · ${new Date().toLocaleTimeString('fr-FR')}`; };
       updateHeartbeat();
       view.append(title, identity, version, heartbeat);
       section.append(toggle, view);
-      host.root.replaceChildren(section);
+      const style = document.createElement('style');
+      style.textContent = `
+      .wai-admin-poc { display:grid; gap:.45rem; }
+      .wai-admin-poc-toggle { width:100%; }
+      .wai-admin-poc-view { display:grid; gap:.18rem; padding:.5rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface-muted); }
+      .wai-admin-poc-view[hidden] { display:none; }
+      .wai-admin-poc-view span,.wai-admin-poc-view small { color:var(--text-muted); overflow-wrap:anywhere; }
+      `;
+      host.root.replaceChildren(style, section);
 
       const onToggle = () => {
         view.hidden = !view.hidden;
@@ -52,3 +61,5 @@
       return cleanup;
     }
   });
+
+export default module;

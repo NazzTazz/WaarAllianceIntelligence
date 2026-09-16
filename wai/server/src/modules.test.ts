@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 
 import type { QueryResult, QueryResultRow } from "pg";
 
@@ -9,6 +10,7 @@ import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import {
   ADMIN_MODULE_ID,
+  ADMIN_MODULE_SHA256,
   ADMIN_MODULE_VERSION,
   MODULE_HOST_CONTRACT_VERSION,
   moduleDiscoveryConfig
@@ -65,18 +67,19 @@ for (const role of ["administrator", "maintainer"] as const) {
     assert.equal(response.headers["access-control-allow-origin"], "https://waar.me");
     assert.deepEqual(response.json(), {
       ok: true,
-      schema_version: 1,
+      schema_version: 2,
       host_contract_version: MODULE_HOST_CONTRACT_VERSION,
       modules: [{
         id: ADMIN_MODULE_ID,
         version: ADMIN_MODULE_VERSION,
         host_contract_version: MODULE_HOST_CONTRACT_VERSION,
+        sha256: ADMIN_MODULE_SHA256,
         role
       }]
     });
     const proof = await app.inject({
       method: "GET",
-      url: "/v1/modules/wai-admin/poc",
+      url: "/v1/modules/wai-admin/proof",
       headers: { authorization: `Bearer ${TOKEN}` }
     });
     assert.equal(proof.statusCode, 200);
@@ -100,7 +103,7 @@ test("ordinary and ambiguous shared credentials receive no executable entitlemen
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.json().modules, []);
     const proof = await app.inject({
-      method: "GET", url: "/v1/modules/wai-admin/poc", headers: { authorization: `Bearer ${TOKEN}` }
+      method: "GET", url: "/v1/modules/wai-admin/proof", headers: { authorization: `Bearer ${TOKEN}` }
     });
     assert.equal(proof.statusCode, 403);
     assert.equal(proof.json().error.code, "module_forbidden");
@@ -129,8 +132,50 @@ test("removing the operator entitlement removes the module on the next discovery
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json().modules, []);
   const proof = await app.inject({
-    method: "GET", url: "/v1/modules/wai-admin/poc", headers: { authorization: `Bearer ${TOKEN}` }
+    method: "GET", url: "/v1/modules/wai-admin/proof", headers: { authorization: `Bearer ${TOKEN}` }
   });
   assert.equal(proof.statusCode, 403);
   await app.close();
+});
+
+test("generic code endpoint authenticates, authorizes and serves the exact pinned ESM", async () => {
+  for (const role of ["administrator", "maintainer"] as const) {
+    const app = await buildApp({ config, database: discoveryDatabase([900001]), logger: false,
+      modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: `900001:${role}` }) });
+    try {
+      const url = `/v1/modules/${ADMIN_MODULE_ID}/${ADMIN_MODULE_VERSION}/code`;
+      assert.equal((await app.inject({ method: "GET", url })).statusCode, 401);
+      const response = await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${TOKEN}` } });
+      assert.equal(response.statusCode, 200);
+      assert.match(String(response.headers["content-type"]), /^text\/javascript/);
+      assert.equal(response.headers["cache-control"], "private, no-store");
+      assert.equal(response.headers["x-content-type-options"], "nosniff");
+      assert.equal(createHash("sha256").update(response.body).digest("hex"), ADMIN_MODULE_SHA256);
+      assert.match(response.body, /export default module/);
+      const exported = (await import(`data:text/javascript;base64,${Buffer.from(response.body).toString("base64")}`)).default;
+      assert.equal(exported.id, ADMIN_MODULE_ID);
+      assert.equal(exported.version, ADMIN_MODULE_VERSION);
+      assert.equal(exported.hostContractVersion, MODULE_HOST_CONTRACT_VERSION);
+      assert.equal(typeof exported.mount, "function");
+      assert.doesNotMatch(response.body, /Authorization|credential|token/i);
+      for (const path of [`/v1/modules/unknown/${ADMIN_MODULE_VERSION}/code`, `/v1/modules/${ADMIN_MODULE_ID}/wrong/code`]) {
+        const denied = await app.inject({ method: "GET", url: path, headers: { authorization: `Bearer ${TOKEN}` } });
+        assert.equal(denied.statusCode, 403);
+        assert.doesNotMatch(denied.body, /export default|Admin WAI/);
+      }
+    } finally { await app.close(); }
+  }
+});
+
+test("ordinary, ambiguous and revoked credentials cannot download code directly", async () => {
+  for (const fixture of [{ players: [900099], active: true }, { players: [900001, 900002], active: true }, { players: [900001], active: false }]) {
+    const app = await buildApp({ config, database: discoveryDatabase(fixture.players, fixture.active), logger: false,
+      modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: "900001:maintainer" }) });
+    try {
+      const response = await app.inject({ method: "GET", url: `/v1/modules/${ADMIN_MODULE_ID}/${ADMIN_MODULE_VERSION}/code`,
+        headers: { authorization: `Bearer ${TOKEN}` } });
+      assert.equal(response.statusCode, fixture.active ? 403 : 401);
+      assert.doesNotMatch(response.body, /export default|Admin WAI/);
+    } finally { await app.close(); }
+  }
 });
