@@ -177,7 +177,7 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
   await cluster.query(`create database ${name}`);
   const adminUrl = new URL(process.env.DATABASE_URL!); adminUrl.pathname = '/' + name;
   const admin = new Pool({connectionString:adminUrl.toString()});
-  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql']) {
+  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql','0005_verified_membership.sql']) {
     await admin.query(await readFile(new URL('../../postgres/migrations/'+migration,import.meta.url),'utf8'));
   }
   const role = `wai_activation_api_test_${process.pid}`;
@@ -302,5 +302,47 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
     const soloStatus=await call('/v1/status',soloRequest,soloToken);
     assert.equal(soloStatus.statusCode,200,soloStatus.body);
     assert.equal(soloStatus.json().connection.serverVersion,'5');
+    // A new MP-confirmed installation must coexist with old scopes until the
+    // membership worker replaces every active installation atomically.
+    const syncPool = new Pool({ connectionString: url.toString() });
+    const syncApp = await buildApp({ config: parseConfig({ DATABASE_URL: url.toString(), WAI_ALLOWED_ORIGIN: policy.origin }),
+      database: syncPool, activation: policy, membership: { policy, ttlSeconds: 900, intervalSeconds: 1 }, waar: f.adapter, logger: false });
+    try {
+      await admin.query('truncate wai_internal.activation_limits');
+      f.setAlliance(900101);
+      const oldInstallation = '3'.repeat(64), newInstallation = '4'.repeat(64);
+      await admin.query('insert into public.ingestion_credentials(token_hash) values($1)', [hashBearerToken(oldInstallation)]);
+      await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,900041,'id:900100')", [hashBearerToken(oldInstallation)]);
+      const movedRequest = { schema_version: 1, source_player: { id: 900041 }, source_alliance: { id: 900101 } };
+      const syncCall = (path: string, payload: object, bearer = newInstallation) => syncApp.inject({ method: 'POST', url: '/v1/' + path,
+        headers: { authorization: 'Bearer ' + bearer }, payload });
+      const available = () => admin.query('update wai_internal.membership_worker set next_at=null');
+      await available();
+      const heldLease = 'f'.repeat(32);
+      assert.equal((await admin.query('select wai_internal.waartools_reserve($1,1) as ok', [heldLease])).rows[0].ok, true);
+      const messageCount = f.messages.length;
+      const blocked = await syncCall('activation/request', { ...movedRequest, source_player: { id: 900042 } }, '1'.repeat(64));
+      assert.equal(blocked.statusCode, 503, blocked.body);
+      assert.equal(blocked.json().error.code, 'membership_pending');
+      assert.equal(f.messages.length, messageCount, 'activation respects the shared WaarTools budget');
+      await admin.query('select wai_internal.waartools_release($1)', [heldLease]);
+      await available();
+      const started = await syncCall('activation/request', movedRequest);
+      assert.equal(started.statusCode, 200, started.body);
+      const newProof = { challenge_id: started.json().challenge_id, code: f.messages.at(-1)!.match(/Code: ([0-9a-f]{32})/)![1]! };
+      await available();
+      const completed = await syncCall('activation/confirm', newProof);
+      assert.equal(completed.statusCode, 200, completed.body);
+      await available();
+      const synchronized = await syncCall('register', movedRequest);
+      assert.equal(synchronized.statusCode, 200, synchronized.body);
+      assert.equal(synchronized.json().alliance_key, 'id:900101');
+      const synchronizedScopes = await admin.query('select alliance_key from public.ingestion_credential_scopes where source_player_id=900041 and active');
+      assert.deepEqual(synchronizedScopes.rows, [{ alliance_key: 'id:900101' }, { alliance_key: 'id:900101' }]);
+      assert.equal((await syncCall('register', movedRequest, oldInstallation)).statusCode, 200);
+      await available();
+      assert.equal((await syncCall('activation/confirm', newProof)).statusCode, 200, 'confirmation remains idempotent');
+      assert.equal(f.messages.length, messageCount + 1, 'synchronization and confirmation send no additional MP');
+    } finally { await syncApp.close(); }
   } finally {await app.close();await f.close();await admin.end(); await cluster.query(`drop database ${name}`); await cluster.query(`drop role ${role}`);await cluster.end();}
 });

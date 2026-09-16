@@ -74,13 +74,14 @@ export class WaarWeb {
     if (url.protocol !== "https:" || url.origin !== options.origin) throw unavailable();
   }
 
-  private async http(path: string, form?: URLSearchParams): Promise<string> {
+  private async http(path: string, form?: URLSearchParams, signal?: AbortSignal): Promise<string> {
     if (!/^\/(?:$|login$|journal_de_bord$|messages$|messages\/discussion$|profil\/\d+$|classement\/alliances$)/.test(path)) throw unavailable();
     let url = new URL(path, this.options.origin);
     let body = form;
     for (let redirects = 0; redirects < 5; redirects++) {
       const response = await this.transport(url, {
-        method: body ? "POST" : "GET", redirect: "manual", signal: AbortSignal.timeout(15_000),
+        method: body ? "POST" : "GET", redirect: "manual",
+        signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
         headers: { cookie: await this.jar.getCookieString(url.href), ...(body ? { "content-type": "application/x-www-form-urlencoded", origin:this.options.origin, referer:this.options.origin+(path==='/login'?'/':'/messages') } : {}) },
         ...(body ? { body: body.toString() } : {})
       });
@@ -107,17 +108,17 @@ export class WaarWeb {
     throw unavailable();
   }
 
-  private async login(): Promise<void> {
+  private async login(signal?: AbortSignal): Promise<void> {
     if (this.loginFlight) return this.loginFlight;
     if (Date.now() < this.retryAt) throw unavailable();
     this.loginFlight = (async () => {
       try {
         this.jar = new CookieJar();
-        const $ = load(await this.http("/"));
+        const $ = load(await this.http("/", undefined, signal));
         const form = $('form[action="/login"][method="post"]');
         const csrf = form.find('input[name="_csrf_token"]').attr("value");
         if (form.length !== 1 || !csrf || form.find('input[name*="captcha"], iframe[src*="captcha"]').length) throw unavailable();
-        const html = await this.http("/login", new URLSearchParams({ pseudo: this.options.pseudo, password: this.options.password, _csrf_token: csrf }));
+        const html = await this.http("/login", new URLSearchParams({ pseudo: this.options.pseudo, password: this.options.password, _csrf_token: csrf }), signal);
         if (accountId(html) !== this.options.accountId) throw unavailable();
         this.connected = true;
       } catch { this.connected = false; this.retryAt = Date.now() + 60_000; throw unavailable(); }
@@ -125,45 +126,45 @@ export class WaarWeb {
     try { await this.loginFlight; } finally { this.loginFlight = null; }
   }
 
-  private async page(path: string): Promise<string> {
-    if (!this.connected) await this.login();
-    const html = await this.http(path);
+  private async page(path: string, signal?: AbortSignal): Promise<string> {
+    if (!this.connected) await this.login(signal);
+    const html = await this.http(path, undefined, signal);
     if (accountId(html) === this.options.accountId) return html;
     this.connected = false;
-    await this.login();
-    const retried = await this.http(path);
+    await this.login(signal);
+    const retried = await this.http(path, undefined, signal);
     if (accountId(retried) !== this.options.accountId) { this.connected = false; this.retryAt = Date.now() + 60_000; throw unavailable(); }
     return retried;
   }
 
-  async identity(playerId: number): Promise<WaarIdentity> {
+  async identity(playerId: number, signal?: AbortSignal): Promise<WaarIdentity> {
     if (!Number.isSafeInteger(playerId) || playerId <= 0) throw unavailable();
-    const html = await this.page(`/profil/${playerId}`);
+    const html = await this.page(`/profil/${playerId}`, signal);
     try { return parseProfile(html,playerId); }
-    catch { return parseProfile(html,playerId,await this.page('/classement/alliances')); }
+    catch { return parseProfile(html,playerId,await this.page('/classement/alliances', signal)); }
   }
 
-  async send(identity: WaarIdentity, message: string): Promise<void> {
+  async send(identity: WaarIdentity, message: string, signal?: AbortSignal): Promise<void> {
     // Re-resolve immediately before selecting the exact pseudo: never fuzzy autocomplete.
-    const current = await this.identity(identity.playerId);
+    const current = await this.identity(identity.playerId, signal);
     if (current.name !== identity.name || current.allianceId !== identity.allianceId || /[,\r\n]/.test(current.name)) throw unavailable();
-    const $ = load(await this.page("/messages"));
+    const $ = load(await this.page("/messages", signal));
     const form = $('form[action="/messages/discussion"]');
     if (form.length !== 1 || form.find('input[name="recipients"]').length !== 1 || form.find('textarea[name="message-content"]').length !== 1) throw unavailable();
     const data = new URLSearchParams({ recipients: current.name + ", ", "message-content": message });
     form.find('input[type="hidden"][name]').each((_, e) => { data.set($(e).attr("name")!, $(e).attr("value") ?? ""); });
     // A POST is never replayed on timeout or session expiry.
-    const html = await this.http("/messages/discussion", data);
+    const html = await this.http("/messages/discussion", data, signal);
     if (accountId(html) !== this.options.accountId || !load(html)("#contenu_connecte").text().includes("Votre message a été envoyé !")) throw unavailable();
     if (!deliveryReceipt(html, identity, this.options.accountId, message)) throw unavailable();
-    const recipient = await this.identity(identity.playerId);
+    const recipient = await this.identity(identity.playerId, signal);
     if (recipient.name !== identity.name || recipient.allianceId !== identity.allianceId) throw unavailable();
   }
 
-  async verifyDelivery(identity: WaarIdentity, message: string): Promise<void> {
-    const html = await this.page('/messages');
+  async verifyDelivery(identity: WaarIdentity, message: string, signal?: AbortSignal): Promise<void> {
+    const html = await this.page('/messages', signal);
     if (!deliveryReceipt(html, identity, this.options.accountId, message)) throw unavailable();
-    const recipient = await this.identity(identity.playerId);
+    const recipient = await this.identity(identity.playerId, signal);
     if (recipient.name !== identity.name || recipient.allianceId !== identity.allianceId) throw unavailable();
   }
 }

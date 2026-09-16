@@ -51,7 +51,9 @@ expérimentale.
 - Le userscript observe et enrichit l'interface accessible au joueur ; il
   n'automatise aucune action de jeu. L'activation WAI autorise uniquement la
   connexion du compte technique, l'envoi d'un MP de preuve d'identité et sa
-  lecture par l'installation concernée. Elle n'autorise aucune attaque,
+  lecture par l'installation concernée, ainsi que la lecture des profils et du
+  classement nécessaires à la vérification périodique de l'alliance.
+  Elle n'autorise aucune attaque,
   espionnage ou action économique.
 - L'API, les simulateurs et le Lab appartiennent à WAI. Ils reproduisent un modèle
   documenté de Waar sans intégrer son moteur.

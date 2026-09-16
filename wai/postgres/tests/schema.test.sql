@@ -119,8 +119,15 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 4 then
-    raise exception 'migration runner did not record the four expected migrations';
+  if (select count(*) from wai_internal.schema_migrations) <> 5 then
+    raise exception 'migration runner did not record the five expected migrations';
+  end if;
+  if has_table_privilege('wai_app','wai_internal.membership_proofs','UPDATE')
+    or has_table_privilege('wai_app','public.ingestion_credential_scopes','UPDATE') then
+    raise exception 'API role can mutate scopes or membership evidence directly';
+  end if;
+  if has_function_privilege('wai_app','public.wai_register_credential(text,bigint,bigint)','EXECUTE') then
+    raise exception 'unproved provisioning RPC is still executable by API role';
   end if;
 end
 $$;

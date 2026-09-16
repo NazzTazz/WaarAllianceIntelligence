@@ -2,12 +2,17 @@ import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
 import { activationConfig } from "./activation.ts";
 import { createDatabasePool } from "./database.ts";
+import { membershipConfig } from "./membership.ts";
 
 async function run(): Promise<void> {
   const config = parseConfig(process.env);
   const database = createDatabasePool(config);
   const activation = activationConfig(process.env);
-  const app = await buildApp({ config, database, ...(activation ? { activation } : {}) });
+  const bot = activation ?? (process.env.WAI_MEMBERSHIP_ENABLED === "1"
+    ? activationConfig({ ...process.env, WAI_ACTIVATION_ENABLED: "1" }) : undefined);
+  const membership = membershipConfig(process.env, bot);
+  const app = await buildApp({ config, database, ...(activation ? { activation } : {}),
+    ...(membership ? { membership } : {}) });
   let closing = false;
 
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {

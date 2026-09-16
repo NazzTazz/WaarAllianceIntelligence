@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { resolveCredentialScope } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError } from "./errors.ts";
+import type { Membership } from "./membership.ts";
 
 type JsonObject = Record<string, unknown>;
 
@@ -42,7 +43,7 @@ function authorization(request: FastifyRequest): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export function registerRegistrationRoute(app: FastifyInstance, database: Database): void {
+export function registerRegistrationRoute(app: FastifyInstance, database: Database, membership?: Membership): void {
   app.post("/v1/register", async (request, reply) => {
     let registration: RegistrationRequest;
     try {
@@ -54,7 +55,15 @@ export function registerRegistrationRoute(app: FastifyInstance, database: Databa
     const allianceKey = registration.allianceId === null
       ? `solo:${registration.playerId}`
       : `id:${registration.allianceId}`;
-    // This endpoint only confirms manually provisioned access. Never grant rights
+    if (membership) {
+      reply.header("cache-control", "private, no-store");
+      return await membership.run(authorization(request), registration.playerId, allianceKey, async (_database, proof) => ({
+        ok: true, registered: false, source_player_id: registration.playerId,
+        alliance_id: proof.alliance_key.startsWith("id:") ? Number(proof.alliance_key.slice(3)) : null,
+        alliance_key: proof.alliance_key, membership_revision: proof.revision
+      }));
+    }
+    // Manual fallback only confirms provisioned access. Never grant rights
     // from client-declared player or alliance identities.
     await resolveCredentialScope(
       database, authorization(request), registration.playerId, allianceKey

@@ -21,8 +21,10 @@ empreintes SHA-256 du code et du credential sont persistées.
 ## Configuration opérateur
 
 Désactivé par défaut (`WAI_ACTIVATION_ENABLED=0`), sans besoin de secrets Waar.
-Après migrations, utiliser explicitement
-`-f ops/wai/compose.yaml -f ops/wai/compose.activation.yaml` sur la candidate.
+Avant la première promotion, conserver les paramètres ci-dessous dans
+`/opt/wai/activation.env` (root, mode 0600). Le déploiement standard charge ce
+fichier persistant et `compose.activation.yaml` automatiquement, dès la création
+du conteneur. Voir la procédure de [MEMBERSHIP.md](MEMBERSHIP.md).
 Créer hors Git `/opt/wai/secrets/waartools_pseudo` et `waartools_password`.
 Garder le répertoire `0700 root`, les deux fichiers `0600` appartenant à l'UID/GID
 du processus API (`1000:1000` pour `USER node` dans l'image actuelle). Les secrets
@@ -50,10 +52,12 @@ origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refuse
 l'opération. La reconnexion est coordonnée et limitée, avec cooldown après échec.
 
 Pour couper les MP, remettre `WAI_ACTIVATION_ENABLED=0` et recréer l'API.
+Conserver `WAI_MEMBERSHIP_ENABLED=1` pour la
+[synchronisation des alliances](MEMBERSHIP.md), indépendante des envois.
 Les credentials existants et le [fallback manuel](CREDENTIALS.md) restent actifs.
-Les déploiements standards utilisent la pile sans overlay : réappliquer l'overlay
-explicitement après une promotion qui doit permettre les MP. Aucun déploiement
-automatique n'est ajouté.
+Modifier la politique dans `/opt/wai/activation.env` : elle est conservée lors
+des promotions suivantes. Un fichier absent sur une installation configurée
+bloque la promotion avant remplacement de l'API.
 
 ## Limites, états et rétention
 
@@ -91,7 +95,10 @@ Les erreurs API ne consignent que leur type et l'identifiant de requête.
 
 ## Parcours joueur
 
-L'onboarding démarre sans clic si le credential est absent ou refusé. Un credential
+L'onboarding démarre sans clic si le credential est absent. Un credential déjà
+présent et refusé n'est pas remplacé automatiquement ; les refus d'alliance et
+vérifications en attente reprennent sans nouveau MP.
+Un credential
 historique accepté ne déclenche aucun MP. Pendant le parcours automatique, la boîte
 WAI affiche « Configuration » avec un indicateur animé, sans dialogue ni alerte.
 Les refus `activation_account_blocked` et `activation_alliance_denied` affichent

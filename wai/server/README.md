@@ -1,9 +1,12 @@
 # API WAI autonome
 
-Le contrat annoncé dans `connection.serverVersion` est **V5**. Il conserve les
-formats de requête existants (`schema_version` inchangé) et les credentials déjà
-provisionnés ; RC23 reste compatible. L'activation par code admet les joueurs
+Le contrat annoncé dans `connection.serverVersion` est **V6** lorsque la
+synchronisation des appartenances est activée : ingestion avec contexte de
+collecte vérifié, client minimum RC25. Le mode manuel conserve V5 et les anciens
+clients. `schema_version` reste inchangé. L'activation par code admet les joueurs
 explicitement solo sans allowlist individuelle, avec exclusions prioritaires.
+Voir [MEMBERSHIP.md](../../ops/wai/MEMBERSHIP.md) pour les garanties, la
+configuration, les migrations et le rollback du mode synchronisé.
 
 Statut : API WAI active sur le VPS depuis la bascule #63.
 
@@ -42,8 +45,8 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 
 ## Routes
 
-- `POST /v1/register` vérifie uniquement un credential et un périmètre
-  joueur/alliance déjà provisionnés manuellement ; ne crée ni credential ni droit ;
+- `POST /v1/register` vérifie un credential individuel et renvoie son alliance
+  vérifiée en mode synchronisé ; le mode manuel exige le périmètre provisionné ;
 - `GET /health` vérifie seulement le processus ;
 - `GET /ready` exécute une requête minimale vers PostgreSQL ;
 - `POST /v1/ingest` conserve le contrat d'ingestion v2 : credential et scope,
@@ -62,10 +65,15 @@ SHA-256 et résout ensuite le credential puis le scope `(source_player_id,
 alliance_key)`. L'inscription automatique est désactivée : `/v1/register`
 retourne `401` pour un token inconnu ou révoqué, `403` pour un périmètre absent ou
 révoqué et `200` avec `registered: false` pour un accès déjà autorisé. Cette route
-ne fait que des lectures SQL et n'appelle plus `wai_register_credential`.
+ne crée aucun credential et n'appelle plus `wai_register_credential`. En mode
+synchronisé, les scopes sont remplacés transactionnellement après preuve Waar,
+pour toutes les installations actives du joueur.
 
-Les nouveaux accès et changements d'alliance doivent être provisionnés par
-l'opérateur après vérification, selon [CREDENTIALS.md](../../ops/wai/CREDENTIALS.md).
+Les nouveaux accès utilisent le MP ou le provisioning opérateur après
+vérification, selon [ACTIVATION.md](../../ops/wai/ACTIVATION.md) et
+[CREDENTIALS.md](../../ops/wai/CREDENTIALS.md). Le changement d'alliance d'une
+identité existante est automatique en mode synchronisé ; en mode manuel, il
+reste une opération de provisioning.
 Le userscript propose « Configurer l’accès WAI » pour importer un token vérifié.
 
 Sur une base PostgreSQL 17 **vide et isolée**, exécuter `npm run check` avec

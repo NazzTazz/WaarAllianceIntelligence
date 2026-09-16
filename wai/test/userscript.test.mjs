@@ -87,7 +87,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
           : `solo:${payload.source_player.id}`;
         queueMicrotask(() => options.onload({
           status: 200,
-          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: allianceKey }),
+          responseText: JSON.stringify({ ok: true, registered: false, source_player_id: 900001, alliance_key: allianceKey }),
         }));
         return;
       }
@@ -447,7 +447,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
       if (/\/register$/.test(path)) {
         queueMicrotask(() => options.onload({
           status: 200,
-          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: 'id:900002' }),
+          responseText: JSON.stringify({ ok: true, registered: false, source_player_id: 900001, alliance_key: 'id:900002' }),
         }));
         return;
       }
@@ -569,7 +569,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
         registrationKeys.push(allianceKey);
         queueMicrotask(() => options.onload({
           status: 200,
-          responseText: JSON.stringify({ ok: true, registered: true, alliance_key: allianceKey }),
+          responseText: JSON.stringify({ ok: true, registered: false, source_player_id: 900001, alliance_key: allianceKey }),
         }));
         return;
       }
@@ -677,12 +677,10 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   await waitFor(() => window.document.querySelector('.wai-connection-unavailable'));
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'API indisponible');
   activeAllianceHtml = idOnlyAccountMenu;
+  statusFails = false;
   await poll();
-  assert.deepEqual(registrationKeys, ['id:900002']);
-  assert.match(window.document.querySelector('.wai-last-sync').textContent, /Alliance changée/);
-  assert.equal(navigationErrors.length, 1);
-  assert.match(navigationErrors[0].message, /navigation/);
-  assert.equal(window.document.querySelector('.waar-attack-sim-link'), null);
+  assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001']);
+  assert.equal(navigationErrors.length, 0, 'alliance transition resumes without navigating or another MP');
   dom.window.close();
 });
 

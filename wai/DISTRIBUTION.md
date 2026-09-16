@@ -47,6 +47,13 @@ bloque la release.
 La migration API et la route `POST /v1/register` doivent être déployées avant
 de publier le userscript qui les utilise.
 
+RC25 ajoute un contexte de collecte lié à la révision d'appartenance serveur.
+Déployer la migration 0005 et l'API avant ce client ; en mode vérifié, une
+ingestion sans contexte reçoit 426 et exige une mise à jour. Les anciennes files
+GM restent conservées, sans réattribution à une nouvelle alliance. La procédure
+et les précautions de rollback sont dans
+[MEMBERSHIP.md](../ops/wai/MEMBERSHIP.md).
+
 Avant la première publication, créer l'enregistrement DNS
 `static.waar-tools.fr` vers le VPS puis relancer **Deploy WAI candidate** avec
 `finalize_candidate=true`. La racine du domaine répond volontairement `404` :

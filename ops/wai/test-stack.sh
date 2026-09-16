@@ -86,3 +86,57 @@ done
 docker compose -p "$project" -f "$compose_file" exec -T api node -e \
   "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1);return r.json()}).then(console.log)"
 
+# Exercise production promotion twice. Synthetic excluded calls must fail before
+# any Waar request; this test requires no game account or external session.
+printf '%s' 'synthetic-bot' > "$test_dir/waartools_pseudo"
+printf '%s' 'synthetic-password' > "$test_dir/waartools_password"
+chmod 0644 "$test_dir/waartools_pseudo" "$test_dir/waartools_password"
+cat > "$test_dir/activation.env" <<'POLICY'
+WAI_ACTIVATION_ENABLED=0
+WAI_MEMBERSHIP_ENABLED=1
+WAI_WAARTOOLS_PLAYER_ID=910099
+WAI_ACTIVATION_EXCLUDED_PLAYERS=910001
+WAI_ACTIVATION_DENIED_ALLIANCES=910100
+POLICY
+export WAI_RUNTIME_CONFIG="$test_dir/activation.env"
+export COMPOSE_PROJECT_NAME="$project"
+# A stale caller environment must not override the persistent policy.
+export WAI_MEMBERSHIP_ENABLED=0 WAI_ACTIVATION_EXCLUDED_PLAYERS='' WAI_ACTIVATION_DENIED_ALLIANCES=''
+docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -U wai_migrator -d wai' <<'SQL'
+insert into public.ingestion_credentials(token_hash) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
+insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key)
+values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),910001,'id:910100');
+SQL
+verify_policy() {
+  docker compose -p "$project" -f "$compose_file" exec -T api node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+assert.equal(process.env.WAI_MEMBERSHIP_ENABLED, '1');
+assert.equal(process.env.WAI_ACTIVATION_ENABLED, '0');
+assert.equal(process.env.WAI_ACTIVATION_DENIED_ALLIANCES, '910100');
+const identity = { schema_version: 1, source_player: { id: 910001 }, source_alliance: { id: 910100 } };
+const call = (path, body) => fetch('http://127.0.0.1:3000/v1/' + path, {
+  method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' }, body: JSON.stringify(body)
+});
+const blocked = await call('register', identity);
+assert.equal(blocked.status, 403);
+assert.equal((await blocked.json()).error.code, 'activation_account_blocked');
+const legacy = await call('ingest', { ...identity, schema_version: 2, events: [] });
+assert.equal(legacy.status, 426);
+assert.equal((await legacy.json()).error.code, 'client_update_required');
+JS
+}
+sh "$script_dir/deploy.sh"
+verify_policy
+export WAI_API_IMAGE="$project-api:next"
+sh "$script_dir/deploy.sh"
+verify_policy
+before=$(docker compose -p "$project" -f "$compose_file" ps -q api)
+mv "$test_dir/activation.env" "$test_dir/activation.saved"
+if sh "$script_dir/deploy.sh"; then
+  echo 'Deployment accepted missing persistent policy' >&2
+  exit 1
+fi
+test "$before" = "$(docker compose -p "$project" -f "$compose_file" ps -q api)"
+verify_policy
+
