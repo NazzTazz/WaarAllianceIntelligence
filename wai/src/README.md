@@ -17,6 +17,9 @@ ordre explicite :
 `../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
 
+La [note de design sur le chargement des modules](../MODULE-LOADING-DESIGN.md)
+propose une extension après T2 ; elle ne décrit pas une extraction déjà réalisée.
+
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été
 modifié à la main. Aucun credential n'est embarqué : un token individuel fourni
