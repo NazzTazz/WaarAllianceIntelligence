@@ -105,7 +105,10 @@ docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
 insert into public.ingestion_credentials(token_hash) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
 insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key)
 values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),910001,'id:910100');
-select wai_internal.admin_bootstrap(910001,'12345678-1234-4123-8123-123456789abc',array[910001]::bigint[],array[910100]::bigint[]);
+insert into public.ingestion_credentials(token_hash) values(encode(sha256(convert_to(repeat('b',64),'UTF8')),'hex'));
+insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key)
+values(encode(sha256(convert_to(repeat('b',64),'UTF8')),'hex'),910002,'id:910100');
+select wai_internal.admin_bootstrap(910002,'12345678-1234-4123-8123-123456789abc',array[910001]::bigint[],array[910100]::bigint[]);
 SQL
 verify_policy() {
   docker compose -p "$project" -f "$compose_file" exec -T api node --input-type=module <<'JS'
@@ -125,7 +128,7 @@ const legacy = await call('ingest', { ...identity, schema_version: 2, events: []
 assert.equal(legacy.status, 426);
 assert.equal((await legacy.json()).error.code, 'client_update_required');
 const modules = await fetch('http://127.0.0.1:3000/v1/modules', {
-  headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
 });
 assert.equal(modules.status, 200);
 const descriptors = (await modules.json()).modules;
@@ -134,7 +137,7 @@ assert.deepEqual(descriptors, [{
   id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256: descriptors[0].sha256, role: 'maintainer'
 }]);
 const code = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/0.2.0/code', {
-  headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
 });
 assert.equal(code.status, 200);
 assert.match(code.headers.get('content-type'), /^text\/javascript/);
@@ -144,10 +147,10 @@ assert.match(source, /export default module/);
 const { createHash } = await import('node:crypto');
 assert.equal(createHash('sha256').update(source).digest('hex'), descriptors[0].sha256);
 const proof = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/proof', {
-  headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
 });
 assert.equal(proof.status, 200);
-assert.equal((await proof.json()).player_id, 910001);
+assert.equal((await proof.json()).player_id, 910002);
 JS
 }
 sh "$script_dir/deploy.sh"

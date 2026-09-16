@@ -285,7 +285,7 @@ test("verified membership synchronizes installations, isolates lots and survives
   } finally {
     for (const app of apps) await app.close();
     await f.close(); await admin.end();
-    await cluster.query("drop database " + name + " with (force)");
+    await cluster.query("drop database " + name);
     await cluster.query("drop role if exists " + role); await cluster.end();
   }
 });
