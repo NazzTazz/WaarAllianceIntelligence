@@ -22,7 +22,7 @@ export interface ModuleDiscoveryConfig {
 }
 
 interface IdentityRow extends QueryResultRow {
-  source_player_id: string;
+  player_id: string | null;
 }
 
 function parseEntitlement(entry: string): readonly [number, AdministrativeRole] {
@@ -58,16 +58,12 @@ export function registerModuleDiscoveryRoute(
 ): void {
   const resolveEntitlement = async (authorization: string | undefined) => {
     const tokenHash = await resolveCredentialToken(database, authorization);
-    const identities = await database.query<IdentityRow>(
-      `select distinct source_player_id::text
-         from public.ingestion_credential_scopes
-        where token_hash = $1 and active
-        order by source_player_id
-        limit 2`,
+    const identity = await database.query<IdentityRow>(
+      "select wai_internal.membership_identity($1)::text as player_id",
       [tokenHash]
     );
-    const identity = identities.rowCount === 1 ? identities.rows[0] : undefined;
-    const playerId = identity ? Number(identity.source_player_id) : null;
+    const durablePlayerId = identity.rows[0]?.player_id;
+    const playerId = durablePlayerId ? Number(durablePlayerId) : null;
     const role = playerId === null ? undefined : config.entitlements.get(playerId);
     return playerId !== null && role ? { playerId, role } : null;
   };

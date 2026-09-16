@@ -1,9 +1,9 @@
 # POC du chargement distant WAI — tranche 1
 
 Statut : reprise technique de la PR #135. **Chargement distant démontré dans
-Chrome 152 / Tampermonkey 5.5.0 le 16 septembre 2026. Firefox non vérifié.**
-La recette métier complète de T1 reste ouverte, notamment le défaut d’identité
-historique décrit plus bas.
+Chrome 152 / Tampermonkey 5.5.0 le 16 septembre 2026. Firefox non vérifié ; sa
+recette est reportée et ne bloque pas la validation de T1.**
+La validation de T1 reste confiée à Astra avant l'engagement de T2.
 
 ## Architecture retenue
 
@@ -80,12 +80,12 @@ chargée au démarrage. Toute modification nécessite de recréer le processus A
 le prochain contrôle client constate ensuite le changement. Le SHA-256 lie la
 découverte au code servi ; ce n’est pas une signature indépendante de l’API.
 
-**Hors de cette correction technique :** le résolveur actuel considère seulement
-les scopes actifs. Un ancien credential partagé avec un scope désormais inactif
-peut donc encore être pris pour une identité individuelle. Sol doit corriger ce
-point en réutilisant la résolution durable de T0.5, avec tests PostgreSQL, avant
-la validation de T1 et toute promotion. Les futures règles de rôles/exclusions,
-le bootstrap et les mutations administratives restent hors de cette reprise.
+L'autorisation réutilise la résolution d'identité durable de T0.5. Elle considère
+tous les scopes historiques et refuse un ancien credential partagé même si un
+seul de ses scopes reste actif. Une régression sur PostgreSQL couvre la
+découverte, le téléchargement direct et la preuve privilégiée dans ce cas.
+Les futures règles de rôles/exclusions, le bootstrap et les mutations
+administratives restent hors de cette reprise.
 
 ## Preuve Chrome et reproduction
 
@@ -120,8 +120,9 @@ retire le module et son timer. Désinstaller ensuite ce userscript de diagnostic
 et arrêter le serveur par Ctrl+C. Il ne lit aucun stockage GM de WAI, n’appelle
 pas l’API de production et n’effectue aucune action de jeu.
 
-Firefox : non installé chez le propriétaire ; recette séparée prévue. Aucune
-compatibilité Firefox n’est déclarée acquise.
+Firefox : non installé chez le propriétaire. Sur décision du propriétaire du
+16 septembre 2026, cette recette est reportée après la validation de T1 et
+l'engagement de T2. Aucune compatibilité Firefox n'est déclarée acquise.
 
 ## Vérifications automatisées et publication
 

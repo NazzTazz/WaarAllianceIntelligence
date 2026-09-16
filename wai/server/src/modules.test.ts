@@ -33,9 +33,9 @@ function discoveryDatabase(playerIds: number[], active = true): Database {
         assert.deepEqual(values, [hashBearerToken(TOKEN)]);
         return result(active ? [{ found: 1 }] : []) as unknown as QueryResult<Row>;
       }
-      if (sql.includes("from public.ingestion_credential_scopes")) {
+      if (sql.includes("wai_internal.membership_identity")) {
         assert.deepEqual(values, [hashBearerToken(TOKEN)]);
-        return result(playerIds.slice(0, 2).map(sourcePlayerId => ({ source_player_id: String(sourcePlayerId) }))) as unknown as QueryResult<Row>;
+        return result([{ player_id: playerIds.length === 1 ? String(playerIds[0]) : null }]) as unknown as QueryResult<Row>;
       }
       throw new Error(`unexpected query: ${sql}`);
     },
