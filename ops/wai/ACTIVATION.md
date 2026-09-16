@@ -36,11 +36,8 @@ sans afficher leur contenu, puis fournir :
 
 - `WAI_ACTIVATION_ENABLED=1` ;
 - `WAI_WAARTOOLS_PLAYER_ID` : ID exact du compte technique, contrôlé au login ;
-- `WAI_ACTIVATION_DENIED_ALLIANCES` : IDs interdits séparés par des virgules (vide par défaut) ;
-- `WAI_ACTIVATION_EXCLUDED_PLAYERS` : exclusions prioritaires.
-- `WAI_ADMIN_MODULE_ENTITLEMENTS` : habilitations temporaires du POC de tranche 1,
-  sous la forme `<id>:administrator` ou `<id>:maintainer`, séparées par des
-  virgules ; vide par défaut, remplacé par les rôles PostgreSQL en tranche 2.
+- La politique de blocage et les habilitations sont gérées dans PostgreSQL selon
+  la procédure [ADMINISTRATION.md](ADMINISTRATION.md).
 
 Les joueurs explicitement « Sans Alliance » sur Waar sont admis après preuve
 par code, sans liste individuelle. Les exclusions restent prioritaires. L'ancienne
@@ -114,7 +111,7 @@ historique accepté ne déclenche aucun MP. Pendant le parcours automatique, la 
 WAI affiche « Configuration » avec un indicateur animé, sans dialogue ni alerte.
 Les refus `activation_account_blocked` et `activation_alliance_denied` affichent
 leur message dans la boîte ; une réponse de refus n'est pas une panne API.
-Les textes sont pour l'instant standard, leur personnalisation sera traitée séparément.
+Les textes par défaut et leurs remplacements ciblés sont administrables.
 Une seule tentative automatique est lancée par page. Les échecs sont conservés
 dans GM pendant une minute (cinq minutes pour un refus) pour éviter les relances
 à chaque navigation. Le bouton « Reprendre l’activation par MP » du panneau WAI

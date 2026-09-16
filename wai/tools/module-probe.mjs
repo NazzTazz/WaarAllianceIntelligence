@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { buildApp } from '../server/src/app.ts';
 import { parseConfig } from '../server/src/config.ts';
-import { moduleDiscoveryConfig } from '../server/src/modules.ts';
 import { hashBearerToken } from '../server/src/auth.ts';
 
 const token = 'a'.repeat(64); // Public synthetic fixture; never a production credential.
@@ -11,7 +10,13 @@ const rows = values => ({ rows: values, rowCount: values.length, fields: [], com
 const database = {
   async query(sql, values) {
     if (sql.includes('from public.ingestion_credentials')) return rows(values[0] === hashBearerToken(token) ? [{ found: 1 }] : []);
-    if (sql.includes('wai_internal.membership_identity')) return rows([{ player_id: values[0] === hashBearerToken(token) ? '900001' : null }]);
+    if (sql.includes('wai_internal.membership_identity')) return rows([{ player_id: values[0] === hashBearerToken(token) ? '900001' : null, role: 'maintainer', blocked: false }]);
+    if (sql.includes('blocked_players')) return rows([{ blocked_players: '0', denied_alliances: '0', responsibles: '1' }]);
+    if (sql.includes('from wai_internal.admin_messages')) return rows([
+      { key: 'account_blocked', body: 'Compte bloqué (fixture)', version: '1' },
+      { key: 'alliance_denied', body: 'Alliance refusée (fixture)', version: '1' }
+    ]);
+    if (sql.includes('with ids as')) return rows([]);
     throw new Error('Probe database: unsupported query');
   },
   async end() {}
@@ -31,7 +36,7 @@ const script = `// ==UserScript==
 (async function () {
   'use strict';
   const MODULE_DISCOVERY_API_URL = 'http://127.0.0.1:18765/v1/modules';
-  const MODULE_HOST_CONTRACT_VERSION = 1;
+  const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   ${manager}
   const controller = new AbortController();
@@ -64,10 +69,19 @@ const script = `// ==UserScript==
       const module = await importWaiModule(response.responseText, descriptor, signal);
       report('3. SHA-256 et import natif : OK');
       cleanup = await module.mount(Object.freeze({
-        contractVersion: 1, root, signal, playerId: 900001, role: descriptor.role,
+        contractVersion: 2, root, signal, playerId: 900001, role: descriptor.role,
         getProof: async () => {
           const proof = JSON.parse((await moduleRequest('/' + descriptor.id + '/proof', token, signal)).responseText);
           return Object.freeze({ playerId: proof.player_id, role: proof.role });
+        },
+        request: async (operation, options = {}) => {
+          const query = new URLSearchParams(options.query ?? {});
+          const suffix = query.size ? '?' + query : '';
+          const response = await moduleRequest('/' + descriptor.id + '/api/' + operation + suffix, token, signal,
+            { method: options.method ?? 'GET', body: options.body });
+          const payload = JSON.parse(response.responseText);
+          if (response.status < 200 || response.status >= 300 || !payload.ok) throw new Error(payload?.error?.message ?? 'API module indisponible');
+          return payload;
         }
       }));
       report('4. Module monté : OK — ouvrir Admin WAI');
@@ -81,8 +95,7 @@ const script = `// ==UserScript==
 export async function buildModuleProbe() {
   const app = await buildApp({
     config: parseConfig({ DATABASE_URL: 'postgresql://fixture:fixture@localhost/unused', WAI_ALLOWED_ORIGIN: 'https://waar.me' }),
-    database, logger: false,
-    modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: '900001:maintainer' })
+    database, logger: false
   });
   app.get('/probe.user.js', async (_request, reply) => reply.type('text/javascript; charset=utf-8').send(script));
   return app;

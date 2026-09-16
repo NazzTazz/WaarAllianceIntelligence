@@ -10,8 +10,54 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.1.0-poc.2', host_contract_version: 1, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+for (const staleResult of ['before', 'after', 'error']) {
+  test(`admin navigation ignores stale player response (${staleResult})`, async () => {
+    const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+    const { window } = dom;
+    const root = window.document.querySelector('main');
+    const controller = new window.AbortController();
+    const reads = [], writes = [];
+    window.confirm = () => true;
+    window.prompt = () => '';
+    const module = window.eval(source.replace('export default module;', 'module;'));
+    const cleanup = await module.mount({
+      contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
+      getProof: async () => ({ playerId: 900001, role: 'maintainer' }),
+      request: (operation, options) => {
+        if (operation === 'mutate') { writes.push(options.body); return Promise.resolve({ ok: true }); }
+        return new Promise((resolve, reject) => reads.push({ query: options.query, resolve, reject }));
+      }
+    });
+    try {
+      root.querySelector('.wai-admin-poc-toggle').click();
+      root.querySelector('[data-section="alliances"]').click();
+      assert.equal(reads.length, 2, 'navigation starts its own request immediately');
+      assert.equal(reads[0].query.section, 'players');
+      assert.equal(reads[1].query.section, 'alliances');
+      const response = (section, item) => ({ section, counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, items: [item], next_cursor: null });
+      const stale = () => staleResult === 'error'
+        ? reads[0].reject(new Error('Obsolete request failed'))
+        : reads[0].resolve(response('players', { player_id: '123', player_name: 'Old player', blocked: false, version: '0' }));
+      if (staleResult === 'before') {
+        stale(); await tick();
+        assert.equal(root.querySelector('.wai-admin-row'), null);
+      }
+      reads[1].resolve(response('alliances', { alliance_id: '456', alliance_name: 'Current alliance', blocked: false, version: '0' }));
+      await tick();
+      if (staleResult !== 'before') { stale(); await tick(); }
+      assert.match(root.querySelector('.wai-admin-content').textContent, /Current alliance/);
+      assert.doesNotMatch(root.textContent, /Old player|Obsolete request failed/);
+      root.querySelector('.wai-admin-row button').click();
+      await tick();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].action, 'alliance_access');
+      assert.equal(writes[0].target_id, 456);
+    } finally { controller.abort(); cleanup(); window.close(); }
+  });
+}
 
 function harness() {
   const dom = new JSDOM('<aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
@@ -37,9 +83,13 @@ function harness() {
   let reply = request => {
     const pathname = new URL(request.url).pathname;
     const body = pathname.endsWith('/code') ? source : JSON.stringify(pathname.endsWith('/proof') ? {
-      ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 1,
+      ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 2,
       player_id: 900001, role: descriptor.role
-    } : { ok: true, schema_version: 2, host_contract_version: 1, modules: [descriptor] });
+    } : pathname.endsWith('/api/state') ? {
+      ok: true, schema_version: 1, actor: { player_id: 900001, role: descriptor.role },
+      counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, defaults: {},
+      section: 'players', items: [], next_cursor: null
+    } : { ok: true, schema_version: 2, host_contract_version: 2, modules: [descriptor] });
     queueMicrotask(() => request.onload({ status: 200, finalUrl: request.url, responseText: body, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
   };
   window.GM = { xmlHttpRequest(request) {
@@ -52,7 +102,7 @@ function harness() {
   window.__credential = () => resolveCredential();
   window.eval(`
     const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-    const MODULE_HOST_CONTRACT_VERSION = 1;
+    const MODULE_HOST_CONTRACT_VERSION = 2;
     const MODULE_DISCOVERY_REFRESH_MS = 30000;
     const sourcePlayer = { id: 900001 };
     const accountFrom = () => globalThis.__player();
@@ -65,7 +115,7 @@ function harness() {
     close() { window.hooks.deactivateWaiModules(); dom.window.close(); }
   };
 }
-const discovery = (request, modules) => request.onload({ status: 200, finalUrl: request.url, responseText: JSON.stringify({ ok: true, schema_version: 2, host_contract_version: 1, modules }) });
+const discovery = (request, modules) => request.onload({ status: 200, finalUrl: request.url, responseText: JSON.stringify({ ok: true, schema_version: 2, host_contract_version: 2, modules }) });
 
 test('authorized client downloads code before importing and mounting; revalidation does not redownload', async () => {
   const env = harness();
@@ -73,7 +123,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.1.0-poc.2/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.2.0/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
@@ -84,6 +134,9 @@ test('authorized client downloads code before importing and mounting; revalidati
     }
     env.window.document.querySelector('.wai-admin-poc-toggle').click();
     assert.equal(env.window.document.querySelector('.wai-admin-poc-view').hidden, false);
+    await tick();
+    assert.equal(new URL(env.requests.at(-1).url).pathname, '/v1/modules/wai-admin/api/state');
+    assert.equal(env.requests.at(-1).method, 'GET');
     await env.hooks.refreshAuthorizedModules();
     assert.equal(env.imported.length, 1);
     env.respond(r => discovery(r, []));
@@ -196,7 +249,7 @@ test('a late native import after deactivation is discarded without calling mount
     let mounted = false;
     env.window.__import = () => new Promise(resolve => {
       deliver = () => resolve({ default: { id: descriptor.id, version: descriptor.version,
-        hostContractVersion: 1, mount() { mounted = true; } } });
+        hostContractVersion: 2, mount() { mounted = true; } } });
       entered();
     });
     const pending = env.hooks.refreshAuthorizedModules();

@@ -14,8 +14,8 @@ import type { ActivationConfig } from "./activation.ts";
 import { WaarWeb } from "./waar.ts";
 import { Membership } from "./membership.ts";
 import type { MembershipConfig } from "./membership.ts";
-import { moduleDiscoveryConfig, registerModuleDiscoveryRoute } from "./modules.ts";
-import type { ModuleDiscoveryConfig } from "./modules.ts";
+import { registerModuleDiscoveryRoute } from "./modules.ts";
+import { registerAdminRoutes } from "./admin.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -42,7 +42,6 @@ export interface BuildAppOptions {
   readonly activation?: ActivationConfig;
   readonly waar?: WaarWeb;
   readonly membership?: MembershipConfig;
-  readonly modules?: ModuleDiscoveryConfig;
 }
 
 function errorBody(request: FastifyRequest, code: string, message: string) {
@@ -101,7 +100,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerIngestRoute(app, options.database, membership);
   registerStatusRoute(app, options.database, membership);
   registerSimulateRoute(app, options.database, membership);
-  registerModuleDiscoveryRoute(app, options.database, options.modules ?? moduleDiscoveryConfig({}));
+  registerModuleDiscoveryRoute(app, options.database);
+  registerAdminRoutes(app, options.database);
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));

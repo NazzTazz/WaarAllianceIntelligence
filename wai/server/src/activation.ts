@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import type { FastifyInstance } from "fastify";
 import type { QueryResultRow } from "pg";
 import { extractBearerToken, hashBearerToken } from "./auth.ts";
+import { assertAdmission } from "./admin-policy.ts";
 import type { Database } from "./database.ts";
 import { AppError, BadRequestError, UnauthorizedError } from "./errors.ts";
 import { validateRegistrationRequest } from "./registration.ts";
@@ -12,7 +13,6 @@ import type { WaarIdentity } from "./waar.ts";
 
 export interface ActivationConfig {
   botId: number; pseudo: string; password: string; origin: string;
-  deniedAlliances: readonly number[]; excludedPlayers: readonly number[];
   limits?: Readonly<Record<string, number>>;
   trustedProxyIps?: readonly string[];
 }
@@ -23,6 +23,9 @@ function ids(raw: string | undefined): number[] {
   return result;
 }
 export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | undefined {
+  for (const name of ["WAI_ACTIVATION_DENIED_ALLIANCES", "WAI_ACTIVATION_EXCLUDED_PLAYERS"]) {
+    if (env[name]?.trim()) throw new Error(`${name} was replaced by PostgreSQL administration policy`);
+  }
   if (env.WAI_ACTIVATION_ENABLED === undefined || env.WAI_ACTIVATION_ENABLED === "0") return undefined;
   if (env.WAI_ACTIVATION_ENABLED !== "1") throw new Error("WAI_ACTIVATION_ENABLED must be 0 or 1");
   function secret(name: string): string {
@@ -41,18 +44,7 @@ export function activationConfig(env: NodeJS.ProcessEnv): ActivationConfig | und
     if (!Number.isSafeInteger(value) || value<1 || value>10000) throw new Error('Invalid activation rate limit');
     limits[name]=value;
   }
-  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me", deniedAlliances: ids(env.WAI_ACTIVATION_DENIED_ALLIANCES), excludedPlayers: ids(env.WAI_ACTIVATION_EXCLUDED_PLAYERS),limits,trustedProxyIps };
-}
-export function admitted(config: ActivationConfig, identity: WaarIdentity): boolean {
-  return !config.excludedPlayers.includes(identity.playerId) && identity.playerId !== config.botId && (identity.allianceId === null || !config.deniedAlliances.includes(identity.allianceId));
-}
-export function assertActivationAdmission(config: ActivationConfig, identity: WaarIdentity): void {
-  if (config.excludedPlayers.includes(identity.playerId) || identity.playerId === config.botId) {
-    throw new AppError(403, 'activation_account_blocked', 'Ce compte est bloqué pour WAI. Contactez l’administrateur.');
-  }
-  if (identity.allianceId !== null && config.deniedAlliances.includes(identity.allianceId)) {
-    throw new AppError(403, 'activation_alliance_denied', 'Votre alliance n’est pas autorisée à utiliser WAI.');
-  }
+  return { botId: botId[0]!, pseudo: secret("WAI_WAARTOOLS_PSEUDO"), password: secret("WAI_WAARTOOLS_PASSWORD"), origin: "https://waar.me",limits,trustedProxyIps };
 }
 function key(identity: WaarIdentity): string { return identity.allianceId === null ? `solo:${identity.playerId}` : `id:${identity.allianceId}`; }
 export function activationMessage(id: string, code: string, expires: string): string {
@@ -96,7 +88,7 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
         lease = await reserveWaar();
         const signal = AbortSignal.timeout(60_000);
         const identity = await waar!.identity(body.playerId, signal);
-        assertActivationAdmission(policy,identity);
+        await assertAdmission(database,policy.botId,identity);
         if (identity.allianceId !== body.allianceId) throw refused();
         if (!synchronizing) {
           const old = await database.query("select 1 from public.ingestion_credential_scopes s join public.ingestion_credentials c using(token_hash) where s.source_player_id=$1 and s.active and c.active and s.alliance_key<>$2",[body.playerId,key(identity)]);
@@ -143,7 +135,7 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
       const signal = AbortSignal.timeout(60_000);
       let identity;
       try { identity = await waar!.identity(Number(row.player_id), signal); } catch { throw new AppError(503,"waar_unavailable","Waar indisponible. Réessayez plus tard."); }
-      assertActivationAdmission(policy,identity);
+      await assertAdmission(database,policy.botId,identity);
       if (key(identity) !== row.alliance_key) throw refused();
       if (row.state !== 'consumed') {
         try { await waar!.verifyDelivery(identity,activationMessage(row.id,body.code,row.expires_at.toISOString()), signal); }

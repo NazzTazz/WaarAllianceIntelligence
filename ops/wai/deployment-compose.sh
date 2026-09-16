@@ -17,10 +17,9 @@ wai_deployment_config() {
 wai_deployment_compose() (
   if [ "$wai_use_policy" = 1 ]; then
     # Compose interpolation normally prefers the caller environment. Policy must
-    # instead come from the persistent file, including empty exclusion lists.
+    # instead come from the persistent file.
     unset WAI_ACTIVATION_ENABLED WAI_MEMBERSHIP_ENABLED WAI_MEMBERSHIP_TTL_SECONDS WAI_MEMBERSHIP_INTERVAL_SECONDS
-    unset WAI_ADMIN_MODULE_ENTITLEMENTS
-    unset WAI_WAARTOOLS_PLAYER_ID WAI_ACTIVATION_DENIED_ALLIANCES WAI_ACTIVATION_EXCLUDED_PLAYERS WAI_ACTIVATION_TRUST_PROXY_IPS
+    unset WAI_WAARTOOLS_PLAYER_ID WAI_ACTIVATION_TRUST_PROXY_IPS
     unset WAI_ACTIVATION_LIMIT_PLAYER_MINUTE WAI_ACTIVATION_LIMIT_PLAYER_HOUR WAI_ACTIVATION_LIMIT_IP_HOUR WAI_ACTIVATION_LIMIT_CANDIDATE_HOUR WAI_ACTIVATION_LIMIT_GLOBAL_HOUR
     docker compose --env-file "$wai_policy_file" -f "$script_dir/compose.yaml" -f "$script_dir/compose.activation.yaml" "$@"
   else

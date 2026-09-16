@@ -118,7 +118,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     xmlHttpRequest(options) {
       if (new URL(options.url).pathname === '/v1/modules') {
         queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+          ok: true, schema_version: 2, host_contract_version: 2, modules: []
         }) }));
         return;
       }
@@ -487,7 +487,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
     xmlHttpRequest(options) {
       if (new URL(options.url).pathname === '/v1/modules') {
         queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+          ok: true, schema_version: 2, host_contract_version: 2, modules: []
         }) }));
         return;
       }
@@ -612,7 +612,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
     xmlHttpRequest(options) {
       if (new URL(options.url).pathname === '/v1/modules') {
         queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+          ok: true, schema_version: 2, host_contract_version: 2, modules: []
         }) }));
         return;
       }

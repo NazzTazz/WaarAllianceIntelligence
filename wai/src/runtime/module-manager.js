@@ -16,7 +16,7 @@
   }
 
   // Only paths constructed here may carry a credential. Discovery never supplies a URL.
-  function moduleRequest(path, token, signal) {
+  function moduleRequest(path, token, signal, options = {}) {
     return new Promise((resolve, reject) => {
       const expected = new URL(MODULE_DISCOVERY_API_URL + path);
       let request;
@@ -33,15 +33,16 @@
       };
       if (signal.aborted) { abort(); return; }
       signal.addEventListener('abort', abort, { once: true });
+      const method = options.method ?? 'GET';
+      const headers = { Authorization: `Bearer ${token}` };
+      if (options.body !== undefined) headers['Content-Type'] = 'application/json';
       request = GM.xmlHttpRequest({
-        method: 'GET', url: expected.href,
-        headers: { Authorization: `Bearer ${token}` },
+        method, url: expected.href, headers,
+        ...(options.body === undefined ? {} : { data: JSON.stringify(options.body) }),
         anonymous: true, redirect: 'error', timeout: 15000,
         onload: response => {
           if (response.finalUrl !== expected.href) {
             finish(reject, new Error('Redirection de module refusée'));
-          } else if (response.status !== 200) {
-            finish(reject, new Error(`Module indisponible : HTTP ${response.status}`));
           } else if (typeof response.responseText !== 'string' || response.responseText.length > 262144) {
             finish(reject, new Error('Réponse de module trop volumineuse ou invalide'));
           } else {
@@ -111,6 +112,7 @@
       const token = await credentialToken();
       if (!current()) return;
       const response = await moduleRequest('', token, signal);
+      if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
       if (!current()) return;
       const descriptor = authorizedModuleDescriptor(JSON.parse(response.responseText));
       if (!descriptor) { deactivateWaiModules(); return; }
@@ -122,6 +124,7 @@
         try { activeWaiModule.cleanup?.(); } finally { activeWaiModule.root.remove(); activeWaiModule = null; }
       }
       const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
+      if (code.status !== 200) throw new Error(`Module indisponible : HTTP ${code.status}`);
       if (!current()) return;
       if (!/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
         throw new Error('Type de module invalide');
@@ -139,11 +142,37 @@
         contractVersion: MODULE_HOST_CONTRACT_VERSION, root, signal,
         playerId: player.id, role: descriptor.role,
         getProof: async () => {
-          const proof = JSON.parse((await moduleRequest(`/${descriptor.id}/proof`, token, signal)).responseText);
+          const response = await moduleRequest(`/${descriptor.id}/proof`, token, signal);
+          if (response.status !== 200) throw new Error(`Preuve indisponible : HTTP ${response.status}`);
+          const proof = JSON.parse(response.responseText);
           if (!proof?.ok || proof.module !== descriptor.id || proof.module_version !== descriptor.version
             || proof.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
             || proof.player_id !== player.id || proof.role !== descriptor.role) throw new Error('Preuve de module incompatible');
           return Object.freeze({ playerId: proof.player_id, role: proof.role });
+        },
+        request: async (operation, options = {}) => {
+          if (!/^[a-z][a-z0-9-]{0,31}$/.test(operation)
+            || !options || typeof options !== 'object' || !['GET', 'POST'].includes(options.method ?? 'GET')) {
+            throw new Error('Requête de module invalide');
+          }
+          const query = new URLSearchParams();
+          for (const [key, value] of Object.entries(options.query ?? {})) {
+            if (!/^[a-z][a-z0-9_]{0,31}$/.test(key) || !['string', 'number', 'boolean'].includes(typeof value)) {
+              throw new Error('Paramètre de module invalide');
+            }
+            query.set(key, String(value));
+          }
+          const suffix = query.size ? `?${query}` : '';
+          const response = await moduleRequest(`/${descriptor.id}/api/${operation}${suffix}`, token, signal,
+            { method: options.method ?? 'GET', body: options.body });
+          let payload;
+          try { payload = JSON.parse(response.responseText); } catch { throw new Error('Réponse de module invalide'); }
+          if (response.status < 200 || response.status >= 300 || !payload?.ok) {
+            const error = new Error(payload?.error?.message ?? `Module indisponible : HTTP ${response.status}`);
+            error.code = payload?.error?.code ?? 'module_error'; error.status = response.status; error.payload = payload;
+            throw error;
+          }
+          return payload;
         }
       }));
       if (!current()) { pending.controller.abort(); cleanup?.(); root.remove(); return; }

@@ -6,14 +6,15 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import { JSDOM } from "jsdom";
 import { Pool } from "pg";
-import { activationConfig, admitted, assertActivationAdmission } from "./activation.ts";
+import { assertAdmission } from "./admin-policy.ts";
+import { activationConfig } from "./activation.ts";
 import { hashBearerToken } from "./auth.ts";
 import { buildApp } from "./app.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
 import { WaarWeb, parseProfile, deliveryReceipt } from "./waar.ts";
 
-const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me",deniedAlliances:[],excludedPlayers:[] };
+const policy = { botId:900099,pseudo:"BotFixture",password:"fixture-password",origin:"https://waar.me" };
 const menu = '<div id="menu_joueur"><a href="/profil/900099">Avatar</a></div>';
 function receipt(message: string, participant = 'JoueurFixture'): string {
   return '<div class="dm-conversation"><a class="dm-conversation-header"><span class="dm-participants">'+participant+'</span></a><div class="message"><div class="username"><a href="/profil/900099">BotFixture</a></div><div class="bubble"><p>'+message.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('\n','<br>')+'</p></div></div></div>';
@@ -72,20 +73,15 @@ async function fixture(loginExtra = '') {
   return { adapter,messages,origin,setReceiptParticipant:(value:string)=>{receiptParticipant=value;},setWrongAccount:()=>{wrongAccount=true;},loseSession:()=>{expired=true;},setUncertain:()=>{uncertain=true;},setAlliance:(value:number|null)=>{alliance=value;},logins:()=>logins,close:async()=>{server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve()));} };
 }
 
-test("activation defaults closed and membership requires explicit evidence and admission",()=>{
+test("activation defaults closed and membership requires explicit evidence",()=>{
   assert.equal(activationConfig({}),undefined);
   assert.throws(()=>activationConfig({WAI_ACTIVATION_ENABLED:"yes"}));
+  assert.throws(()=>activationConfig({WAI_ACTIVATION_EXCLUDED_PLAYERS:"900001"}),/PostgreSQL/);
+  assert.throws(()=>activationConfig({WAI_ACTIVATION_DENIED_ALLIANCES:"900100"}),/PostgreSQL/);
   assert.throws(()=>activationConfig({WAI_ACTIVATION_ENABLED:'1',WAI_WAARTOOLS_PLAYER_ID:'900099',WAI_ACTIVATION_TRUST_PROXY_IPS:'true'}),/proxy IP/);
   assert.throws(()=>parseProfile(menu,900001));
-  const member=parseProfile(profile(),900001);
-  assert.equal(admitted(policy,member),true);
-  assert.equal(admitted({...policy,excludedPlayers:[900001]},member),false);
-  assert.equal(admitted({...policy,deniedAlliances:[900100]},member),false);
-  assert.equal(admitted(policy,{...member,allianceId:900999}),true);
-  assert.equal(admitted(policy,parseProfile(profile(null),900001)),true);
-  assert.equal(admitted({...policy,deniedAlliances:[900100]},parseProfile(profile(null),900001)),true);
-  assert.equal(admitted({...policy,excludedPlayers:[900001]},parseProfile(profile(null),900001)),false);
-  assert.equal(admitted(policy,parseProfile(profile(null),policy.botId)),false);
+  assert.equal(parseProfile(profile(),900001).allianceId,900100);
+  assert.equal(parseProfile(profile(null),900001).allianceId,null);
   const textProfile=profile().replace('<a href="/alliance/900100">Alliance Fixture</a>','Alliance Fixture');
   assert.throws(()=>parseProfile(textProfile,900001));
   assert.equal(parseProfile(textProfile,900001,'<a href="/alliance/voir/900100">Alliance Fixture</a>').allianceId,900100);
@@ -103,27 +99,41 @@ test('kill switch stops activation before any DB or Waar access',async()=>{
   } finally {await app.close();}
 });
 
-test('activation admission distinguishes blocked accounts and unauthorized alliances',()=>{
+function admissionDatabase(values: Partial<{player_blocked:boolean;player_message:string|null;alliance_blocked:boolean;alliance_message:string|null}> = {}): Database {
+  return {
+    query: async () => ({
+      rows:[{player_blocked:false,player_message:null,alliance_blocked:false,alliance_message:null,account_default:'Compte bloqué',alliance_default:'Alliance refusée',...values}],
+      rowCount:1
+    }),
+    end:async()=>{}
+  } as unknown as Database;
+}
+
+test('activation admission distinguishes blocked accounts and unauthorized alliances',async()=>{
   const identity = {playerId:900001,name:'Fixture',allianceId:900100};
-  assert.doesNotThrow(()=>assertActivationAdmission(policy,identity));
-  assert.doesNotThrow(()=>assertActivationAdmission({...policy,deniedAlliances:[900100]},{...identity,allianceId:null}));
-  assert.throws(()=>assertActivationAdmission({...policy,excludedPlayers:[identity.playerId]},identity),{code:'activation_account_blocked',statusCode:403});
-  assert.throws(()=>assertActivationAdmission(policy,{...identity,playerId:policy.botId}),{code:'activation_account_blocked',statusCode:403});
-  assert.throws(()=>assertActivationAdmission({...policy,deniedAlliances:[900100]},identity),{code:'activation_alliance_denied',statusCode:403});
+  await assert.doesNotReject(assertAdmission(admissionDatabase(),policy.botId,identity));
+  await assert.doesNotReject(assertAdmission(admissionDatabase({alliance_blocked:true}),policy.botId,{...identity,allianceId:null}));
+  await assert.rejects(assertAdmission(admissionDatabase({player_blocked:true,player_message:'Refus joueur'}),policy.botId,identity),{code:'activation_account_blocked',statusCode:403,message:'Refus joueur'});
+  await assert.rejects(assertAdmission(admissionDatabase(),policy.botId,{...identity,playerId:policy.botId}),{code:'activation_account_blocked',statusCode:403});
+  await assert.rejects(assertAdmission(admissionDatabase({alliance_blocked:true,alliance_message:'Refus alliance'}),policy.botId,identity),{code:'activation_alliance_denied',statusCode:403,message:'Refus alliance'});
 });
 
 test('activation request returns the admission reason before sending any MP',async()=>{
   const f = await fixture();
   try {
-    for (const [overrides,code] of [
-      [{excludedPlayers:[900001]},'activation_account_blocked'],
-      [{deniedAlliances:[900100]},'activation_alliance_denied']
+    for (const [adminPolicy,code] of [
+      [{player_blocked:true},'activation_account_blocked'],
+      [{alliance_blocked:true},'activation_alliance_denied']
     ] as const) {
       const database = {
-        query:async(sql:string)=>({rows:sql.includes('activation_begin')?[{result:{id:'1'.repeat(32),created:true,expires_at:new Date(Date.now()+600000).toISOString()}}]:[],rowCount:1}),
+        query:async(sql:string)=>({rows:sql.includes('activation_begin')
+          ?[{result:{id:'1'.repeat(32),created:true,expires_at:new Date(Date.now()+600000).toISOString()}}]
+          :sql.includes('admin_messages')
+            ?[{player_blocked:false,player_message:null,alliance_blocked:false,alliance_message:null,account_default:'Compte bloqué',alliance_default:'Alliance refusée',...adminPolicy}]
+            :[],rowCount:1}),
         end:async()=>{}
       } as unknown as Database;
-      const app = await buildApp({config:parseConfig({DATABASE_URL:'postgresql://fixture@localhost/fixture',WAI_ALLOWED_ORIGIN:policy.origin}),database,activation:{...policy,...overrides},waar:f.adapter,logger:false});
+      const app = await buildApp({config:parseConfig({DATABASE_URL:'postgresql://fixture@localhost/fixture',WAI_ALLOWED_ORIGIN:policy.origin}),database,activation:policy,waar:f.adapter,logger:false});
       try {
         const response = await app.inject({method:'POST',url:'/v1/activation/request',headers:{authorization:'Bearer '+'a'.repeat(64)},payload:{schema_version:1,source_player:{id:900001},source_alliance:{id:900100}}});
         assert.equal(response.statusCode,403,response.body);
@@ -177,7 +187,7 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
   await cluster.query(`create database ${name}`);
   const adminUrl = new URL(process.env.DATABASE_URL!); adminUrl.pathname = '/' + name;
   const admin = new Pool({connectionString:adminUrl.toString()});
-  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql','0005_verified_membership.sql']) {
+  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql','0005_verified_membership.sql','0006_administration.sql']) {
     await admin.query(await readFile(new URL('../../postgres/migrations/'+migration,import.meta.url),'utf8'));
   }
   const role = `wai_activation_api_test_${process.pid}`;

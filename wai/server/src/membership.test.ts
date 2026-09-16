@@ -9,7 +9,7 @@ import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import { Membership, membershipConfig } from "./membership.ts";
 import { membershipFixture, testPolicy } from "./membership.fixture.ts";
-import { ADMIN_MODULE_ID, ADMIN_MODULE_VERSION, moduleDiscoveryConfig } from "./modules.ts";
+import { ADMIN_MODULE_ID, ADMIN_MODULE_VERSION } from "./modules.ts";
 
 test("membership configuration caps evidence validity and permits a separate activation kill switch", () => {
   assert.equal(membershipConfig({}), undefined);
@@ -30,7 +30,7 @@ test("verified membership synchronizes installations, isolates lots and survives
   const adminUrl = new URL(process.env.DATABASE_URL!); adminUrl.pathname = "/" + name;
   const admin = new Pool({ connectionString: adminUrl.toString() });
   const f = await membershipFixture();
-  const policy = { ...testPolicy, deniedAlliances: [] as number[], excludedPlayers: [] as number[] };
+  const policy = { ...testPolicy };
   const config = { policy, ttlSeconds: 900, intervalSeconds: 1 };
   const apiUrl = new URL(adminUrl); apiUrl.username = role; apiUrl.password = "membership_test_only";
   const pools: Pool[] = [];
@@ -54,11 +54,11 @@ test("verified membership synchronizes installations, isolates lots and survives
       await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,$2,'id:910100')",
         [hashBearerToken(value), player]);
     }
+    await admin.query("insert into wai_internal.admin_roles(player_id,role) values($1,'maintainer')", [player]);
     for (let i = 0; i < 2; i++) {
       const pool = new Pool({ connectionString: apiUrl.toString(), max: 4 }); pools.push(pool);
       apps.push(await buildApp({ config: parseConfig({ DATABASE_URL: apiUrl.toString(), WAI_ALLOWED_ORIGIN: testPolicy.origin }),
-        database: pool, membership: config, waar: f.adapter(), logger: false,
-        modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: `${player}:maintainer` }) }));
+        database: pool, membership: config, waar: f.adapter(), logger: false }));
     }
     const call = (path: string, payload: object, bearer = token, index = 0) => apps[index]!.inject({
       method: "POST", url: "/v1/" + path, headers: { authorization: "Bearer " + bearer }, payload
@@ -118,13 +118,14 @@ test("verified membership synchronizes installations, isolates lots and survives
     assert.equal((await call("status", identity(910101))).statusCode, 200);
     assert.equal((await call("simulate", { requests: [{ attacker_id: player, target_id: player + 1 }] })).statusCode, 200);
 
-    policy.deniedAlliances.push(910101);
+    await admin.query("insert into wai_internal.admin_alliance_access(alliance_id,blocked) values(910101,true)");
     const denied = await register(910101, second, 1);
     assert.equal(denied.statusCode, 403); assert.equal(denied.json().error.code, "activation_alliance_denied");
     assert.equal((await ingest(910101, context(moved), "mine:denied")).statusCode, 403);
-    policy.excludedPlayers.push(player);
+    await admin.query("insert into wai_internal.admin_player_access(player_id,blocked) values($1,true)", [player]);
     assert.equal((await register(910101)).json().error.code, "activation_account_blocked");
-    policy.excludedPlayers.length = 0; policy.deniedAlliances.length = 0;
+    await admin.query("update wai_internal.admin_player_access set blocked=false where player_id=$1", [player]);
+    await admin.query("update wai_internal.admin_alliance_access set blocked=false where alliance_id=910101");
     assert.equal((await register(910101)).statusCode, 200);
 
     f.setAlliance(null); await permitWorker();
@@ -284,7 +285,7 @@ test("verified membership synchronizes installations, isolates lots and survives
   } finally {
     for (const app of apps) await app.close();
     await f.close(); await admin.end();
-    await cluster.query("drop database " + name + " with (force)");
+    await cluster.query("drop database " + name);
     await cluster.query("drop role if exists " + role); await cluster.end();
   }
 });
