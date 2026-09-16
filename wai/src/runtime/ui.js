@@ -1,3 +1,4 @@
+  document.addEventListener('wai:content-view-opening', () => closeStatsView());
   function simulationLink(result, targetName = '') {
     const params = new URLSearchParams({ auto: '1', target: result.target?.name || targetName });
     if (result.report_id !== null && result.report_id !== undefined) params.set('report', String(result.report_id));
@@ -468,6 +469,7 @@
 
   function openSimulationView(result = lastSimulation) {
     if (!result || result.loading || result.error) return;
+    document.dispatchEvent(new Event('wai:content-view-opening'));
     if (document.querySelector('#wai-stats-view')) closeStatsView();
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
@@ -1192,6 +1194,7 @@
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       return;
     }
+    document.dispatchEvent(new Event('wai:content-view-opening'));
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
     if (!content || !menu) return;

@@ -165,6 +165,13 @@ déploiement n’est déclenché par cette reprise.
 
 ## Références techniques
 
+Le module 0.2.1 conserve son bouton « Administrer WAI » dans le panneau WAI,
+mais ouvre sa vue dans `#contenu_connecte`, après `#menu_principal`. Retour,
+navigation ou démontage restaurent les éléments natifs avec leur visibilité
+initiale. L'événement générique `wai:content-view-opening` ferme la vue WAI
+précédente (statistiques, simulation ou module) avant son remplacement.
+Installer le cœur régénéré avec cette version pour assurer cette coordination.
+
 - [Import dynamique natif](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import).
 - [Transport GM et politique de redirection](https://www.tampermonkey.net/documentation.php?q=GM_xmlhttpRequest).
 - [Contextes Tampermonkey](https://www.tampermonkey.net/documentation.php?q=sandbox).
