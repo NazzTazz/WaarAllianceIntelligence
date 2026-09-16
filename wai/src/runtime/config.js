@@ -2,8 +2,11 @@
   const API_URL = 'https://api.waar-tools.fr/v1/ingest';
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
+  const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.27';
+  const CLIENT_VERSION = '3.0.0-rc.28';
+  const MODULE_HOST_CONTRACT_VERSION = 1;
+  const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';

@@ -16,6 +16,7 @@
   }
 
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
+    if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });

@@ -1,7 +1,8 @@
 # Sources du userscript WAI
 
-Le runtime Tampermonkey reste une fermeture unique afin de ne pas exposer d'API
-globale ni dépendre du support des modules ES par le gestionnaire de userscripts.
+Le cœur Tampermonkey reste une fermeture unique sans API globale. Le gestionnaire
+charge les modules distants autorisés par import ES natif ; le code administratif
+et ses styles ne sont pas inclus dans le userscript commun.
 Le build concatène néanmoins des sources maintenues par responsabilité, dans un
 ordre explicite :
 
@@ -10,7 +11,11 @@ ordre explicite :
 3. `collectors.js` — lecture des pages et création des événements ;
 4. `storage-client.js` — file persistante et appels des API WAI ;
 5. `ui.js` — enrichissement DOM, panneau et graphiques ;
-6. `application.js` — orchestration, flush et cycle de collecte.
+6. `module-manager.js` — découverte, téléchargement authentifié, import et cycle de vie ;
+7. `application.js` — orchestration, flush et cycle de collecte.
+
+`../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
+propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
 
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été

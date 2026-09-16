@@ -9,6 +9,7 @@ import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import { Membership, membershipConfig } from "./membership.ts";
 import { membershipFixture, testPolicy } from "./membership.fixture.ts";
+import { ADMIN_MODULE_ID, ADMIN_MODULE_VERSION, moduleDiscoveryConfig } from "./modules.ts";
 
 test("membership configuration caps evidence validity and permits a separate activation kill switch", () => {
   assert.equal(membershipConfig({}), undefined);
@@ -56,7 +57,8 @@ test("verified membership synchronizes installations, isolates lots and survives
     for (let i = 0; i < 2; i++) {
       const pool = new Pool({ connectionString: apiUrl.toString(), max: 4 }); pools.push(pool);
       apps.push(await buildApp({ config: parseConfig({ DATABASE_URL: apiUrl.toString(), WAI_ALLOWED_ORIGIN: testPolicy.origin }),
-        database: pool, membership: config, waar: f.adapter(), logger: false }));
+        database: pool, membership: config, waar: f.adapter(), logger: false,
+        modules: moduleDiscoveryConfig({ WAI_ADMIN_MODULE_ENTITLEMENTS: `${player}:maintainer` }) }));
     }
     const call = (path: string, payload: object, bearer = token, index = 0) => apps[index]!.inject({
       method: "POST", url: "/v1/" + path, headers: { authorization: "Bearer " + bearer }, payload
@@ -197,6 +199,19 @@ test("verified membership synchronizes installations, isolates lots and survives
     await admin.query("insert into public.ingestion_credentials(token_hash) values($1)", [sharedHash]);
     await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,$2,'id:910100'),($1,$3,'id:910100')", [sharedHash, player, player + 1]);
     assert.equal((await register(910100, shared)).statusCode, 403);
+    await admin.query("update public.ingestion_credential_scopes set active=false where token_hash=$1 and source_player_id=$2", [sharedHash, player + 1]);
+    const sharedHeaders = { authorization: "Bearer " + shared };
+    const sharedDiscovery = await apps[0]!.inject({ method: "GET", url: "/v1/modules", headers: sharedHeaders });
+    assert.equal(sharedDiscovery.statusCode, 200);
+    assert.deepEqual(sharedDiscovery.json().modules, [], "an inactive historical scope still makes the credential shared");
+    for (const url of [
+      `/v1/modules/${ADMIN_MODULE_ID}/${ADMIN_MODULE_VERSION}/code`,
+      `/v1/modules/${ADMIN_MODULE_ID}/proof`
+    ]) {
+      const response = await apps[0]!.inject({ method: "GET", url, headers: sharedHeaders });
+      assert.equal(response.statusCode, 403);
+      assert.equal(response.json().error.code, "module_forbidden");
+    }
     assert.equal(f.posts(), 0, "membership verification sends no MP");
 
     // Maintained GM client -> real API -> real PG: an old alliance lot stays

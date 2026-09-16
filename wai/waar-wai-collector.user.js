@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.27
+// @version      3.0.0-rc.28
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -23,8 +23,11 @@
   const API_URL = 'https://api.waar-tools.fr/v1/ingest';
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
+  const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.27';
+  const CLIENT_VERSION = '3.0.0-rc.28';
+  const MODULE_HOST_CONTRACT_VERSION = 1;
+  const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -505,6 +508,7 @@
   }
 
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
+    if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -2698,6 +2702,7 @@
       .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
       .wai-onboarding-actions button { width:100%; margin-top:.5rem; white-space:normal; font-size:.75rem; }
       .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
+      .wai-module-root { margin-top:.62rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2826,6 +2831,178 @@
     document.head.append(style);
   }
 
+  let activeWaiModule = null;
+  let pendingWaiModule = null;
+  let moduleDiscoveryGeneration = 0;
+  let moduleRefreshTimer = null;
+
+  function deactivateWaiModules() {
+    moduleDiscoveryGeneration++;
+    pendingWaiModule?.controller.abort();
+    pendingWaiModule?.root?.remove();
+    pendingWaiModule = null;
+    if (!activeWaiModule) return;
+    activeWaiModule.controller.abort();
+    try { activeWaiModule.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+    activeWaiModule.root.remove();
+    activeWaiModule = null;
+  }
+
+  // Only paths constructed here may carry a credential. Discovery never supplies a URL.
+  function moduleRequest(path, token, signal) {
+    return new Promise((resolve, reject) => {
+      const expected = new URL(MODULE_DISCOVERY_API_URL + path);
+      let request;
+      let settled = false;
+      const finish = (operation, value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', abort);
+        operation(value);
+      };
+      const abort = () => {
+        finish(reject, new DOMException('Module annulé', 'AbortError'));
+        request?.abort?.();
+      };
+      if (signal.aborted) { abort(); return; }
+      signal.addEventListener('abort', abort, { once: true });
+      request = GM.xmlHttpRequest({
+        method: 'GET', url: expected.href,
+        headers: { Authorization: `Bearer ${token}` },
+        anonymous: true, redirect: 'error', timeout: 15000,
+        onload: response => {
+          if (response.finalUrl !== expected.href) {
+            finish(reject, new Error('Redirection de module refusée'));
+          } else if (response.status !== 200) {
+            finish(reject, new Error(`Module indisponible : HTTP ${response.status}`));
+          } else if (typeof response.responseText !== 'string' || response.responseText.length > 262144) {
+            finish(reject, new Error('Réponse de module trop volumineuse ou invalide'));
+          } else {
+            finish(resolve, response);
+          }
+        },
+        onerror: () => finish(reject, new Error('Transport de module indisponible')),
+        ontimeout: () => finish(reject, new Error('Délai de module dépassé')),
+        onabort: () => finish(reject, new DOMException('Module annulé', 'AbortError'))
+      });
+    });
+  }
+
+  function authorizedModuleDescriptor(discovery) {
+    if (!discovery?.ok || discovery.schema_version !== 2
+      || discovery.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+      || !Array.isArray(discovery.modules) || discovery.modules.length > 1) {
+      throw new Error('Contrat de découverte incompatible');
+    }
+    if (!discovery.modules.length) return null;
+    const descriptor = discovery.modules[0];
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor?.id ?? '')
+      || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor?.version ?? '')
+      || descriptor.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+      || !/^[a-f0-9]{64}$/.test(descriptor?.sha256 ?? '')
+      || typeof descriptor.role !== 'string' || descriptor.role.length > 64) {
+      throw new Error('Descripteur de module incompatible');
+    }
+    return descriptor;
+  }
+
+  async function importWaiModule(source, descriptor, signal) {
+    const bytes = new TextEncoder().encode(source);
+    if (bytes.byteLength > 262144) throw new Error('Module trop volumineux');
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (hash !== descriptor.sha256) throw new Error('Intégrité du module invalide');
+    if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+    try {
+      // Native ESM only. A CSP rejection is a failure, never a reason to inject a script.
+      const namespace = await import(url);
+      if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
+      const module = namespace.default;
+      if (module?.id !== descriptor.id || module.version !== descriptor.version
+        || module.hostContractVersion !== MODULE_HOST_CONTRACT_VERSION || typeof module.mount !== 'function') {
+        throw new Error('Exports du module incompatibles');
+      }
+      return module;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function refreshAuthorizedModules() {
+    const player = accountFrom(document);
+    if (!player?.id || player.id !== sourcePlayer?.id) { deactivateWaiModules(); return; }
+    const generation = ++moduleDiscoveryGeneration;
+    pendingWaiModule?.controller.abort();
+    pendingWaiModule?.root?.remove();
+    const pending = { controller: new AbortController(), root: null };
+    pendingWaiModule = pending;
+    const { signal } = pending.controller;
+    const current = () => !signal.aborted && generation === moduleDiscoveryGeneration
+      && accountFrom(document)?.id === player.id;
+    try {
+      const token = await credentialToken();
+      if (!current()) return;
+      const response = await moduleRequest('', token, signal);
+      if (!current()) return;
+      const descriptor = authorizedModuleDescriptor(JSON.parse(response.responseText));
+      if (!descriptor) { deactivateWaiModules(); return; }
+      if (activeWaiModule?.id === descriptor.id && activeWaiModule.version === descriptor.version
+        && activeWaiModule.sha256 === descriptor.sha256 && activeWaiModule.role === descriptor.role
+        && activeWaiModule.playerId === player.id) return;
+      if (activeWaiModule) {
+        activeWaiModule.controller.abort();
+        try { activeWaiModule.cleanup?.(); } finally { activeWaiModule.root.remove(); activeWaiModule = null; }
+      }
+      const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
+      if (!current()) return;
+      if (!/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
+        throw new Error('Type de module invalide');
+      }
+      const module = await importWaiModule(code.responseText, descriptor, signal);
+      if (!current()) return;
+      const panelBody = document.querySelector('#wai-panel .wai-panel-body');
+      if (!panelBody) throw new Error('Surface WAI indisponible');
+      const root = document.createElement('div');
+      pending.root = root;
+      root.className = 'wai-module-root';
+      root.dataset.waiModule = descriptor.id;
+      panelBody.append(root);
+      const cleanup = await module.mount(Object.freeze({
+        contractVersion: MODULE_HOST_CONTRACT_VERSION, root, signal,
+        playerId: player.id, role: descriptor.role,
+        getProof: async () => {
+          const proof = JSON.parse((await moduleRequest(`/${descriptor.id}/proof`, token, signal)).responseText);
+          if (!proof?.ok || proof.module !== descriptor.id || proof.module_version !== descriptor.version
+            || proof.host_contract_version !== MODULE_HOST_CONTRACT_VERSION
+            || proof.player_id !== player.id || proof.role !== descriptor.role) throw new Error('Preuve de module incompatible');
+          return Object.freeze({ playerId: proof.player_id, role: proof.role });
+        }
+      }));
+      if (!current()) { pending.controller.abort(); cleanup?.(); root.remove(); return; }
+      activeWaiModule = { ...descriptor, playerId: player.id, root, controller: pending.controller, cleanup };
+    } catch (error) {
+      pending.controller.abort();
+      pending.root?.remove();
+      if (generation !== moduleDiscoveryGeneration || error?.name === 'AbortError') return;
+      deactivateWaiModules();
+      // Never log a downloaded source, credential, or raw transport response.
+      console.warn('[WAI modules] Chargement refusé ou indisponible');
+    } finally {
+      if (pendingWaiModule === pending) pendingWaiModule = null;
+    }
+  }
+
+  function startWaiModuleManager() {
+    if (moduleRefreshTimer) return;
+    void refreshAuthorizedModules();
+    moduleRefreshTimer = window.setInterval(() => void refreshAuthorizedModules(), MODULE_DISCOVERY_REFRESH_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) void refreshAuthorizedModules();
+    });
+    window.addEventListener('pagehide', () => deactivateWaiModules(), { once: true });
+  }
+
   async function flush(player, alliance) {
     await queueLock(player.id, async () => {
       await ensureRegistered(player, alliance);
@@ -2936,6 +3113,7 @@
         document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      startWaiModuleManager();
       await retryActivationCleanup(current);
       const context = { ...collectionContext };
       const generation = accessGeneration;

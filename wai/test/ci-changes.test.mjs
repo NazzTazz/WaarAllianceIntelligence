@@ -16,6 +16,12 @@ test('le serveur et PostgreSQL ne déclenchent la pile que lorsqu’elle peut ê
   assert.deepEqual(enabled('wai/postgres/migrations/0003_example.sql'), ['wai_postgres', 'wai_stack']);
 });
 
+test('un module distant vérifie son hôte, sa distribution serveur et son image', () => {
+  assert.deepEqual(enabled('wai/modules/admin.mjs'), ['wai_server', 'wai_stack', 'wai_userscript']);
+  assert.deepEqual(enabled('wai/test/module-manager.test.mjs'), ['wai_userscript']);
+  assert.deepEqual(enabled('wai/tools/module-probe.mjs'), ['wai_server']);
+});
+
 test('le moteur partagé vérifie tous ses consommateurs sans lancer les opérations', () => {
   assert.deepEqual(enabled('wai/shared/simulation.js'), [
     'vectors', 'waar_lab', 'waar_sim', 'wai_legacy', 'wai_server', 'wai_stack',

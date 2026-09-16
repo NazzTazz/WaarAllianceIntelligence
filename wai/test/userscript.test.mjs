@@ -110,12 +110,18 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     destroy() {}
   };
   let poll = null;
-  window.setInterval = callback => (poll = callback, 0);
+  window.setInterval = (callback, delay) => (delay === 120000 && (poll = callback), 0);
   window.GM = {
     getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
+      if (new URL(options.url).pathname === '/v1/modules') {
+        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
+          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+        }) }));
+        return;
+      }
       const payload = JSON.parse(options.data);
       if (/\/register$/.test(new URL(options.url).pathname)) {
         registeredAllianceId = payload.source_alliance.id;
@@ -473,12 +479,18 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
     constructor(_canvas, config) { this.config = config; chartConfigs.push(config); }
     destroy() { destroyedCharts += 1; }
   };
-  window.setInterval = callback => (poll = callback, 0);
+  window.setInterval = (callback, delay) => (delay === 120000 && (poll = callback), 0);
   window.GM = {
     getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
+      if (new URL(options.url).pathname === '/v1/modules') {
+        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
+          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+        }) }));
+        return;
+      }
       const payload = JSON.parse(options.data);
       const path = new URL(options.url).pathname;
       if (/\/register$/.test(path)) {
@@ -592,12 +604,18 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   const registrationKeys = [];
   window.console.warn = () => {};
   window.Chart = class { destroy() {} };
-  window.setInterval = callback => (poll = callback, 0);
+  window.setInterval = (callback, delay) => (delay === 120000 && (poll = callback), 0);
   window.GM = {
     getValue: async (key, fallback) => store.has(key) ? store.get(key) : fallback,
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
+      if (new URL(options.url).pathname === '/v1/modules') {
+        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
+          ok: true, schema_version: 2, host_contract_version: 1, modules: []
+        }) }));
+        return;
+      }
       const payload = JSON.parse(options.data);
       if (/\/register$/.test(new URL(options.url).pathname)) {
         const allianceKey = payload.source_alliance.id

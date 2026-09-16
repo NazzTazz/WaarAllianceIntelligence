@@ -7,7 +7,7 @@ import test from 'node:test';
 const root = path.resolve(import.meta.dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const generated = () => {
-  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'application.js'];
+  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'module-manager.js', 'application.js'];
   const source = fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
   return read('src/userscript.meta.js').trimEnd() + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
 };
@@ -17,6 +17,8 @@ test('le userscript distribué correspond aux sources modulaires', () => {
   assert.equal(check.status, 0, check.stderr);
   assert.equal(read('waar-wai-collector.user.js'), generated());
   assert.equal(read('waar-wai-collector.meta.js'), read('src/userscript.meta.js'));
+  assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-admin|wai-admin-poc|WAI_ADMIN_MODULE|Admin WAI|Module d’administration/);
+  assert.match(read('modules/admin.mjs'), /export default module/);
 });
 
 test('les responsabilités du runtime sont matérialisées et le secret reste hors Git', () => {
@@ -26,6 +28,7 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
     ['ui.js', 'function simulationLink'],
+    ['module-manager.js', 'function refreshAuthorizedModules'],
     ['application.js', 'async function collect'],
   ]);
   for (const [file, marker] of expectations) {

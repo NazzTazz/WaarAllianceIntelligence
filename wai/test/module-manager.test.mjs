@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, webcrypto } from 'node:crypto';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+
+const root = path.resolve(import.meta.dirname, '..');
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const source = read('modules/admin.mjs');
+const manager = read('src/runtime/module-manager.js');
+const sha256 = createHash('sha256').update(source).digest('hex');
+const descriptor = { id: 'wai-admin', version: '0.1.0-poc.2', host_contract_version: 1, sha256, role: 'maintainer' };
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function harness() {
+  const dom = new JSDOM('<aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+  const { window } = dom;
+  let player = { id: 900001 };
+  let resolveCredential = async () => 'a'.repeat(64);
+  const requests = [];
+  const imported = [];
+  const revoked = [];
+  const blobs = new Map();
+  Object.defineProperty(window, 'crypto', { value: webcrypto });
+  window.TextEncoder = TextEncoder;
+  window.Blob = Blob;
+  window.URL.createObjectURL = blob => { const url = 'blob:fixture-' + blobs.size; blobs.set(url, blob); return url; };
+  window.URL.revokeObjectURL = url => revoked.push(url);
+  // JSDOM has no native module loader. This seam tests transport/lifecycle only;
+  // the real import expression is exercised by tools/module-probe.mjs in Tampermonkey.
+  window.__import = async url => {
+    imported.push(url);
+    const downloaded = await blobs.get(url).text();
+    return { default: window.eval(downloaded.replace('export default module;', 'module;')) };
+  };
+  let reply = request => {
+    const pathname = new URL(request.url).pathname;
+    const body = pathname.endsWith('/code') ? source : JSON.stringify(pathname.endsWith('/proof') ? {
+      ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 1,
+      player_id: 900001, role: descriptor.role
+    } : { ok: true, schema_version: 2, host_contract_version: 1, modules: [descriptor] });
+    queueMicrotask(() => request.onload({ status: 200, finalUrl: request.url, responseText: body, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
+  };
+  window.GM = { xmlHttpRequest(request) {
+    requests.push(request);
+    let aborted = false;
+    reply({ ...request, onload: response => { if (!aborted) request.onload(response); } });
+    return { abort() { aborted = true; request.onabort(); } };
+  } };
+  window.__player = () => player;
+  window.__credential = () => resolveCredential();
+  window.eval(`
+    const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
+    const MODULE_HOST_CONTRACT_VERSION = 1;
+    const MODULE_DISCOVERY_REFRESH_MS = 30000;
+    const sourcePlayer = { id: 900001 };
+    const accountFrom = () => globalThis.__player();
+    const credentialToken = () => globalThis.__credential();
+    ${manager.replace('await import(url)', 'await globalThis.__import(url)')}
+    globalThis.hooks = { refreshAuthorizedModules, deactivateWaiModules, active: () => activeWaiModule };
+  `);
+  return { window, requests, imported, revoked, hooks: window.hooks,
+    respond: fn => { reply = fn; }, player: p => { player = p; }, credential: fn => { resolveCredential = fn; },
+    close() { window.hooks.deactivateWaiModules(); dom.window.close(); }
+  };
+}
+const discovery = (request, modules) => request.onload({ status: 200, finalUrl: request.url, responseText: JSON.stringify({ ok: true, schema_version: 2, host_contract_version: 1, modules }) });
+
+test('authorized client downloads code before importing and mounting; revalidation does not redownload', async () => {
+  const env = harness();
+  try {
+    await env.hooks.refreshAuthorizedModules();
+    assert.ok(env.hooks.active());
+    assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
+      '/v1/modules', '/v1/modules/wai-admin/0.1.0-poc.2/code', '/v1/modules/wai-admin/proof'
+    ]);
+    assert.equal(env.imported.length, 1);
+    assert.deepEqual(env.revoked, env.imported);
+    for (const r of env.requests) {
+      assert.equal(r.redirect, 'error'); assert.equal(r.anonymous, true);
+      assert.equal(r.headers.Authorization, 'Bearer ' + 'a'.repeat(64));
+      assert.equal(r.url.includes('a'.repeat(64)), false);
+    }
+    env.window.document.querySelector('.wai-admin-poc-toggle').click();
+    assert.equal(env.window.document.querySelector('.wai-admin-poc-view').hidden, false);
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.imported.length, 1);
+    env.respond(r => discovery(r, []));
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.hooks.active(), null);
+    assert.equal(env.window.document.querySelector('[data-wai-module]'), null);
+  } finally { env.close(); }
+});
+
+test('ordinary player never downloads or imports code', async () => {
+  const env = harness();
+  try {
+    env.respond(r => discovery(r, []));
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.requests.length, 1);
+    assert.equal(env.imported.length, 0);
+    assert.equal(env.hooks.active(), null);
+  } finally { env.close(); }
+});
+
+for (const failure of ['tamper', 'redirect', 'mime', 'forbidden', 'network', 'version', 'path']) {
+  test(`refuses ${failure} before import`, async () => {
+    const env = harness();
+    try {
+      env.respond(r => {
+        if (r.url.endsWith('/v1/modules')) {
+          discovery(r, [{ ...descriptor,
+            ...(failure === 'version' ? { host_contract_version: 99 } : {}),
+            ...(failure === 'path' ? { id: '../other-origin' } : {})
+          }]);
+        } else if (failure === 'network') r.onerror();
+        else r.onload({ status: failure === 'forbidden' ? 403 : 200,
+          finalUrl: failure === 'redirect' ? 'https://example.invalid/code' : r.url,
+          responseText: failure === 'tamper' ? source + '\n// changed' : source,
+          responseHeaders: failure === 'mime' ? 'content-type: text/html' : 'content-type: text/javascript'
+        });
+      });
+      await env.hooks.refreshAuthorizedModules();
+      assert.equal(env.imported.length, 0);
+      assert.equal(env.hooks.active(), null);
+    } finally { env.close(); }
+  });
+}
+
+test('an import rejected by the native loader revokes the blob and leaves no UI', async () => {
+  const env = harness();
+  try {
+    env.window.__import = async () => { throw new TypeError('CSP'); };
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.revoked.length, 1);
+    assert.equal(env.hooks.active(), null);
+    assert.equal(env.window.document.querySelector('[data-wai-module]'), null);
+  } finally { env.close(); }
+});
+
+test('account changed while download is pending aborts and never imports', async () => {
+  const env = harness();
+  try {
+    let deliver;
+    env.respond(r => {
+      if (r.url.endsWith('/v1/modules')) discovery(r, [descriptor]);
+      else deliver = () => r.onload({ status: 200, finalUrl: r.url, responseText: source, responseHeaders: 'content-type: text/javascript' });
+    });
+    const pending = env.hooks.refreshAuthorizedModules();
+    await tick();
+    assert.equal(typeof deliver, 'function');
+    env.player({ id: 900002 });
+    env.hooks.deactivateWaiModules();
+    deliver();
+    await pending;
+    assert.equal(env.imported.length, 0);
+    assert.equal(env.hooks.active(), null);
+  } finally { env.close(); }
+});
+
+test('deactivation during credential lookup prevents a stale network request', async () => {
+  const env = harness();
+  try {
+    let resolve;
+    env.credential(() => new Promise(r => { resolve = r; }));
+    const pending = env.hooks.refreshAuthorizedModules();
+    env.hooks.deactivateWaiModules();
+    resolve('a'.repeat(64));
+    await pending;
+    assert.equal(env.requests.length, 0);
+  } finally { env.close(); }
+});
+
+test('a module forbidden after downloading never leaves a mounted view', async () => {
+  const env = harness();
+  try {
+    env.respond(r => {
+      if (r.url.endsWith('/v1/modules')) discovery(r, [descriptor]);
+      else r.onload({ status: r.url.endsWith('/proof') ? 403 : 200, finalUrl: r.url,
+        responseText: source, responseHeaders: 'content-type: text/javascript' });
+    });
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.imported.length, 1);
+    assert.equal(env.hooks.active(), null);
+    assert.equal(env.window.document.querySelector('[data-wai-module]'), null);
+  } finally { env.close(); }
+});
+
+test('a late native import after deactivation is discarded without calling mount', async () => {
+  const env = harness();
+  try {
+    let deliver;
+    let entered;
+    const importing = new Promise(resolve => { entered = resolve; });
+    let mounted = false;
+    env.window.__import = () => new Promise(resolve => {
+      deliver = () => resolve({ default: { id: descriptor.id, version: descriptor.version,
+        hostContractVersion: 1, mount() { mounted = true; } } });
+      entered();
+    });
+    const pending = env.hooks.refreshAuthorizedModules();
+    await importing;
+    env.hooks.deactivateWaiModules();
+    deliver();
+    await pending;
+    assert.equal(mounted, false);
+    assert.equal(env.revoked.length, 1);
+    assert.equal(env.hooks.active(), null);
+  } finally { env.close(); }
+});
+
+test('network failure on revalidation removes a previously mounted module', async () => {
+  const env = harness();
+  try {
+    await env.hooks.refreshAuthorizedModules();
+    assert.ok(env.hooks.active());
+    env.respond(r => r.onerror());
+    await env.hooks.refreshAuthorizedModules();
+    assert.equal(env.hooks.active(), null);
+    assert.equal(env.window.document.querySelector('[data-wai-module]'), null);
+  } finally { env.close(); }
+});
+
+test('the common runtime contains no administrative module knowledge or executable fallback', () => {
+  assert.doesNotMatch(manager + read('src/runtime/config.js') + read('src/runtime/ui.js'), /wai-admin|administrator|maintainer|Admin WAI|WAI_ADMIN_MODULE/);
+  assert.doesNotMatch(manager, /\beval\s*\(|new\s+Function\s*\(|unsafeWindow|postMessage|createElement\(['"]script/);
+  assert.match(manager, /await import\(url\)/);
+  assert.doesNotMatch(source, /Authorization|credential|token|\bimport\s*\(/i);
+});
