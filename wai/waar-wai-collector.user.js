@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.25
+// @version      3.0.0-rc.26
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -25,7 +25,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.25';
+  const CLIENT_VERSION = '3.0.0-rc.26';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -943,7 +943,7 @@
         let pending = await GM.getValue(storage, null);
         for (let renewal = 0; ; renewal++) {
           sameAccount();
-          if (!pending || !/^[0-9a-f]{64}$/.test(pending.candidate) || (pending.challenge && Date.parse(pending.challenge.expires_at) <= Date.now())) {
+          if (!pending || !/^[0-9a-f]{64}$/.test(pending.candidate) || (!pending.confirmed && pending.challenge && Date.parse(pending.challenge.expires_at) <= Date.now())) {
             const bytes = crypto.getRandomValues(new Uint8Array(32));
             pending = { candidate: [...bytes].map(v => v.toString(16).padStart(2, '0')).join('') };
             await GM.setValue(storage, pending);
@@ -959,7 +959,7 @@
           pending = null;
         }
         const dialog = document.createElement('dialog');
-        const status = document.createElement('p'); status.textContent = 'Code envoyé par MP. WAI vérifie votre messagerie pendant 10 minutes maximum.';
+        const status = document.createElement('p'); status.textContent = pending.confirmed ? 'Configuration' : 'WAI vérifie votre messagerie pendant 10 minutes maximum.';
         const input = document.createElement('input'); input.placeholder = 'Code du MP (facultatif)'; input.autocomplete = 'off'; input.maxLength = 32;
         const stop = document.createElement('button'); stop.textContent = 'Fermer et reprendre plus tard';
         let stopped = false; stop.onclick = () => { stopped = true; dialog.close(); };
@@ -967,14 +967,27 @@
         if (!automatic) { dialog.append(status, input, stop); document.body.append(dialog); dialog.showModal(); }
         try {
           let readFailures = 0;
-          while (!stopped && Date.now() < Date.parse(pending.challenge.expires_at)) {
+          let configurationRetries = 0;
+          const waitForConfiguration = async error => {
+            if (error.status !== 503 || ![error.code, error.serverCode].includes('membership_pending')) throw error;
+            if (configurationRetries++ >= 5) {
+              error.message = 'Configuration temporairement indisponible. Reprenez l’activation depuis le menu WAI.';
+              throw error;
+            }
+            status.textContent = 'Configuration';
+            activationPanel('configuring');
+            await new Promise(resolve => window.setTimeout(resolve, 30000));
+            sameAccount();
+          };
+          while (!stopped && (pending.confirmed || Date.now() < Date.parse(pending.challenge.expires_at))) {
             sameAccount();
             if (document.hidden) {
               if (automatic) { resumeWhenVisible(); return; }
               await new Promise(resolve => window.setTimeout(resolve, 10000)); continue;
             }
-            let code = /^[0-9a-f]{32}$/.test(input.value.trim()) ? input.value.trim() : null;
-            if (!code && readFailures < 3) {
+            input.hidden = Boolean(pending.confirmed);
+            let code = !pending.confirmed && /^[0-9a-f]{32}$/.test(input.value.trim()) ? input.value.trim() : null;
+            if (!pending.confirmed && !code && readFailures < 3) {
               try {
                 const response = await fetch('/messages', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15000) });
                 if (!response.ok || new URL(response.url).origin !== location.origin || new URL(response.url).pathname !== '/messages') throw new Error('Messagerie Waar indisponible. Vous pouvez saisir le code manuellement.');
@@ -990,14 +1003,29 @@
               }
             }
             sameAccount();
-            if (code) {
+            if (code || pending.confirmed) {
               status.textContent = 'Vérification du code et de l’alliance…';
-              const confirmed = await activationApi('confirm', pending.candidate, { challenge_id: pending.challenge.challenge_id, code });
-              input.value = ''; code = null;
+              if (!pending.confirmed) {
+                try {
+                  pending.confirmed = await activationApi('confirm', pending.candidate, { challenge_id: pending.challenge.challenge_id, code });
+                } catch (error) {
+                  input.value = ''; code = null;
+                  await waitForConfiguration(error); continue;
+                }
+                input.value = ''; code = null;
+                sameAccount();
+                // A resume marker is not an authorization: register below still
+                // verifies this candidate server-side before committing it.
+                await GM.setValue(storage, pending);
+              }
+              const confirmed = pending.confirmed;
+              input.hidden = true;
               const currentAlliance = await accessAlliance(player);
               const scope = currentAlliance.id ? `id:${currentAlliance.id}` : `solo:${player.id}`;
               if (confirmed.source_player_id !== player.id || confirmed.alliance_key !== scope) throw new Error('Alliance changée. Contactez l’administrateur.');
-              const verified = await registerInstallation(pending.candidate, player, currentAlliance);
+              let verified;
+              try { verified = await registerInstallation(pending.candidate, player, currentAlliance); }
+              catch (error) { await waitForConfiguration(error); continue; }
               const latestAlliance = await accessAlliance(player);
               const latestScope = latestAlliance.id ? `id:${latestAlliance.id}` : `solo:${player.id}`;
               sameAccount();
@@ -1015,7 +1043,7 @@
         } finally { input.value = ''; dialog.remove(); configuringAccess = false; }
       });
     } catch (error) {
-      if (automatic) {
+      if (automatic || error.code === 'membership_pending' || error.serverCode === 'membership_pending') {
         const status = error.status === 403 || error.status === 401 ? 'auth_required' : error.code === 'network' ? 'unavailable' : 'configuration_error';
         activationPanel(status, error.message);
         try { await GM.setValue(outcomeKey, { status, message: error.message, retryAt: Date.now() + (status === 'auth_required' ? 300000 : 60000) }); } catch (_) { /* Keep the visible error if storage is unavailable. */ }

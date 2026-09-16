@@ -331,9 +331,51 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
       assert.equal(started.statusCode, 200, started.body);
       const newProof = { challenge_id: started.json().challenge_id, code: f.messages.at(-1)!.match(/Code: ([0-9a-f]{32})/)![1]! };
       await available();
-      const completed = await syncCall('activation/confirm', newProof);
-      assert.equal(completed.statusCode, 200, completed.body);
-      await available();
+      // Maintained activation AND storage client, real API/PG and shared quota.
+      // Do not clear the quota between confirm and register: that is precisely
+      // the production regression this flow must exercise.
+      const syncDom = new JSDOM('<div id="menu_joueur"><a href="/profil/900041">Fixture</a></div>', { url: policy.origin, pretendToBeVisual: true });
+      syncDom.window.HTMLDialogElement.prototype.showModal = function() {};
+      const syncStore = new Map<string, unknown>([
+        ['credential', oldInstallation],
+        ['waar-alliance-intel:activation:v1:900041', { candidate: newInstallation, challenge: started.json() }]
+      ]);
+      const responses: [string, number][] = [];
+      let syncReloads = 0, waits = 0;
+      const syncContext = vm.createContext({
+        crypto: webcrypto, URL, AbortSignal, DOMParser: syncDom.window.DOMParser,
+        document: syncDom.window.document, location: { origin: policy.origin },
+        navigator: { locks: { request: async (_key: string, _options: unknown, callback: (lock: object) => Promise<void>) => callback({}) } },
+        accountFrom: (doc: Document = syncDom.window.document) => ({ id: Number(doc.querySelector('#menu_joueur a')?.getAttribute('href')?.split('/').pop()) }),
+        fetchDocument: async () => ({}), allianceFrom: () => ({ id: 900101 }),
+        CREDENTIAL_KEY: 'credential', CLIENT_VERSION: 'fixture', REGISTER_API_URL: 'https://api.waar-tools.fr/v1/register',
+        waiStatus: null, renderWaiPanel: () => {},
+        window: { alert: () => assert.fail('No alert during membership finalization'), location: { reload: () => syncReloads++ },
+          setTimeout: (callback: () => void, ms: number) => { assert.equal(ms, 30000); waits++; return setTimeout(callback, 1100); } },
+        fetch: async () => ({ ok: true, url: policy.origin + '/messages', text: async () => syncDom.window.document.body.innerHTML + receipt(f.messages.at(-1)!) }),
+        GM: {
+          getValue: async (k: string, fallback: unknown) => syncStore.get(k) ?? fallback,
+          setValue: async (k: string, value: unknown) => { syncStore.set(k, structuredClone(value)); },
+          deleteValue: async (k: string) => { syncStore.delete(k); },
+          xmlHttpRequest: async (options: { url: string; data: string; headers: { Authorization: string }; onload: (r: object) => void }) => {
+            const path = new URL(options.url).pathname;
+            const response = await syncApp.inject({ method: 'POST', url: path, headers: { authorization: options.headers.Authorization }, payload: JSON.parse(options.data) as object });
+            responses.push([path, response.statusCode]);
+            options.onload({ status: response.statusCode, responseText: response.body });
+          }
+        }
+      });
+      try {
+        const storageClient = await readFile(new URL('../../src/runtime/storage-client.js', import.meta.url), 'utf8');
+        vm.runInContext(storageClient + client + '\nglobalThis.run = () => activateWai();', syncContext);
+        await (syncContext.run as () => Promise<void>)();
+        assert.deepEqual(responses, [['/v1/activation/confirm', 200], ['/v1/register', 503], ['/v1/register', 200]]);
+        assert.equal(waits, 1); assert.equal(syncReloads, 1);
+        assert.equal(syncStore.get('credential:900041'), newInstallation);
+        assert.equal(syncStore.get('credential'), oldInstallation);
+        assert.equal(syncStore.has('waar-alliance-intel:activation:v1:900041'), false);
+        assert.equal(f.messages.length, messageCount + 1);
+      } finally { syncDom.window.close(); }
       const synchronized = await syncCall('register', movedRequest);
       assert.equal(synchronized.statusCode, 200, synchronized.body);
       assert.equal(synchronized.json().alliance_key, 'id:900101');
