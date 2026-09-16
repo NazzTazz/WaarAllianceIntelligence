@@ -1,6 +1,6 @@
 {
   "name": "waar-alliance-intelligence",
-  "version": "3.0.0-rc.28",
+  "version": "3.0.0-rc.29",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "npm run test:all",
     "test:all": "node --test test/*.test.mjs supabase/test/*.test.mjs",
     "test:ci": "node --test test/ci-changes.test.mjs",
-    "test:userscript": "node --test test/build.test.mjs test/distribution.test.mjs test/manual-credentials.test.mjs test/module-manager.test.mjs test/activation.test.mjs test/userscript.test.mjs",
+    "test:userscript": "node --test test/build.test.mjs test/distribution.test.mjs test/manual-credentials.test.mjs test/queue-recovery.test.mjs test/module-manager.test.mjs test/activation.test.mjs test/userscript.test.mjs",
     "test:legacy": "node --test test/simulator.test.mjs supabase/test/*.test.mjs",
     "test:supabase": "node --test supabase/test/*.test.mjs",
     "test:supabase:integration": "deno test --allow-env --allow-net supabase/functions/tests/integration.test.ts",

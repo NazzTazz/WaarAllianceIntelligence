@@ -9,6 +9,7 @@
   let accessFailure = null;
   let collectionContext = null;
   let heldQueueCount = 0;
+  let legacyQueueCount = 0;
   const registrationExpires = new Map();
 
   function accessError() {
@@ -37,6 +38,7 @@
     sourceAlliance = null;
     collectionContext = null;
     heldQueueCount = 0;
+    legacyQueueCount = 0;
     blockWaiAccess(message);
     window.location.reload();
   }
@@ -278,6 +280,37 @@
   function sameCollectionContext(first, second) {
     return first && second && first.source_player_id === second.source_player_id
       && first.alliance_key === second.alliance_key && first.membership_revision === second.membership_revision;
+  }
+
+  function legacyQueueItem(item, context) {
+    if (item.quarantined || !context?.membership_revision) return false;
+    const previous = item.collection_context;
+    return !previous || (previous.membership_revision == null
+      && previous.source_player_id === context.source_player_id
+      && previous.alliance_key === context.alliance_key);
+  }
+
+  async function recoverLegacyQueue(player, alliance) {
+    return queueLock(player.id, async () => {
+      await ensureRegistered(player, alliance);
+      if (!sessionIdentityValid() || collectionContext?.source_player_id !== player.id) throw accessError();
+      const context = { ...collectionContext };
+      const generation = accessGeneration;
+      const queue = await loadQueue(player.id);
+      const legacy = queue.filter(item => legacyQueueItem(item, context));
+      if (!legacy.length) return false;
+      const destination = alliance.name || (alliance.id ? `alliance #${alliance.id}` : 'compte sans alliance');
+      if (!window.confirm(`${legacy.length} ancienne(s) contribution(s) seront envoyées pour ${destination}. Confirmez-vous ne pas avoir changé d’alliance depuis leur collecte ? En cas de doute, annulez.`)) return false;
+      // Preserve the original lots locally before attaching the explicitly confirmed context.
+      await GM.setValue(`${storageKey(QUEUE_KEY_PREFIX, player.id)}:legacy-backup:${Date.now()}`, { saved_at: now(), items: legacy });
+      if (!sessionIdentityValid() || generation !== accessGeneration || !sameCollectionContext(context, collectionContext)) throw accessError();
+      await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.map(item => legacyQueueItem(item, context)
+        ? { ...item, collection_context: { ...context } } : item));
+      legacyQueueCount = 0;
+      heldQueueCount = queue.filter(item => !legacyQueueItem(item, context)
+        && (item.quarantined || !sameCollectionContext(item.collection_context, context))).length;
+      return true;
+    });
   }
 
   async function queueLock(playerId, operation) {

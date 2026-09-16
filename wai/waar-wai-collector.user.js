@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.28
+// @version      3.0.0-rc.29
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -25,7 +25,7 @@
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.28';
+  const CLIENT_VERSION = '3.0.0-rc.29';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -501,6 +501,7 @@
   let accessFailure = null;
   let collectionContext = null;
   let heldQueueCount = 0;
+  let legacyQueueCount = 0;
   const registrationExpires = new Map();
 
   function accessError() {
@@ -529,6 +530,7 @@
     sourceAlliance = null;
     collectionContext = null;
     heldQueueCount = 0;
+    legacyQueueCount = 0;
     blockWaiAccess(message);
     window.location.reload();
   }
@@ -770,6 +772,37 @@
   function sameCollectionContext(first, second) {
     return first && second && first.source_player_id === second.source_player_id
       && first.alliance_key === second.alliance_key && first.membership_revision === second.membership_revision;
+  }
+
+  function legacyQueueItem(item, context) {
+    if (item.quarantined || !context?.membership_revision) return false;
+    const previous = item.collection_context;
+    return !previous || (previous.membership_revision == null
+      && previous.source_player_id === context.source_player_id
+      && previous.alliance_key === context.alliance_key);
+  }
+
+  async function recoverLegacyQueue(player, alliance) {
+    return queueLock(player.id, async () => {
+      await ensureRegistered(player, alliance);
+      if (!sessionIdentityValid() || collectionContext?.source_player_id !== player.id) throw accessError();
+      const context = { ...collectionContext };
+      const generation = accessGeneration;
+      const queue = await loadQueue(player.id);
+      const legacy = queue.filter(item => legacyQueueItem(item, context));
+      if (!legacy.length) return false;
+      const destination = alliance.name || (alliance.id ? `alliance #${alliance.id}` : 'compte sans alliance');
+      if (!window.confirm(`${legacy.length} ancienne(s) contribution(s) seront envoyées pour ${destination}. Confirmez-vous ne pas avoir changé d’alliance depuis leur collecte ? En cas de doute, annulez.`)) return false;
+      // Preserve the original lots locally before attaching the explicitly confirmed context.
+      await GM.setValue(`${storageKey(QUEUE_KEY_PREFIX, player.id)}:legacy-backup:${Date.now()}`, { saved_at: now(), items: legacy });
+      if (!sessionIdentityValid() || generation !== accessGeneration || !sameCollectionContext(context, collectionContext)) throw accessError();
+      await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.map(item => legacyQueueItem(item, context)
+        ? { ...item, collection_context: { ...context } } : item));
+      legacyQueueCount = 0;
+      heldQueueCount = queue.filter(item => !legacyQueueItem(item, context)
+        && (item.quarantined || !sameCollectionContext(item.collection_context, context))).length;
+      return true;
+    });
   }
 
   async function queueLock(playerId, operation) {
@@ -2440,7 +2473,8 @@
     notice.hidden = !onboarding || connection === 'configuring';
     const heldNotice = panel.querySelector('.wai-held-queue');
     heldNotice.hidden = !heldQueueCount;
-    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s) après un changement de contexte. Contactez l’administrateur pour leur traitement.` : '';
+    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s). ${legacyQueueCount ? `${legacyQueueCount} ancienne(s) contribution(s) attendent une confirmation après mise à jour.` : 'Le contexte de collecte doit être vérifié par l’administrateur.'}` : '';
+    panel.querySelector('.wai-recover-queue').hidden = !legacyQueueCount || accessPaused;
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -2539,6 +2573,7 @@
           <button type="button" class="btn btn-sm btn-link wai-import-credential">Importer un accès fourni par l’administrateur</button>
         </div>
         <div class="wai-held-queue" role="status" hidden></div>
+        <button type="button" class="btn btn-sm btn-outline-primary wai-recover-queue" hidden>Reprendre les anciennes contributions</button>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -2598,6 +2633,23 @@
           open();
         }
       });
+    });
+    const recover = panel.querySelector('.wai-recover-queue');
+    recover.addEventListener('click', async () => {
+      recover.disabled = true;
+      try {
+        const player = accountFrom(document), alliance = sourceAlliance;
+        if (!player || !alliance) throw new Error('Attendez la reconnexion WAI.');
+        if (await recoverLegacyQueue(player, alliance)) {
+          await flush(player, alliance);
+          await refreshWaiStatus();
+        }
+      } catch (error) {
+        window.alert(`${error?.message || 'Envoi indisponible.'} Les contributions restent conservées localement ; WAI réessaiera l’envoi.`);
+      } finally {
+        recover.disabled = false;
+        renderWaiPanel();
+      }
     });
     renderWaiPanel(waiStatus || { connection: { status: 'connecting' } });
   }
@@ -3039,9 +3091,10 @@
     await queueLock(player.id, async () => {
       await ensureRegistered(player, alliance);
       const queue = await loadQueue(player.id);
-      if (!queue.length) { heldQueueCount = 0; return; }
+      if (!queue.length) { heldQueueCount = 0; legacyQueueCount = 0; return; }
       const selected = queue.filter(item => !item.quarantined && sameCollectionContext(item.collection_context, collectionContext)).slice(0, 500);
       heldQueueCount = queue.filter(item => item.quarantined || !sameCollectionContext(item.collection_context, collectionContext)).length;
+      legacyQueueCount = queue.filter(item => legacyQueueItem(item, collectionContext)).length;
       if (!selected.length) return;
       const batch = selected.map(item => item.event);
       let response;
