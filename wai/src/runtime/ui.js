@@ -1279,12 +1279,15 @@
 
     const player = model.currentPlayer || {};
     const apiUnavailable = connection === 'unavailable';
-    const onboarding = ['configuring', 'configuration_error', 'auth_required'].includes(connection);
+    const onboarding = ['configuring', 'configuration_error', 'auth_required', 'update_required'].includes(connection);
     panel.classList.toggle('wai-onboarding', onboarding);
     panel.classList.toggle('wai-configuring', connection === 'configuring');
     const notice = panel.querySelector('.wai-onboarding-message');
     notice.textContent = connection === 'configuring' ? '' : model.connection?.message || '';
     notice.hidden = !onboarding || connection === 'configuring';
+    const heldNotice = panel.querySelector('.wai-held-queue');
+    heldNotice.hidden = !heldQueueCount;
+    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s) après un changement de contexte. Contactez l’administrateur pour leur traitement.` : '';
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -1378,6 +1381,7 @@
       </div>
       <div class="toast-body wai-panel-body">
         <div class="wai-onboarding-message" role="status" hidden></div>
+        <div class="wai-held-queue" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -1540,6 +1544,7 @@
       .wai-onboarding .wai-last-sync { display:none; }
       .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
       .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+      .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

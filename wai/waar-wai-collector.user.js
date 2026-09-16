@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.24
+// @version      3.0.0-rc.25
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -25,7 +25,7 @@
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.24';
+  const CLIENT_VERSION = '3.0.0-rc.25';
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
   const POLL_MS = 120000;
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
@@ -470,27 +470,38 @@
   const refusedScopes = new Map();
   let accessPaused = false;
   let configuringAccess = false;
+  let accessGeneration = 0;
+  let accessRetryAt = 0;
+  let accessFailure = null;
+  let collectionContext = null;
+  let heldQueueCount = 0;
+  const registrationExpires = new Map();
 
   function accessError() {
     return Object.assign(new Error('Accès WAI à activer auprès de l’administrateur'), { code: 'auth' });
   }
 
-  function blockWaiAccess(message) {
+  function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
+    accessGeneration++;
     accessPaused = true;
+    accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
+    accessRetryAt = retrySeconds ? Date.now() + retrySeconds * 1000 : 0;
     lastSimulation = null;
     sourceArmy = null;
     waiLastSuccessAt = null;
     closeStatsView();
     registeredScopes.clear();
     document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
-    waiStatus = { connection: { status: 'auth_required', message } };
+    waiStatus = { connection: { status, message } };
     renderWaiPanel(waiStatus);
   }
 
   function reloadWaiAccess(message) {
-    if (accessPaused) return;
+    if (accessPaused && accountFrom(document)?.id === sourcePlayer?.id) return;
     sourcePlayer = accountFrom(document);
     sourceAlliance = null;
+    collectionContext = null;
+    heldQueueCount = 0;
     blockWaiAccess(message);
     window.location.reload();
   }
@@ -500,6 +511,45 @@
     if (accountFrom(document)?.id === sourcePlayer?.id) return !accessPaused;
     reloadWaiAccess('Compte changé : rechargement de WAI');
     return false;
+  }
+
+  function responseAccessError(response) {
+    let error;
+    try { error = JSON.parse(response.responseText)?.error; } catch (_) { /* Never insert raw server responses. */ }
+    const configuration = ['membership_pending', 'membership_context_changed'].includes(error?.code);
+    const update = response.status === 426;
+    return Object.assign(new Error(configuration ? 'Configuration' : error?.message || 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.'), {
+      code: configuration ? 'configuration' : update ? 'update' : 'auth',
+      serverCode: error?.code, status: response.status,
+      retrySeconds: configuration ? 30 : response.status === 403 && error?.code?.startsWith('activation_') ? 60 : 0
+    });
+  }
+
+  function pauseForAccessError(error) {
+    blockWaiAccess(error.message, error.code === 'configuration' ? 'configuring' : error.code === 'update' ? 'update_required' : 'auth_required', error.retrySeconds);
+  }
+
+  async function resumeWaiAccess() {
+    if (!accessPaused) return true;
+    if (!accessRetryAt || Date.now() < accessRetryAt || document.hidden) return false;
+    const player = accountFrom(document);
+    if (!player || player.id !== sourcePlayer?.id) return false;
+    accessRetryAt = Date.now() + 60000;
+    try {
+      const token = await credentialPromise;
+      if (!token) return false;
+      const alliance = await accessAlliance(player);
+      const result = await registerInstallation(token, player, alliance);
+      const key = alliance.id ? `id:${alliance.id}` : `solo:${player.id}`;
+      if (accountFrom(document)?.id !== player.id || result.source_player_id !== player.id || result.alliance_key !== key) return false;
+      accessPaused = false; accessFailure = null; accessRetryAt = 0;
+      refusedScopes.clear(); registeredScopes.clear(); registrationExpires.clear();
+      credentialPromise = null;
+      return true;
+    } catch (error) {
+      if (['auth', 'configuration', 'update'].includes(error?.code)) pauseForAccessError(error);
+      return false;
+    }
   }
 
   async function credentialToken() {
@@ -579,9 +629,9 @@
               if (body?.ok) resolve(body);
               else reject(new Error('Enregistrement WAI refusé'));
             } catch (_) { reject(new Error('Réponse de vérification WAI invalide')); }
-          } else if (response.status === 401 || response.status === 403) {
+          } else if ([401, 403, 409, 426].includes(response.status) || response.status === 503 && responseAccessError(response).code === 'configuration') {
             const message = response.status === 401 ? 'Accès WAI à activer auprès de l’administrateur' : 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.';
-            reject(Object.assign(new Error(message), { code: 'auth' }));
+            reject(response.status === 401 ? Object.assign(new Error(message), { code: 'auth', status: 401 }) : responseAccessError(response));
           } else {
             reject(new Error(`Enregistrement WAI : HTTP ${response.status}`));
           }
@@ -595,16 +645,26 @@
   async function ensureRegistered(player, alliance) {
     const allianceKey = alliance.id ? `id:${alliance.id}` : `solo:${player.id}`;
     const scopeKey = `${player.id}:${allianceKey}`;
-    if (accessPaused) throw accessError();
+    if (accessPaused) throw accessFailure || accessError();
     if (refusedScopes.has(scopeKey)) throw Object.assign(new Error(refusedScopes.get(scopeKey)), { code: 'auth' });
-    if (registeredScopes.has(scopeKey)) return allianceKey;
+    if (registeredScopes.has(scopeKey) && Date.now() < (registrationExpires.get(scopeKey) || 0)) return allianceKey;
     let pending = registrationPromises.get(scopeKey);
     if (!pending) {
       pending = (async () => {
+        const generation = accessGeneration;
         const token = await credentialToken();
         const response = await registerInstallation(token, player, alliance);
-        if (accessPaused) throw accessError();
-        if (response.alliance_key !== allianceKey) throw new Error('Scope WAI incohérent');
+        if (accessPaused || generation !== accessGeneration || accountFrom(document)?.id !== player.id) throw accessFailure || accessError();
+        if (response.source_player_id !== player.id) throw new Error('Identité WAI incohérente');
+        if (response.alliance_key !== allianceKey) throw Object.assign(new Error('Configuration'), { code: 'configuration', retrySeconds: 30 });
+        const nextContext = { source_player_id: player.id, alliance_key: allianceKey, membership_revision: response.membership_revision ?? null };
+        if (collectionContext && JSON.stringify(collectionContext) !== JSON.stringify(nextContext)) {
+          accessGeneration++;
+          lastSimulation = null;
+          closeStatsView();
+          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+        }
+        collectionContext = nextContext;
         const playerScopePrefix = `${player.id}:`;
         for (const registeredScope of registeredScopes) {
           if (registeredScope.startsWith(playerScopePrefix) && registeredScope !== scopeKey) {
@@ -612,6 +672,7 @@
           }
         }
         registeredScopes.add(scopeKey);
+        registrationExpires.set(scopeKey, Date.now() + 30000);
         return allianceKey;
       })();
       registrationPromises.set(scopeKey, pending);
@@ -619,9 +680,9 @@
     try {
       return await pending;
     } catch (error) {
-      if (error?.code === 'auth') {
-        refusedScopes.set(scopeKey, error.message);
-        blockWaiAccess(error.message);
+      if (['auth', 'configuration', 'update'].includes(error?.code)) {
+        if (!error.retrySeconds) refusedScopes.set(scopeKey, error.message);
+        pauseForAccessError(error);
       }
       throw error;
     } finally {
@@ -638,14 +699,17 @@
 
   function accessRequest(options, reject) {
     const playerId = sourcePlayer?.id;
+    const generation = accessGeneration;
     const onload = options.onload;
     GM.xmlHttpRequest({ ...options, onload: response => {
-      if (!sessionIdentityValid() || sourcePlayer?.id !== playerId) return reject(accessError());
-      if (response.status === 401 || response.status === 403) {
+      if (!sessionIdentityValid() || sourcePlayer?.id !== playerId || generation !== accessGeneration) return reject(accessFailure || accessError());
+      if ([401, 403, 409, 426].includes(response.status) || response.status === 503 && responseAccessError(response).code === 'configuration') {
+        const error = responseAccessError(response);
+        if (error.serverCode === 'collection_context_stale') return reject(Object.assign(error, { code: 'stale_batch' }));
         const key = sourceAlliance?.id ? `id:${sourceAlliance.id}` : `solo:${playerId}`;
-        refusedScopes.set(`${playerId}:${key}`, 'Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
-        blockWaiAccess('Accès refusé pour ce joueur ou cette alliance. Contactez l’administrateur.');
-        return reject(accessError());
+        if (!error.retrySeconds) refusedScopes.set(`${playerId}:${key}`, error.message);
+        pauseForAccessError(error);
+        return reject(error);
       }
       try { onload(response); } catch (_) { reject(new Error('Réponse WAI invalide')); }
     } });
@@ -665,21 +729,40 @@
         ? state.reportAcks
         : {},
       reportAckVersion: state.reportAckVersion ?? 0,
-      journalBackfillComplete: state.journalBackfillComplete ?? false
+      journalBackfillComplete: state.journalBackfillComplete ?? false,
+      lastAlliance: state.lastAlliance ?? null
     };
   }
 
   async function loadQueue(playerId) {
     const queue = await GM.getValue(storageKey(QUEUE_KEY_PREFIX, playerId), []);
-    return Array.isArray(queue) ? queue : [];
+    // Pre-sync queues have no reliable alliance context: keep them quarantined.
+    return Array.isArray(queue) ? queue.map(item => item.event ? item : { event: item, collection_context: null }) : [];
   }
 
-  async function enqueue(events, playerId) {
+  function sameCollectionContext(first, second) {
+    return first && second && first.source_player_id === second.source_player_id
+      && first.alliance_key === second.alliance_key && first.membership_revision === second.membership_revision;
+  }
+
+  async function queueLock(playerId, operation) {
+    return typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request(`wai-queue:${playerId}`, operation) : operation();
+  }
+
+  async function enqueue(events, playerId, context = collectionContext) {
     if (!events.length) return;
-    const queue = await loadQueue(playerId);
-    const ids = new Set(queue.map(item => item.event_id));
-    for (const event of events) if (!ids.has(event.event_id)) queue.push(event);
-    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, playerId), queue.slice(-MAX_QUEUE));
+    await queueLock(playerId, async () => {
+      const queue = await loadQueue(playerId);
+      const ids = new Set(queue.map(item => item.event.event_id));
+      for (const event of events) if (!ids.has(event.event_id)) {
+        queue.push({ event, collection_context: context ? { ...context } : null });
+        ids.add(event.event_id);
+      }
+      // Never silently discard old lots to make room for new ones.
+      await GM.setValue(storageKey(QUEUE_KEY_PREFIX, playerId), queue);
+      if (queue.length > MAX_QUEUE) throw new Error('File WAI pleine : lots conservés, revue nécessaire.');
+    });
   }
 
   async function send(payload) {
@@ -2222,12 +2305,15 @@
 
     const player = model.currentPlayer || {};
     const apiUnavailable = connection === 'unavailable';
-    const onboarding = ['configuring', 'configuration_error', 'auth_required'].includes(connection);
+    const onboarding = ['configuring', 'configuration_error', 'auth_required', 'update_required'].includes(connection);
     panel.classList.toggle('wai-onboarding', onboarding);
     panel.classList.toggle('wai-configuring', connection === 'configuring');
     const notice = panel.querySelector('.wai-onboarding-message');
     notice.textContent = connection === 'configuring' ? '' : model.connection?.message || '';
     notice.hidden = !onboarding || connection === 'configuring';
+    const heldNotice = panel.querySelector('.wai-held-queue');
+    heldNotice.hidden = !heldQueueCount;
+    heldNotice.textContent = heldQueueCount ? `${heldQueueCount} contribution(s) conservée(s) après un changement de contexte. Contactez l’administrateur pour leur traitement.` : '';
     panel.querySelector('.wai-player-name').textContent = !sourcePlayer?.id && !player.id
       ? 'Joueur non connecté'
       : apiUnavailable
@@ -2321,6 +2407,7 @@
       </div>
       <div class="toast-body wai-panel-body">
         <div class="wai-onboarding-message" role="status" hidden></div>
+        <div class="wai-held-queue" role="status" hidden></div>
         <section class="wai-player"><strong class="wai-player-name">Compte Waar</strong><span class="wai-player-alliance">—</span></section>
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
@@ -2483,6 +2570,7 @@
       .wai-onboarding .wai-last-sync { display:none; }
       .wai-configuring .wai-panel-body,.wai-configuring .wai-panel-footer { display:none; }
       .wai-onboarding-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+      .wai-held-queue { font-size:.72rem; color:var(--text-muted); overflow-wrap:anywhere; }
       .wai-player { display:flex; flex-direction:column; padding:0 0 .62rem; border-bottom:1px solid var(--border-color); }
       .wai-player-name { color:var(--principale); font-size:.93rem; line-height:1.25; }
       .wai-player-alliance { margin-top:.1rem; color:var(--text-muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2612,37 +2700,60 @@
   }
 
   async function flush(player, alliance) {
-    const queue = await loadQueue(player.id);
-    if (!queue.length) return;
-    const batch = queue.slice(0, 500);
-    const response = await send({ schema_version: 2, source_player: player, source_alliance: alliance, events: batch });
-    if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
-      throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
-    }
-    const resultById = new Map(response.results.map(result => [result.event_id, result]));
-    if (batch.some(event => !resultById.has(event.event_id))) {
-      throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
-    }
-    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.slice(batch.length));
-    const state = await loadState(player.id);
-    const seen = new Set(state.seenReports);
-    for (const event of batch) {
-      if (event.kind !== 'combat' && event.kind !== 'spy') continue;
-      seen.add(event.event_id);
-      const status = resultById.get(event.event_id)?.status;
-      if (status === 'ingested' || status === 'already_known') {
-        state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+    await queueLock(player.id, async () => {
+      await ensureRegistered(player, alliance);
+      const queue = await loadQueue(player.id);
+      if (!queue.length) { heldQueueCount = 0; return; }
+      const selected = queue.filter(item => !item.quarantined && sameCollectionContext(item.collection_context, collectionContext)).slice(0, 500);
+      heldQueueCount = queue.filter(item => item.quarantined || !sameCollectionContext(item.collection_context, collectionContext)).length;
+      if (!selected.length) return;
+      const batch = selected.map(item => item.event);
+      let response;
+      try {
+        response = await send({
+          schema_version: 2, source_player: player, source_alliance: alliance, events: batch,
+          ...(collectionContext?.membership_revision ? { collection_context: collectionContext } : {})
+        });
+      } catch (error) {
+        if (error?.code === 'stale_batch') {
+          for (const item of selected) item.quarantined = true;
+          heldQueueCount += selected.length;
+          await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue);
+          renderWaiPanel();
+        }
+        throw error;
       }
-    }
-    state.seenReports = [...seen].slice(-MAX_QUEUE);
-    const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
-    state.reportAcks = Object.fromEntries(ackEntries);
-    if (!state.firstSuccess) {
-      state.firstSuccess = true;
-      GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
-    }
-    await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
-    await decorateReportAcks();
+      if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
+        throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
+      }
+      const resultById = new Map(response.results.map(result => [result.event_id, result]));
+      if (batch.some(event => !resultById.has(event.event_id))) {
+        throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
+      }
+      const acknowledged = new Set(batch.map(event => event.event_id));
+      const latestQueue = await loadQueue(player.id);
+      await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), latestQueue.filter(item =>
+        !(acknowledged.has(item.event.event_id) && sameCollectionContext(item.collection_context, collectionContext))));
+      const state = await loadState(player.id);
+      const seen = new Set(state.seenReports);
+      for (const event of batch) {
+        if (event.kind !== 'combat' && event.kind !== 'spy') continue;
+        seen.add(event.event_id);
+        const status = resultById.get(event.event_id)?.status;
+        if (status === 'ingested' || status === 'already_known') {
+          state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+        }
+      }
+      state.seenReports = [...seen].slice(-MAX_QUEUE);
+      const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
+      state.reportAcks = Object.fromEntries(ackEntries);
+      if (!state.firstSuccess) {
+        state.firstSuccess = true;
+        GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
+      }
+      await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
+      await decorateReportAcks();
+    });
   }
 
   async function collect() {
@@ -2651,6 +2762,11 @@
     try {
       const current = accountFrom(document);
       if (!current) return;
+      if (current.id !== sourcePlayer?.id) {
+        reloadWaiAccess('Compte changé : rechargement de WAI');
+        return;
+      }
+      if (accessPaused && !await resumeWaiAccess()) return;
       if (!sessionIdentityValid()) return;
       await credentialToken();
       const state = await loadState(current.id);
@@ -2683,10 +2799,22 @@
       }
       state.lastAlliance = sourceAlliance;
       if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
-        reloadWaiAccess('Alliance changée : rechargement de WAI');
-        return;
+        accessGeneration++;
+        registeredScopes.clear();
+        registrationExpires.clear();
+        lastSimulation = null;
+        sourceArmy = null;
+        closeStatsView();
+        document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      const context = { ...collectionContext };
+      const generation = accessGeneration;
+      if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
+        await flush(current, sourceAlliance);
+        await refreshWaiStatus();
+        return;
+      }
       if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       sourceArmy = state.lastArmyData;
@@ -2699,6 +2827,7 @@
       if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       const events = journalResult.events;
+      if (generation !== accessGeneration) return;
       state.journalBackfillComplete = journalResult.backfillComplete;
       const armyData = parseArmyData(army);
       sourceArmy = armyData;
@@ -2725,13 +2854,13 @@
         state.lastMine = mineFingerprint;
       }
       await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
-      await enqueue(events, current.id);
+      await enqueue(events, current.id, context);
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      if (error?.code === 'auth') {
+      if (error?.code === 'auth' && !await credentialPromise) {
         await startAutomaticActivation();
-      } else console.warn('[Waar Alliance Intelligence]', error);
+      } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;
     }
@@ -2744,13 +2873,14 @@
   installStatsNavigation();
   await installWaiPanel();
   await collect();
-  if (!sessionIdentityValid()) return;
-  renderArmyComposition();
-  await decorateReportAcks();
-  await decorateSpyCards(true);
-  await decorateAttackPage(true);
-  await decorateCombatCards(true);
-  await decorateProfilePage(true);
+  if (sessionIdentityValid()) {
+    renderArmyComposition();
+    await decorateReportAcks();
+    await decorateSpyCards(true);
+    await decorateAttackPage(true);
+    await decorateCombatCards(true);
+    await decorateProfilePage(true);
+  }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();

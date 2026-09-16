@@ -123,3 +123,20 @@ Statut : décidé.
 - Les snapshots legacy et les migrations déjà partagées ne sont pas réécrits.
 
 Le workflow complet est fixé dans `DEVELOPMENT-WORKFLOW.md` et résumé pour les agents dans `AGENTS.md`.
+
+## 2026-09-16 — Identité durable et appartenance vérifiée
+
+Statut : décidé pour la tranche 0.5 P0 de l'issue #131 ; promotion explicite requise.
+
+- Le serveur résout l'identité du credential individuel et vérifie l'alliance
+  via WaarTools ; une déclaration cliente ne confère aucun droit.
+- Les mouvements remplacent les scopes des installations actives, sans nouveau
+  MP, sans réactivation des révocations ni partage rétroactif des rapports.
+- Une preuve expirée/ambiguë suspend les données en « Configuration » et reprend
+  avec temporisation. Les exclusions restent prioritaires sur les installations
+  déjà activées.
+- Une révision de contexte lie les lots à leur collecte ; les lots périmés ou
+  sans contexte restent en GM pour revue. L'ancien client ne peut pas les publier
+  en mode vérifié.
+- Les tests utilisent un serveur HTTP synthétique et PostgreSQL réel ; aucune
+  règle du moteur Waar ni recette VPS réelle n'est déclarée par ce changement.

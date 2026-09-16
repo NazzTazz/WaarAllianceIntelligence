@@ -4,6 +4,8 @@ import type { QueryResultRow } from "pg";
 import { requireCredentialScope, resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError } from "./errors.ts";
+import type { Membership } from "./membership.ts";
+import { requireCurrentContext } from "./membership.ts";
 import { resolvePlayerName } from "./player-identity.ts";
 import {
   bucketCombats,
@@ -335,11 +337,19 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
   };
 }
 
-export function registerStatusRoute(app: FastifyInstance, database: Database): void {
+export function registerStatusRoute(app: FastifyInstance, database: Database, membership?: Membership): void {
   app.post("/v1/status", async (request, reply) => {
     reply.header("cache-control", "no-store");
     const tokenHash = await resolveCredentialToken(database, authorization(request));
     const parsed = parseRequest(request.body);
+    if (membership) return await membership.run(authorization(request), parsed.playerId, parsed.allianceKey, async (database, proof) => {
+      requireCurrentContext(proof, parsed.allianceKey);
+      await requireCredentialScope(database, tokenHash, parsed.playerId, parsed.allianceKey);
+      const result = parsed.action === "evolution_detail"
+        ? await evolutionDetail(database, parsed) : await currentStatus(database, parsed, tokenHash);
+      return { ...result, connection: { status: "ok", serverVersion: "6" }, membership_revision: proof.revision,
+        ...("client" in result ? { client: { ...result.client, minimumVersion: "3.0.0-rc.25" } } : {}) };
+    });
     await requireCredentialScope(database, tokenHash, parsed.playerId, parsed.allianceKey);
     return parsed.action === "evolution_detail"
       ? await evolutionDetail(database, parsed)

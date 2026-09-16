@@ -37,6 +37,7 @@ function client({ stored = oldToken, candidate = newToken, status = 200, sharedS
     status: responseStatus,
     responseText: JSON.stringify({ ok: true, registered: false, source_player_id: playerId, alliance_key: 'id:900002' })
   });
+  vm.runInContext('Object.assign(globalThis.api, { resumeWaiAccess, sessionIdentityValid });', context);
   return { context, api: context.api, store, calls, alerts, respond, reloads: () => reloads };
 }
 async function pendingCall(c) {
@@ -124,7 +125,21 @@ test('changement de compte pendant une lecture : ancien résultat ignoré', asyn
   const request = await pendingCall(c);
   c.context.accountFrom = () => ({ id: 900003 });
   c.respond(request);
-  await assert.rejects(reading, /activer/);
+  await assert.rejects(reading, /Compte changé/);
+});
+
+test('changement de compte pendant une pause : rechargement sans requête avec l’ancien token', async () => {
+  const c = client({ status: 403 });
+  const registering = c.api.ensureRegistered({ id: 900001 }, { id: 900002 });
+  c.respond(await pendingCall(c));
+  await assert.rejects(registering);
+  c.context.accountFrom = () => ({ id: 900003 });
+  assert.equal(c.api.sessionIdentityValid(), false);
+  assert.equal(c.reloads(), 1);
+  assert.equal(c.api.sessionIdentityValid(), false);
+  assert.equal(c.reloads(), 1);
+  assert.equal(c.calls.length, 0);
+  assert.equal(c.store.get(key), oldToken);
 });
 test('identité modifiée pendant l’import : accès précédent conservé', async () => {
   const c = client();
@@ -188,4 +203,59 @@ test('refus : retrait des rapports, liens et détails avec restauration de la pa
   assert.equal(c.context.lastSimulation, null);
   assert.equal(c.context.sourceArmy, null);
   dom.window.close();
+});
+
+for (const scenario of [
+  { status: 503, serverCode: 'membership_pending', clientCode: 'configuration', panel: 'configuring', delay: 30000 },
+  { status: 403, serverCode: 'activation_alliance_denied', clientCode: 'auth', panel: 'auth_required', delay: 60000 },
+  { status: 403, serverCode: 'activation_account_blocked', clientCode: 'auth', panel: 'auth_required', delay: 60000 }
+]) {
+  test(`${scenario.serverCode} : contrôle léger puis reprise sans MP ni remplacement du credential`, async () => {
+    const c = client();
+    let clock = Date.now();
+    c.context.Date = class extends Date { static now() { return clock; } };
+    const registering = c.api.ensureRegistered({ id: 900001 }, { id: 900002 });
+    const rejected = assert.rejects(registering, error => error.code === scenario.clientCode);
+    (await pendingCall(c)).onload({
+      status: scenario.status,
+      responseText: JSON.stringify({ ok: false, error: { code: scenario.serverCode, message: 'Message public' } })
+    });
+    await rejected;
+    assert.equal(c.context.waiStatus.connection.status, scenario.panel);
+    assert.equal(await c.api.resumeWaiAccess(), false);
+    assert.equal(c.calls.length, 0);
+    clock += scenario.delay + 1;
+    const resuming = c.api.resumeWaiAccess();
+    c.respond(await pendingCall(c));
+    assert.equal(await resuming, true);
+    assert.equal(c.store.get(key), oldToken);
+    assert.equal(c.reloads(), 0);
+    assert.deepEqual(c.alerts, []);
+  });
+}
+
+test('credential révoqué : aucun contrôle ne renouvelle automatiquement la preuve MP', async () => {
+  const c = client();
+  const registering = c.api.ensureRegistered({ id: 900001 }, { id: 900002 });
+  const rejected = assert.rejects(registering);
+  (await pendingCall(c)).onload({ status: 401, responseText: JSON.stringify({ error: { code: 'unauthorized' } }) });
+  await rejected;
+  c.context.Date = class extends Date { static now() { return Date.now() + 3600000; } };
+  assert.equal(await c.api.resumeWaiAccess(), false);
+  assert.equal(c.calls.length, 0);
+  assert.equal(c.store.get(key), oldToken);
+});
+
+test('mise à jour requise : état dédié, aucune boucle réseau et credential conservé', async () => {
+  const c = client();
+  const reading = c.api.requestWaiStatus({});
+  c.respond(await pendingCall(c));
+  const rejected = assert.rejects(reading, error => error.code === 'update');
+  (await pendingCall(c)).onload({ status: 426, responseText: JSON.stringify({
+    error: { code: 'client_update_required', message: 'Mettez WAI à jour.' }
+  }) });
+  await rejected;
+  assert.equal(c.context.waiStatus.connection.status, 'update_required');
+  assert.equal(await c.api.resumeWaiAccess(), false);
+  assert.equal(c.store.get(key), oldToken);
 });

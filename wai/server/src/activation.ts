@@ -60,7 +60,7 @@ export function activationMessage(id: string, code: string, expires: string): st
 }
 interface Challenge extends QueryResultRow { id: string; token_hash: string; player_id: string; alliance_key: string | null; state: string; code_hash: string; expires_at: Date; attempts: number }
 
-export function registerActivationRoutes(app: FastifyInstance, database: Database, config?: ActivationConfig, adapter?: WaarWeb): void {
+export function registerActivationRoutes(app: FastifyInstance, database: Database, config?: ActivationConfig, adapter?: WaarWeb, synchronizing = false, intervalSeconds = 1): void {
   const waar = config ? adapter ?? new WaarWeb({ origin: config.origin, pseudo: config.pseudo, password: config.password, accountId: config.botId }) : undefined;
   function enabled(): ActivationConfig { if (!config || !waar) throw new AppError(503,"activation_disabled","Activation automatique indisponible. Utilisez l’accès manuel."); return config; }
   function tokenHash(header: string | undefined): string {
@@ -69,6 +69,16 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
     return hashBearerToken(token);
   }
   const refused = () => new AppError(403,"activation_refused","Activation refusée. Contactez l’administrateur.");
+  async function reserveWaar(): Promise<string | null> {
+    if (!synchronizing) return null;
+    const lease = randomBytes(16).toString("hex");
+    const result = await database.query<{ ok: boolean }>("select wai_internal.waartools_reserve($1,$2) as ok", [lease, intervalSeconds]);
+    if (!result.rows[0]?.ok) throw new AppError(503, "membership_pending", "Configuration");
+    return lease;
+  }
+  async function releaseWaar(lease: string | null): Promise<void> {
+    if (lease) await database.query("select wai_internal.waartools_release($1)", [lease]);
+  }
   app.post("/v1/activation/request", async (request, reply) => {
     const policy = enabled();
     const hash = tokenHash(request.headers.authorization);
@@ -81,16 +91,21 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
     if (result.limited) { reply.header("Retry-After","60"); throw new AppError(429,"activation_limited","Réessayez plus tard"); }
     if (result.refused || !result.id || !result.expires_at) throw refused();
     if (result.created) {
+      let lease: string | null = null;
       try {
-        const identity = await waar!.identity(body.playerId);
+        lease = await reserveWaar();
+        const signal = AbortSignal.timeout(60_000);
+        const identity = await waar!.identity(body.playerId, signal);
         assertActivationAdmission(policy,identity);
         if (identity.allianceId !== body.allianceId) throw refused();
-        const old = await database.query("select 1 from public.ingestion_credential_scopes s join public.ingestion_credentials c using(token_hash) where s.source_player_id=$1 and s.active and c.active and s.alliance_key<>$2",[body.playerId,key(identity)]);
-        if (old.rowCount) throw refused();
+        if (!synchronizing) {
+          const old = await database.query("select 1 from public.ingestion_credential_scopes s join public.ingestion_credentials c using(token_hash) where s.source_player_id=$1 and s.active and c.active and s.alliance_key<>$2",[body.playerId,key(identity)]);
+          if (old.rowCount) throw refused();
+        }
         const reserved = await database.query("update wai_internal.activation_challenges set state='sending',alliance_key=$2 where id=$1 and state='pending' and expires_at>now() returning id",[id,key(identity)]);
         if (reserved.rowCount !== 1) throw refused();
         try {
-          await waar!.send(identity,activationMessage(id,code,new Date(result.expires_at).toISOString()));
+          await waar!.send(identity,activationMessage(id,code,new Date(result.expires_at).toISOString()), signal);
           await database.query("update wai_internal.activation_challenges set state='sent' where id=$1 and state='sending'",[id]);
           result.state = "sent";
         } catch {
@@ -102,6 +117,8 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
         await database.query("update wai_internal.activation_challenges set state='failed' where id=$1 and state='pending'",[id]);
         if (error instanceof AppError) throw error;
         throw new AppError(503,"waar_unavailable","Waar indisponible. Utilisez l’accès manuel.");
+      } finally {
+        await releaseWaar(lease);
       }
     }
     return { ok:true, challenge_id:result.id, expires_at:result.expires_at, state:result.state, bot_player_id:policy.botId, retry_after:10 };
@@ -121,16 +138,22 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
       throw refused();
     }
     if (row.state !== "consumed" && (row.expires_at.getTime() <= Date.now() || row.attempts >= 5 || !["sent","uncertain","sending"].includes(row.state))) throw refused();
-    let identity;
-    try { identity = await waar!.identity(Number(row.player_id)); } catch { throw new AppError(503,"waar_unavailable","Waar indisponible. Réessayez plus tard."); }
-    assertActivationAdmission(policy,identity);
-    if (key(identity) !== row.alliance_key) throw refused();
-    if (row.state !== 'consumed') {
-      try { await waar!.verifyDelivery(identity,activationMessage(row.id,body.code,row.expires_at.toISOString())); }
-      catch { throw new AppError(503,'delivery_unverified','Destinataire du MP non vérifié. Réessayez ou contactez l’administrateur.'); }
+    const lease = await reserveWaar();
+    try {
+      const signal = AbortSignal.timeout(60_000);
+      let identity;
+      try { identity = await waar!.identity(Number(row.player_id), signal); } catch { throw new AppError(503,"waar_unavailable","Waar indisponible. Réessayez plus tard."); }
+      assertActivationAdmission(policy,identity);
+      if (key(identity) !== row.alliance_key) throw refused();
+      if (row.state !== 'consumed') {
+        try { await waar!.verifyDelivery(identity,activationMessage(row.id,body.code,row.expires_at.toISOString()), signal); }
+        catch { throw new AppError(503,'delivery_unverified','Destinataire du MP non vérifié. Réessayez ou contactez l’administrateur.'); }
+      }
+      const confirmed = await database.query<{ ok:boolean }>("select wai_internal.activation_confirm($1,$2,$3,$4) as ok",[row.id,hash,codeHash,key(identity)]);
+      if (!confirmed.rows[0]?.ok) throw refused();
+      return { ok:true, source_player_id:identity.playerId, alliance_id:identity.allianceId, alliance_key:key(identity) };
+    } finally {
+      await releaseWaar(lease);
     }
-    const confirmed = await database.query<{ ok:boolean }>("select wai_internal.activation_confirm($1,$2,$3,$4) as ok",[row.id,hash,codeHash,key(identity)]);
-    if (!confirmed.rows[0]?.ok) throw refused();
-    return { ok:true, source_player_id:identity.playerId, alliance_id:identity.allianceId, alliance_key:key(identity) };
   });
 }

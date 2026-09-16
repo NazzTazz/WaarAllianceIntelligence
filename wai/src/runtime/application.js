@@ -1,35 +1,58 @@
   async function flush(player, alliance) {
-    const queue = await loadQueue(player.id);
-    if (!queue.length) return;
-    const batch = queue.slice(0, 500);
-    const response = await send({ schema_version: 2, source_player: player, source_alliance: alliance, events: batch });
-    if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
-      throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
-    }
-    const resultById = new Map(response.results.map(result => [result.event_id, result]));
-    if (batch.some(event => !resultById.has(event.event_id))) {
-      throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
-    }
-    await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue.slice(batch.length));
-    const state = await loadState(player.id);
-    const seen = new Set(state.seenReports);
-    for (const event of batch) {
-      if (event.kind !== 'combat' && event.kind !== 'spy') continue;
-      seen.add(event.event_id);
-      const status = resultById.get(event.event_id)?.status;
-      if (status === 'ingested' || status === 'already_known') {
-        state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+    await queueLock(player.id, async () => {
+      await ensureRegistered(player, alliance);
+      const queue = await loadQueue(player.id);
+      if (!queue.length) { heldQueueCount = 0; return; }
+      const selected = queue.filter(item => !item.quarantined && sameCollectionContext(item.collection_context, collectionContext)).slice(0, 500);
+      heldQueueCount = queue.filter(item => item.quarantined || !sameCollectionContext(item.collection_context, collectionContext)).length;
+      if (!selected.length) return;
+      const batch = selected.map(item => item.event);
+      let response;
+      try {
+        response = await send({
+          schema_version: 2, source_player: player, source_alliance: alliance, events: batch,
+          ...(collectionContext?.membership_revision ? { collection_context: collectionContext } : {})
+        });
+      } catch (error) {
+        if (error?.code === 'stale_batch') {
+          for (const item of selected) item.quarantined = true;
+          heldQueueCount += selected.length;
+          await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), queue);
+          renderWaiPanel();
+        }
+        throw error;
       }
-    }
-    state.seenReports = [...seen].slice(-MAX_QUEUE);
-    const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
-    state.reportAcks = Object.fromEntries(ackEntries);
-    if (!state.firstSuccess) {
-      state.firstSuccess = true;
-      GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
-    }
-    await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
-    await decorateReportAcks();
+      if (!response?.ok || !Array.isArray(response.results) || response.results.length !== batch.length) {
+        throw new Error('ACK incomplet de l’API Waar : le lot reste en attente');
+      }
+      const resultById = new Map(response.results.map(result => [result.event_id, result]));
+      if (batch.some(event => !resultById.has(event.event_id))) {
+        throw new Error('ACK sans correspondance de l’API Waar : le lot reste en attente');
+      }
+      const acknowledged = new Set(batch.map(event => event.event_id));
+      const latestQueue = await loadQueue(player.id);
+      await GM.setValue(storageKey(QUEUE_KEY_PREFIX, player.id), latestQueue.filter(item =>
+        !(acknowledged.has(item.event.event_id) && sameCollectionContext(item.collection_context, collectionContext))));
+      const state = await loadState(player.id);
+      const seen = new Set(state.seenReports);
+      for (const event of batch) {
+        if (event.kind !== 'combat' && event.kind !== 'spy') continue;
+        seen.add(event.event_id);
+        const status = resultById.get(event.event_id)?.status;
+        if (status === 'ingested' || status === 'already_known') {
+          state.reportAcks[event.event_id] = { status, acknowledged_at: now() };
+        }
+      }
+      state.seenReports = [...seen].slice(-MAX_QUEUE);
+      const ackEntries = Object.entries(state.reportAcks).slice(-MAX_QUEUE);
+      state.reportAcks = Object.fromEntries(ackEntries);
+      if (!state.firstSuccess) {
+        state.firstSuccess = true;
+        GM.notification({ title: 'Waar Alliance Intelligence', text: 'RC0 active : première contribution à l’alliance envoyée.' });
+      }
+      await GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state);
+      await decorateReportAcks();
+    });
   }
 
   async function collect() {
@@ -38,6 +61,11 @@
     try {
       const current = accountFrom(document);
       if (!current) return;
+      if (current.id !== sourcePlayer?.id) {
+        reloadWaiAccess('Compte changé : rechargement de WAI');
+        return;
+      }
+      if (accessPaused && !await resumeWaiAccess()) return;
       if (!sessionIdentityValid()) return;
       await credentialToken();
       const state = await loadState(current.id);
@@ -70,10 +98,22 @@
       }
       state.lastAlliance = sourceAlliance;
       if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
-        reloadWaiAccess('Alliance changée : rechargement de WAI');
-        return;
+        accessGeneration++;
+        registeredScopes.clear();
+        registrationExpires.clear();
+        lastSimulation = null;
+        sourceArmy = null;
+        closeStatsView();
+        document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      const context = { ...collectionContext };
+      const generation = accessGeneration;
+      if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
+        await flush(current, sourceAlliance);
+        await refreshWaiStatus();
+        return;
+      }
       if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       sourceArmy = state.lastArmyData;
@@ -86,6 +126,7 @@
       if (!sessionIdentityValid()) return;
       sourcePlayer = current;
       const events = journalResult.events;
+      if (generation !== accessGeneration) return;
       state.journalBackfillComplete = journalResult.backfillComplete;
       const armyData = parseArmyData(army);
       sourceArmy = armyData;
@@ -112,13 +153,13 @@
         state.lastMine = mineFingerprint;
       }
       await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
-      await enqueue(events, current.id);
+      await enqueue(events, current.id, context);
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      if (error?.code === 'auth') {
+      if (error?.code === 'auth' && !await credentialPromise) {
         await startAutomaticActivation();
-      } else console.warn('[Waar Alliance Intelligence]', error);
+      } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
     } finally {
       collecting = false;
     }
@@ -131,13 +172,14 @@
   installStatsNavigation();
   await installWaiPanel();
   await collect();
-  if (!sessionIdentityValid()) return;
-  renderArmyComposition();
-  await decorateReportAcks();
-  await decorateSpyCards(true);
-  await decorateAttackPage(true);
-  await decorateCombatCards(true);
-  await decorateProfilePage(true);
+  if (sessionIdentityValid()) {
+    renderArmyComposition();
+    await decorateReportAcks();
+    await decorateSpyCards(true);
+    await decorateAttackPage(true);
+    await decorateCombatCards(true);
+    await decorateProfilePage(true);
+  }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
     await collect();

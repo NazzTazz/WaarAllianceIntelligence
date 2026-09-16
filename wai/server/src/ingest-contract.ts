@@ -22,6 +22,7 @@ export interface IngestEnvelope {
   readonly alliance: { readonly id: number | null; readonly name: string | null };
   readonly allianceKey: string;
   readonly events: readonly unknown[];
+  readonly collectionContext: { readonly playerId: number; readonly allianceKey: string; readonly revision: string } | null;
 }
 
 export interface NormalizedEvent {
@@ -111,7 +112,21 @@ export function validateIngestEnvelope(value: unknown): IngestEnvelope {
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) {
     throw new Error("events doit être une liste de 0 à 500 éléments");
   }
-  return { sourcePlayer, alliance, allianceKey, events: body.events };
+  const context = record(body.collection_context);
+  let collectionContext: IngestEnvelope["collectionContext"] = null;
+  if (body.collection_context !== undefined) {
+    if (!context || typeof context.membership_revision !== "string"
+      || !/^[1-9][0-9]{0,18}$/.test(context.membership_revision)
+      || typeof context.alliance_key !== "string") throw new Error("collection_context invalide");
+    collectionContext = {
+      playerId: positiveId(context.source_player_id, "collection_context.source_player_id"),
+      allianceKey: context.alliance_key, revision: context.membership_revision
+    };
+    if (collectionContext.playerId !== sourcePlayer.id || collectionContext.allianceKey !== allianceKey) {
+      throw new Error("collection_context incohérent");
+    }
+  }
+  return { sourcePlayer, alliance, allianceKey, events: body.events, collectionContext };
 }
 
 export function normalizeEvent(value: unknown, sourcePlayerId: number, now = Date.now()): NormalizedEvent {

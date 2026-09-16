@@ -50,6 +50,8 @@ origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refuse
 l'opération. La reconnexion est coordonnée et limitée, avec cooldown après échec.
 
 Pour couper les MP, remettre `WAI_ACTIVATION_ENABLED=0` et recréer l'API.
+Conserver `WAI_MEMBERSHIP_ENABLED=1` pour la
+[synchronisation des alliances](MEMBERSHIP.md), indépendante des envois.
 Les credentials existants et le [fallback manuel](CREDENTIALS.md) restent actifs.
 Les déploiements standards utilisent la pile sans overlay : réappliquer l'overlay
 explicitement après une promotion qui doit permettre les MP. Aucun déploiement
@@ -91,7 +93,10 @@ Les erreurs API ne consignent que leur type et l'identifiant de requête.
 
 ## Parcours joueur
 
-L'onboarding démarre sans clic si le credential est absent ou refusé. Un credential
+L'onboarding démarre sans clic si le credential est absent. Un credential déjà
+présent et refusé n'est pas remplacé automatiquement ; les refus d'alliance et
+vérifications en attente reprennent sans nouveau MP.
+Un credential
 historique accepté ne déclenche aucun MP. Pendant le parcours automatique, la boîte
 WAI affiche « Configuration » avec un indicateur animé, sans dialogue ni alerte.
 Les refus `activation_account_blocked` et `activation_alliance_denied` affichent

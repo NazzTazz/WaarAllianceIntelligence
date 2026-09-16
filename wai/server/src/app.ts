@@ -11,7 +11,9 @@ import { registerSimulateRoute } from "./simulate.ts";
 import { registerStatusRoute } from "./status.ts";
 import { registerActivationRoutes } from "./activation.ts";
 import type { ActivationConfig } from "./activation.ts";
-import type { WaarWeb } from "./waar.ts";
+import { WaarWeb } from "./waar.ts";
+import { Membership } from "./membership.ts";
+import type { MembershipConfig } from "./membership.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -37,6 +39,7 @@ export interface BuildAppOptions {
   readonly logger?: boolean;
   readonly activation?: ActivationConfig;
   readonly waar?: WaarWeb;
+  readonly membership?: MembershipConfig;
 }
 
 function errorBody(request: FastifyRequest, code: string, message: string) {
@@ -84,11 +87,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
-  registerRegistrationRoute(app, options.database);
-  registerActivationRoutes(app, options.database, options.activation, options.waar);
-  registerIngestRoute(app, options.database);
-  registerStatusRoute(app, options.database);
-  registerSimulateRoute(app, options.database);
+  const bot = options.activation ?? options.membership?.policy;
+  const waar = options.waar ?? (bot ? new WaarWeb({
+    origin: bot.origin, pseudo: bot.pseudo, password: bot.password, accountId: bot.botId
+  }) : undefined);
+  const membership = options.membership && waar ? new Membership(options.database, options.membership, waar,
+    category => app.log.warn({ category }, "Membership verification deferred")) : undefined;
+  registerRegistrationRoute(app, options.database, membership);
+  registerActivationRoutes(app, options.database, options.activation, waar, Boolean(membership), options.membership?.intervalSeconds);
+  registerIngestRoute(app, options.database, membership);
+  registerStatusRoute(app, options.database, membership);
+  registerSimulateRoute(app, options.database, membership);
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));
@@ -96,6 +105,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   app.setErrorHandler(async (error, request, reply) => {
     if (error instanceof AppError) {
+      reply.header("cache-control", "private, no-store");
+      if (error.code === "membership_pending") reply.header("Retry-After", "30");
       return reply.status(error.statusCode).send(errorBody(request, error.code, error.message));
     }
     const errorType = error instanceof Error ? error.constructor.name : "UnknownError";
