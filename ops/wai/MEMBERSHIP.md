@@ -28,10 +28,18 @@ Depuis un checkout de release préparé, image immuable et secrets/configuration
 opérateur déjà présents (aucun secret en argument) :
 
 ```sh
-export WAI_MEMBERSHIP_ENABLED=1
-export WAI_MEMBERSHIP_TTL_SECONDS=900
-export WAI_MEMBERSHIP_INTERVAL_SECONDS=1
-docker compose -p wai-candidate -f ops/wai/compose.yaml -f ops/wai/compose.activation.yaml up -d --no-deps api
+# Créer seulement si absent, root, mode 0600 : /opt/wai/activation.env
+# Renseigner les paramètres existants avant la première promotion :
+# WAI_ACTIVATION_ENABLED=1
+# WAI_MEMBERSHIP_ENABLED=1
+# WAI_MEMBERSHIP_TTL_SECONDS=900
+# WAI_MEMBERSHIP_INTERVAL_SECONDS=1
+# WAI_WAARTOOLS_PLAYER_ID=<ID technique>
+# WAI_ACTIVATION_DENIED_ALLIANCES=<exclusions existantes>
+# WAI_ACTIVATION_EXCLUDED_PLAYERS=<exclusions existantes>
+# Conserver aussi les limites et les IP proxy configurées.
+sudoedit /opt/wai/activation.env
+# Puis suivre la promotion standard ; deploy.sh charge automatiquement ce fichier.
 ops/wai/diagnose.sh
 ```
 
@@ -42,10 +50,18 @@ configuration identique : les refus s'appliquent alors au prochain appel, sans
 attendre l'expiration de preuve. La migration des exclusions vers des tables
 administrables appartient au chantier Admin.
 
-Sans overlay, la pile garde le mode manuel historique sans synchronisation.
-Les promotions standards emploient encore cette pile : **réappliquer l'overlay
-après chaque promotion** pour conserver les vérifications. Ne jamais désactiver
-ces vérifications pour masquer une panne de WaarTools.
+La promotion standard charge `/opt/wai/activation.env` avec l'overlay dès sa
+première commande Compose, y compris pour restaurer l'image précédente en cas
+d'échec. Le fichier persiste hors des checkouts ; les variables temporaires du
+shell ne remplacent pas sa politique. Il contient des paramètres, jamais les
+secrets de connexion. `WAI_RUNTIME_CONFIG` permet un chemin explicite pour les
+environnements isolés.
+Une installation manuelle sans secrets Waar peut conserver le mode historique.
+Si un fichier explicitement désigné manque, si des secrets Waar existent sans
+ce fichier, ou si l'API active utilise déjà la politique, la promotion refuse de
+retomber silencieusement en mode manuel. Migrer la configuration existante dans
+ce fichier avant la première promotion de RC25. Ne jamais désactiver les
+vérifications pour masquer une panne de WaarTools.
 Pour couper seulement les MP, conserver `WAI_MEMBERSHIP_ENABLED=1` et mettre
 `WAI_ACTIVATION_ENABLED=0` ; les secrets de connexion restent nécessaires.
 

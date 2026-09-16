@@ -9,20 +9,25 @@ case "$WAI_API_IMAGE" in
 esac
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-compose_file="$script_dir/compose.yaml"
-previous_container=$(docker compose -f "$compose_file" ps -q api 2>/dev/null || true)
+. "$script_dir/deployment-compose.sh"
+wai_deployment_config
+previous_container=$(wai_deployment_compose ps -q api)
 previous_image=""
 if [ -n "$previous_container" ]; then
   previous_image=$(docker inspect --format '{{.Config.Image}}' "$previous_container")
+  if [ "$wai_use_policy" = 0 ]; then
+    active_policy=$(docker inspect --format '{{range .Config.Env}}{{if or (eq . "WAI_MEMBERSHIP_ENABLED=1") (eq . "WAI_ACTIVATION_ENABLED=1")}}enabled{{end}}{{end}}' "$previous_container")
+    [ -z "$active_policy" ] || { echo 'Refusing to remove active WAI policy: persist activation.env before promotion' >&2; exit 1; }
+  fi
 fi
 
-docker compose -f "$compose_file" config --quiet
-docker compose -f "$compose_file" build --pull api
-docker compose -f "$compose_file" up -d postgres
-docker compose -f "$compose_file" run --rm migrate
-docker compose -f "$compose_file" up -d --no-deps --no-build api
+wai_deployment_compose config --quiet
+wai_deployment_compose build --pull api
+wai_deployment_compose up -d postgres
+wai_deployment_compose run --rm migrate
+wai_deployment_compose up -d --no-deps --no-build api
 
-container=$(docker compose -f "$compose_file" ps -q api)
+container=$(wai_deployment_compose ps -q api)
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
@@ -33,9 +38,9 @@ while [ "$attempt" -lt 60 ]; do
 done
 
 echo "Candidate API failed its readiness check." >&2
-docker compose -f "$compose_file" logs --tail=100 api >&2 || true
+wai_deployment_compose logs --tail=100 api >&2 || true
 if [ -n "$previous_image" ] && [ "$previous_image" != "$WAI_API_IMAGE" ]; then
   echo "Restoring previous API image: $previous_image" >&2
-  WAI_API_IMAGE=$previous_image docker compose -f "$compose_file" up -d --no-deps --no-build api
+  WAI_API_IMAGE=$previous_image wai_deployment_compose up -d --no-deps --no-build api
 fi
 exit 1

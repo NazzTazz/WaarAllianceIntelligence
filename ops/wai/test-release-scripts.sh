@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+sh "$script_dir/test-deployment-policy.sh"
 
 bash -n \
   "$script_dir/publish-release.sh" \
@@ -16,6 +17,7 @@ bash -n \
   "$script_dir/verify-after-reboot.sh"
 sh -n \
   "$script_dir/deploy.sh" \
+  "$script_dir/deployment-compose.sh" \
   "$script_dir/test-stack.sh" \
   "$script_dir/runtime-env.sh" \
   "$script_dir/backup.sh" \

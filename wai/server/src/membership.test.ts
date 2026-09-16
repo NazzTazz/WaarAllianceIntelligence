@@ -140,13 +140,24 @@ test("verified membership synchronizes installations, isolates lots and survives
     assert.equal(failed.statusCode, 503); assert.equal(failed.json().error.code, "membership_pending");
     assert.equal(failed.headers["retry-after"], "30"); assert.match(String(failed.headers["cache-control"]), /no-store/);
     const reads = f.reads();
+    // Remove only the global interval: the per-player backoff must independently
+    // prevent another API instance from hitting the failing HTTP endpoint.
+    await admin.query("update wai_internal.membership_worker set next_at=null");
     assert.equal((await register(910100, second, 1)).statusCode, 503);
     assert.equal(f.reads(), reads, "shared backoff prevents another worker's scrape");
+    const backoff = await admin.query("select failures, retry_at>clock_timestamp() as waiting from wai_internal.membership_proofs where player_id=$1", [player]);
+    assert.equal(backoff.rows[0].failures, 1);
+    assert.equal(backoff.rows[0].waiting, true);
+    await permitWorker();
+    assert.equal((await register(910100, second, 1)).statusCode, 503);
+    assert.equal(f.reads(), reads + 1, "one new attempt is permitted after backoff expiry");
+    assert.equal((await admin.query("select failures from wai_internal.membership_proofs where player_id=$1", [player])).rows[0].failures, 2);
     f.setFailure(false); f.setAmbiguous(true); await permitWorker();
     assert.equal((await register(910100)).statusCode, 503);
+    const loginsBeforeExpiry = f.logins();
     f.setAmbiguous(false); f.expire(); await permitWorker();
     assert.equal((await register(910100)).statusCode, 200);
-    assert.equal(f.logins(), 2);
+    assert.equal(f.logins(), loginsBeforeExpiry + 1);
 
     // A worker holding an HTTP request does not retain a database lock.
     await expireEvidence();

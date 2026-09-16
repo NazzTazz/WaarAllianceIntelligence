@@ -32,9 +32,9 @@ export async function membershipFixture() {
     assert.match(request.headers.cookie ?? "", /session=test/);
     if (expired) return response.end('<form method="post" action="/login"></form>');
     if (request.method === "POST") posts++;
+    if (request.url?.startsWith("/profil/")) reads++;
     if (failure) { response.statusCode = 503; return response.end("Unavailable"); }
     if (request.url?.startsWith("/profil/")) {
-      reads++;
       const captured = alliance;
       if (hold) await hold;
       return response.end(menu + '<div id="contenu_connecte"><div class="col-12"><h2>Profil de TestPlayer</h2></div>' +
