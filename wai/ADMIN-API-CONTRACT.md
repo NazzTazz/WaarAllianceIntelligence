@@ -1,0 +1,129 @@
+# Contrat d’administration WAI — tranche 2
+
+Statut : contrat préalable à l’implémentation T2 de l’issue #131.
+
+## Frontière d’autorisation
+
+Toutes les routes exigent le Bearer d’une installation active. Le serveur résout
+son joueur avec `wai_internal.membership_identity` puis relit son rôle PostgreSQL
+à chaque requête. Un credential historiquement partagé, un compte bloqué ou un
+joueur sans rôle reçoit `403`. Le rôle, le joueur et l’alliance envoyés par le
+client ne confèrent aucun droit.
+
+Le gestionnaire de modules expose au module une capacité `request(operation,
+options)` limitée à `/v1/modules/:module/api/:operation`, sur l’origine API fixe,
+avec `GET` ou `POST`, sans cookie ni redirection. Le Bearer reste dans le cœur.
+
+| Capacité | Administrateur | Mainteneur |
+|---|:---:|:---:|
+| Lire joueurs, alliances, messages et historique | oui | oui |
+| Bloquer/débloquer un joueur ordinaire | oui | oui |
+| Interdire/réadmettre une alliance | oui | oui |
+| Modifier les deux messages par défaut | oui | oui |
+| Bloquer/débloquer un compte privilégié | non | oui |
+| Attribuer ou retirer Administrateur/Mainteneur | non | oui |
+
+Le dernier mainteneur non bloqué est protégé sous verrou transactionnel contre
+la rétrogradation, le retrait de rôle et le blocage, y compris en concurrence.
+Une alliance interdite ne retire pas l’administration à un responsable ; un
+blocage individuel la retire.
+
+## Lecture
+
+`GET /v1/modules/wai-admin/api/state`
+
+Paramètres :
+
+- `section` obligatoire : `players`, `alliances`, `messages`, `roles` ou
+  `history` ;
+- `q` facultatif, 80 caractères au plus ;
+- `status` facultatif : `all`, `blocked` ou `allowed` ;
+- `cursor` facultatif : index décimal opaque pour le client ;
+- `limit` facultatif, de 1 à 50, défaut 25.
+
+Réponse `200` :
+
+```json
+{
+  "ok": true,
+  "schema_version": 1,
+  "actor": { "player_id": 958, "role": "maintainer" },
+  "counts": { "blocked_players": 1, "denied_alliances": 1, "responsibles": 2 },
+  "defaults": {
+    "account_blocked": { "body": "…", "version": "2" },
+    "alliance_denied": { "body": "…", "version": "1" }
+  },
+  "section": "players",
+  "items": [],
+  "next_cursor": null
+}
+```
+
+Les joueurs exposent ID, nom connu facultatif, alliance connue facultative,
+blocage, override facultatif, rôle facultatif et version d’accès. Les alliances
+exposent ID, nom facultatif, interdiction, override et version. Les rôles exposent
+ID, nom, rôle, version et blocage. L’historique expose acteur, action, cible,
+avant/après, date et identifiant de requête. Les messages sont du texte brut.
+
+## Mutations
+
+`POST /v1/modules/wai-admin/api/mutate`
+
+Corps commun :
+
+```json
+{
+  "request_id": "1d35dc77-85bb-4e8d-bb08-c9809607b907",
+  "action": "player_access",
+  "target_id": 900003,
+  "expected_version": "4",
+  "blocked": true,
+  "message": "Texte facultatif"
+}
+```
+
+Actions :
+
+- `player_access` : `target_id`, `blocked`, `message` facultatif ;
+- `alliance_access` : `target_id`, `blocked`, `message` facultatif ;
+- `default_message` : `key` (`account_blocked` ou `alliance_denied`) et `body` ;
+- `role` : `target_id` et `role` (`administrator`, `maintainer` ou `null`).
+
+`request_id` rend une mutation rejouable. Le même identifiant avec le même corps
+rend la réponse enregistrée ; avec un autre corps, il reçoit `409
+idempotency_conflict`. `expected_version` réalise la concurrence optimiste. Une
+version périmée reçoit `409 version_conflict` et l’enregistrement courant.
+
+Réponse `200` : `{ "ok": true, "result": { … } }`. La mutation, l’incrément de
+version, l’audit et la réponse idempotente sont écrits dans la même transaction.
+
+## Erreurs et limites
+
+| HTTP / code | Sens |
+|---|---|
+| `400 bad_request` | schéma, identifiant, curseur ou texte invalide |
+| `401 unauthorized` | Bearer absent, inconnu ou révoqué |
+| `403 module_forbidden` | identité ambiguë, sans rôle ou compte bloqué |
+| `403 admin_role_required` | capacité réservée au mainteneur |
+| `409 version_conflict` | version modifiée depuis la lecture |
+| `409 idempotency_conflict` | `request_id` réutilisé avec un autre corps |
+| `409 last_maintainer` | dernier mainteneur utilisable protégé |
+
+Messages et overrides sont du texte brut de 2 000 caractères au plus. Un override
+vide est stocké comme `null`. Les réponses sont `private, no-store`, varient sur
+`Authorization, Origin`, ne contiennent aucune note interne et ne sont jamais
+persistées côté client.
+
+## Stockage et transition
+
+Une migration append-only crée les rôles, accès joueurs, accès alliances,
+messages par défaut, requêtes idempotentes et audits dans `wai_internal`. L’API
+reçoit seulement les privilèges SQL nécessaires. Le bootstrap du joueur 958 est
+une commande opérateur explicite, idempotente et auditée qui exige une identité
+déjà authentifiée ; aucun rôle n’est attribué au démarrage ou par pseudo.
+
+Les exclusions explicites des anciennes variables sont importées avant leur
+retrait. L’absence dans l’ancienne allowlist ne crée aucun blocage. Après
+transition, `WAI_ADMIN_MODULE_ENTITLEMENTS`,
+`WAI_ACTIVATION_EXCLUDED_PLAYERS` et `WAI_ACTIVATION_DENIED_ALLIANCES` sont
+refusées au démarrage afin qu’elles ne deviennent pas une seconde autorité.
