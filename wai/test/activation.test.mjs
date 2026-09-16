@@ -39,9 +39,9 @@ test('citations, liens, HTML injecté, transfert et plusieurs codes sont refusé
   assert.equal(read(message({ content: 'Transféré : ' + body.replaceAll('\n', '<br>') })), null);
   assert.equal(read(message() + message({ content: body.replace(code, '4'.repeat(32)).replaceAll('\n', '<br>') })), null);
 });
-test('le lecteur borne les discussions et ne suit aucune action de messagerie', () => {
+test('le lecteur borne les discussions et ignore les liens de suppression dans le MP', () => {
   assert.equal(read(message({ author: 900001 }).repeat(20) + message()), null);
-  assert.ok(!source.includes('leave_discussion'));
+  assert.equal(read(message({ content: body.replaceAll('\n', '<br>') + '<a href="/messages/leave_discussion/900123">Supprimer</a>' })), null);
 });
 
 test('refus automatique : candidat séparé, credential actif conservé et aucun token dans le corps', async () => {
@@ -65,10 +65,12 @@ test('refus automatique : candidat séparé, credential actif conservé et aucun
   assert.deepEqual(alerts, ['Refus fixture']);
 });
 
-function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false, requestStates = [], registrationErrors = [], confirmErrors = [], manual = false, duringWait } = {}) {
+function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden = false, requestStates = [], registrationErrors = [], confirmErrors = [], manual = false, duringWait, cleanup = false, cleanupFailure = false, saveFailure = false } = {}) {
   const dom = new JSDOM('<main></main>', { url: 'https://waar.me/', pretendToBeVisual: true });
   const store = new Map([['credential', 'a'.repeat(64)]]), calls = [], states = [], waits = [], alerts = [];
   let registrations = 0;
+  const deletions = [];
+  let deleted = false;
   dom.window.HTMLDialogElement.prototype.showModal = function() {};
   dom.window.HTMLDialogElement.prototype.close = function() {};
   const pending = { challenge_id: '1'.repeat(32), bot_player_id: 900099, expires_at: new Date(Date.now()+600000).toISOString(), state: 'sent' };
@@ -81,13 +83,25 @@ function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden =
     navigator: { locks: { request: async (_key, options, callback) => { assert.equal(options.ifAvailable, manual ? true : undefined); beforeLock?.(store); return callback({}); } } },
     accountFrom: () => ({ id: playerId }), accessAlliance: async () => ({ id: null }),
     configuringAccess: false, accessPaused: false, waiStatus: null, CREDENTIAL_KEY: 'credential', CLIENT_VERSION: 'fixture',
+    credentialPromise: Promise.resolve('a'.repeat(64)), norm: value => String(value ?? '').trim(),
+    blockWaiAccess: () => {},
     renderWaiPanel: model => states.push(model.connection),
     window: { alert: message => { if (!manual) assert.fail('No alert during automatic activation'); alerts.push(message); }, location: { reload: () => reloads++ }, setTimeout: (callback, ms) => {
       assert.equal(ms, 30000); waits.push(ms); duringWait?.({ store, dom, context: c }); callback();
     } },
-    fetch: async () => {
+    fetch: async path => {
+      if (path !== '/messages') {
+        assert.equal(path, '/messages/leave_discussion/900123');
+        assert.ok(store.get('credential:900001'), 'credential must be saved before cleanup');
+        assert.ok(registrations > 0, 'server registration must precede cleanup');
+        deletions.push(path);
+        if (cleanupFailure) throw new Error('Network unavailable');
+        deleted = true;
+      }
       if (changeAccount) playerId = 900002;
-      return { ok: true, url: 'https://waar.me/messages', text: async () => message({ content: proof.replaceAll('\n', '<br>') }) };
+      let html = deleted ? '' : message({ content: proof.replaceAll('\n', '<br>') });
+      if (cleanup && !deleted) html = html.replace('class="dm-conversation"', 'class="dm-conversation" id="discussion-900123"').replace('<div class="message">', '<span class="dm-count">1</span><a class="dm-action" title="Quitter cette discussion" href="/messages/leave_discussion/900123"></a><div class="message">');
+      return { ok: true, url: 'https://waar.me/messages', text: async () => html };
     },
     registerInstallation: async () => {
       registrations++;
@@ -97,7 +111,7 @@ function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden =
     },
     GM: {
       getValue: async (k, fallback) => store.get(k) ?? fallback,
-      setValue: async (k, value) => store.set(k, value), deleteValue: async k => store.delete(k),
+      setValue: async (k, value) => { if (saveFailure && k === 'credential:900001') throw new Error('Storage unavailable'); return store.set(k, value); }, deleteValue: async k => store.delete(k),
       xmlHttpRequest: options => {
         calls.push(options);
         if (!manual) {
@@ -111,11 +125,64 @@ function automaticFixture({ refusal, beforeLock, changeAccount = false, hidden =
       }
     }
   });
-  vm.runInContext(source+'\nglobalThis.run=()=>activateWai({automatic:'+!manual+'});',c);
-  return { run: c.run, store, calls, states, waits, alerts, registrations: () => registrations, reloads: () => reloads, show: () => { hidden = false; dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')); }, close: () => dom.window.close() };
+  vm.runInContext(source+'\nglobalThis.resume=resumePendingActivation; globalThis.needs=needsAutomaticActivation; globalThis.run=()=>activateWai({automatic:'+!manual+'});',c);
+  return { run: c.run, resume: c.resume, needs: c.needs, store, calls, states, waits, alerts, deletions, registrations: () => registrations, reloads: () => reloads, show: () => { hidden = false; dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')); }, close: () => dom.window.close() };
 }
 
 const membershipPending = { status: 503, code: 'configuration', serverCode: 'membership_pending' };
+
+test('fresh page resumes confirmed activation automatically without a new MP', async () => {
+  const f = automaticFixture({ registrationErrors: [membershipPending] });
+  try {
+    f.store.set('waar-alliance-intel:activation:v1:900001', {
+      candidate: 'b'.repeat(64), challenge: { ...challenge, bot_player_id: 900099, state: 'sent' },
+      confirmed: { source_player_id: 900001, alliance_key: 'solo:900001' }
+    });
+    assert.equal(await f.resume(), true);
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.registrations(), 2);
+    assert.equal(f.store.get('credential:900001'), 'b'.repeat(64));
+    assert.equal(f.reloads(), 1);
+  } finally { f.close(); }
+});
+
+test('only rejected legacy credentials trigger migration; policy refusal and individual revocation stay refused', async () => {
+  const f = automaticFixture();
+  try {
+    assert.equal(await f.needs({ code: 'auth', status: 403, serverCode: 'forbidden_scope' }), true);
+    assert.equal(await f.needs({ code: 'auth', status: 401 }), true);
+    assert.equal(await f.needs({ code: 'auth', status: 403, serverCode: 'activation_account_blocked' }), false);
+    f.store.set('credential:900001', 'b'.repeat(64));
+    assert.equal(await f.needs({ code: 'auth', status: 401 }), false);
+    assert.equal(await f.needs({ code: 'auth', status: 403, serverCode: 'forbidden_scope' }), false);
+  } finally { f.close(); }
+});
+
+for (const scenario of [
+  { name: 'success', options: {}, deleted: 1, saved: true },
+  { name: 'server revocation', options: { registrationErrors: [{ code: 'auth', status: 401 }] }, deleted: 0, saved: false },
+  { name: 'storage failure', options: { saveFailure: true }, deleted: 0, saved: false },
+  { name: 'cleanup network failure', options: { cleanupFailure: true }, deleted: 1, saved: true }
+]) test(`MP cleanup ordering: ${scenario.name}`, async () => {
+  const f = automaticFixture({ cleanup: true, ...scenario.options });
+  try {
+    await f.run();
+    assert.equal(f.deletions.length, scenario.deleted);
+    assert.equal(f.store.has('credential:900001'), scenario.saved);
+    assert.equal(f.reloads(), scenario.saved ? 1 : 0);
+    assert.equal(f.store.has('waar-alliance-intel:activation:v1:900001:cleanup'), Boolean(scenario.options.cleanupFailure));
+  } finally { f.close(); }
+});
+
+test('cleanup refuses unrelated messages, replies, ambiguous targets and foreign delete URLs', () => {
+  const c = vm.createContext({ norm: value => String(value ?? '').trim() });
+  vm.runInContext(source + '\nglobalThis.target=activationCleanupTarget;', c);
+  const html = message().replace('class="dm-conversation"', 'class="dm-conversation" id="discussion-900123"')
+    .replace('<div class="message">', '<span class="dm-count">1</span><a class="dm-action" title="Quitter cette discussion" href="/messages/leave_discussion/900123"></a><div class="message">');
+  const target = markup => { const dom = new JSDOM(markup); try { return c.target(dom.window.document, { ...challenge, bot_player_id: 900099 }); } finally { dom.window.close(); } };
+  assert.equal(target(html), '/messages/leave_discussion/900123');
+  for (const unsafe of [html + html, html.replace('dm-count">1', 'dm-count">2'), html.replace('/profil/900099', '/profil/900098'), html.replace('href="/messages/leave', 'href="https://evil.example/messages/leave'), html.replace('discussion-900123', 'discussion-900124'), html.replace('class="bubble"', 'class="message"'), html.replace(challenge.challenge_id, '3'.repeat(32))]) assert.equal(target(unsafe), null);
+});
 for (const manual of [false, true]) {
   test(`post-confirmation membership wait completes without another MP or confirmation (manual=${manual})`, async () => {
     const f = automaticFixture({ manual, registrationErrors: [membershipPending] });

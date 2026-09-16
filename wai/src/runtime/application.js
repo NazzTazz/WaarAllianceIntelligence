@@ -68,6 +68,7 @@
       if (accessPaused && !await resumeWaiAccess()) return;
       if (!sessionIdentityValid()) return;
       await credentialToken();
+      await resolvePlayerName(current);
       const state = await loadState(current.id);
       if (state.reportAckVersion !== REPORT_ACK_VERSION) {
         state.reportAckVersion = REPORT_ACK_VERSION;
@@ -107,6 +108,7 @@
         document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
       }
       await ensureRegistered(current, sourceAlliance);
+      await retryActivationCleanup(current);
       const context = { ...collectionContext };
       const generation = accessGeneration;
       if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
@@ -157,7 +159,7 @@
       await flush(current, sourceAlliance);
       await refreshWaiStatus();
     } catch (error) {
-      if (error?.code === 'auth' && !await credentialPromise) {
+      if (await needsAutomaticActivation(error)) {
         await startAutomaticActivation();
       } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
     } finally {
@@ -166,12 +168,10 @@
   }
 
   sourcePlayer = accountFrom(document);
-  GM.registerMenuCommand?.('Configurer l’accès WAI', configureWaiAccess);
-  GM.registerMenuCommand?.('Activer WAI via un message privé', activateWai);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
-  await collect();
+  if (!await resumePendingActivation()) await collect();
   if (sessionIdentityValid()) {
     renderArmyComposition();
     await decorateReportAcks();

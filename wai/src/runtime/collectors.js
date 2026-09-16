@@ -1,3 +1,19 @@
+  let identityLookupAttempted = false;
+  async function resolvePlayerName(player) {
+    if (player.name) return;
+    if (sourcePlayer?.id === player.id && sourcePlayer.name) { player.name = sourcePlayer.name; return; }
+    if (identityLookupAttempted) return;
+    identityLookupAttempted = true;
+    try {
+      const response = await fetch(`/profil/${player.id}`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      const url = new URL(response.url);
+      if (!response.ok || url.origin !== location.origin || url.pathname !== `/profil/${player.id}`) return;
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const observed = accountFrom(doc, response.url);
+      if (observed?.id === player.id && accountFrom(document)?.id === player.id) player.name = observed.name;
+    } catch (_) { /* Identity enrichment must not interrupt collection. */ }
+  }
+
   async function fetchDocument(path, expectedPlayerId) {
     const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
     if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);

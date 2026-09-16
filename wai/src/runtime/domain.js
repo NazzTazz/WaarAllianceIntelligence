@@ -15,16 +15,24 @@
     return (hash >>> 0).toString(16).padStart(8, '0');
   };
 
-  function accountFrom(doc) {
+  function accountFrom(doc, pageUrl = doc.URL) {
     const link = [...doc.querySelectorAll('#menu_joueur a[href*="/profil/"]')]
       .find(a => /Accès à mon profil/i.test(a.title || '')) || doc.querySelector('#menu_joueur a[href*="/profil/"]');
     if (!link) return null;
     const id = profileId(link.href);
     if (!id) return null;
-    const namedLink = doc.querySelector(`.jdb-rc-table a[href*="/profil/${id}"]`)
-      || [...doc.querySelectorAll(`a[href*="/profil/${id}"]`)]
+    const links = [...doc.querySelectorAll('a[href*="/profil/"]')].filter(a => profileId(a.getAttribute('href')) === id);
+    const namedLink = links.find(a => a.closest('.jdb-rc-table') && norm(a.textContent))
+      || links
         .find(a => norm(a.textContent) && !a.classList.contains('btn') && !a.hash);
-    const name = norm(namedLink?.textContent);
+    let name = norm(namedLink?.textContent);
+    try {
+      if (new URL(pageUrl).pathname.replace(/\/$/, '') === `/profil/${id}`) {
+        const headings = [...doc.querySelectorAll('#contenu_connecte h1,#contenu_connecte h2,main h1,main h2')]
+          .map(node => norm(node.textContent).match(/^Profil de (.+)$/)?.[1]).filter(Boolean);
+        if (headings.length === 1) name = headings[0];
+      }
+    } catch (_) { /* A detached document needs its verified response URL. */ }
     return {
       id,
       name: name && !/^Joueur[\s\u00a0\u202f]+\d+$/i.test(name) ? name : null
