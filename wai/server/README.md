@@ -35,7 +35,6 @@ npm start
 | `WAI_BODY_LIMIT` | non | `1048576` | taille maximale d'un corps HTTP en octets |
 | `PG_POOL_MAX` | non | `10` | connexions maximales du pool |
 | `PG_CONNECT_TIMEOUT_MS` | non | `5000` | délai maximal d'établissement d'une connexion |
-| `WAI_ADMIN_MODULE_ENTITLEMENTS` | non | vide | habilitations POC `<id>:administrator` ou `<id>:maintainer`, remplacées par les rôles PostgreSQL en tranche 2 |
 
 Le démarrage échoue avant l'écoute si une variable requise est absente ou
 invalide. Les logs sont structurés et expurgent `Authorization` et les valeurs
@@ -59,16 +58,20 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 - `POST /v1/simulate` lit les renseignements bornés au scope puis appelle
   directement le moteur JavaScript canonique partagé avec Supabase et les
   scénarios du simulateur ;
-- `GET /v1/modules` découvre le module POC autorisé à partir du credential et
+- `GET /v1/modules` découvre le module autorisé à partir du credential et
   d’une identité individuelle non ambiguë, avec `Cache-Control: private, no-store` ;
 - `GET /v1/modules/:id/:version/code` sert le module ES autorisé, versionné et
   décrit par son SHA-256 ; le code reste hors du userscript commun ;
 - `GET /v1/modules/:id/proof` fournit la preuve privilégiée minimale au
   module ; l’autorisation est recalculée et un accès direct ordinaire reçoit `403` ;
+- `GET /v1/modules/wai-admin/api/state` fournit les sections paginées sans cache ;
+- `POST /v1/modules/wai-admin/api/mutate` applique une mutation versionnée,
+  idempotente et auditée dans PostgreSQL ;
 - toute autre route reçoit une erreur JSON homogène avec un `request_id`.
 
-Le choix de chargement, les versions du contrat et la recette de la tranche 1
-sont documentés dans [ADMIN-MODULE-POC.md](../ADMIN-MODULE-POC.md).
+Le contrat T2 est documenté dans [ADMIN-API-CONTRACT.md](../ADMIN-API-CONTRACT.md)
+et l’amorçage opérateur dans
+[ADMINISTRATION.md](../../ops/wai/ADMINISTRATION.md).
 
 Le module `auth.ts` extrait un Bearer borné, le remplace immédiatement par son
 SHA-256 et résout ensuite le credential puis le scope `(source_player_id,

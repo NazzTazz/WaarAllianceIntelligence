@@ -35,20 +35,17 @@ opérateur déjà présents (aucun secret en argument) :
 # WAI_MEMBERSHIP_TTL_SECONDS=900
 # WAI_MEMBERSHIP_INTERVAL_SECONDS=1
 # WAI_WAARTOOLS_PLAYER_ID=<ID technique>
-# WAI_ACTIVATION_DENIED_ALLIANCES=<exclusions existantes>
-# WAI_ACTIVATION_EXCLUDED_PLAYERS=<exclusions existantes>
 # Conserver aussi les limites et les IP proxy configurées.
 sudoedit /opt/wai/activation.env
 # Puis suivre la promotion standard ; deploy.sh charge automatiquement ce fichier.
 ops/wai/diagnose.sh
 ```
 
-Conserver les variables d'ID technique et d'exclusion RC24. L'exclusion individuelle
-prime sur l'alliance ; toutes les autres alliances et les solos explicitement
-vérifiés sont admis. Leur modification exige de recréer les processus avec une
-configuration identique : les refus s'appliquent alors au prochain appel, sans
-attendre l'expiration de preuve. La migration des exclusions vers des tables
-administrables appartient au chantier Admin.
+Conserver la variable d’ID technique. Migrer les exclusions RC24 avec la procédure
+[ADMINISTRATION.md](ADMINISTRATION.md), puis retirer leurs anciennes variables.
+L’exclusion individuelle prime sur l’alliance ; toutes les autres alliances et
+les solos explicitement vérifiés sont admis. Les refus administrés s’appliquent
+au prochain appel, sans attendre l’expiration de preuve.
 
 La promotion standard charge `/opt/wai/activation.env` avec l'overlay dès sa
 première commande Compose, y compris pour restaurer l'image précédente en cas

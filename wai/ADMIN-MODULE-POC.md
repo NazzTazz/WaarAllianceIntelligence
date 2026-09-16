@@ -1,5 +1,8 @@
 # POC du chargement distant WAI — tranche 1
 
+Ce document conserve la preuve T1. La tranche 2 et son contrat courant sont
+décrits dans [ADMIN-API-CONTRACT.md](ADMIN-API-CONTRACT.md).
+
 Statut : reprise technique de la PR #135. **Chargement distant démontré dans
 Chrome 152 / Tampermonkey 5.5.0 le 16 septembre 2026. Firefox non vérifié ; sa
 recette est reportée et ne bloque pas la validation de T1.**

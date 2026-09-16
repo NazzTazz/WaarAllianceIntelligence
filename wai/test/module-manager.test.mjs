@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.1.0-poc.2', host_contract_version: 1, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function harness() {
@@ -37,9 +37,13 @@ function harness() {
   let reply = request => {
     const pathname = new URL(request.url).pathname;
     const body = pathname.endsWith('/code') ? source : JSON.stringify(pathname.endsWith('/proof') ? {
-      ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 1,
+      ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 2,
       player_id: 900001, role: descriptor.role
-    } : { ok: true, schema_version: 2, host_contract_version: 1, modules: [descriptor] });
+    } : pathname.endsWith('/api/state') ? {
+      ok: true, schema_version: 1, actor: { player_id: 900001, role: descriptor.role },
+      counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, defaults: {},
+      section: 'players', items: [], next_cursor: null
+    } : { ok: true, schema_version: 2, host_contract_version: 2, modules: [descriptor] });
     queueMicrotask(() => request.onload({ status: 200, finalUrl: request.url, responseText: body, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
   };
   window.GM = { xmlHttpRequest(request) {
@@ -52,7 +56,7 @@ function harness() {
   window.__credential = () => resolveCredential();
   window.eval(`
     const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-    const MODULE_HOST_CONTRACT_VERSION = 1;
+    const MODULE_HOST_CONTRACT_VERSION = 2;
     const MODULE_DISCOVERY_REFRESH_MS = 30000;
     const sourcePlayer = { id: 900001 };
     const accountFrom = () => globalThis.__player();
@@ -65,7 +69,7 @@ function harness() {
     close() { window.hooks.deactivateWaiModules(); dom.window.close(); }
   };
 }
-const discovery = (request, modules) => request.onload({ status: 200, finalUrl: request.url, responseText: JSON.stringify({ ok: true, schema_version: 2, host_contract_version: 1, modules }) });
+const discovery = (request, modules) => request.onload({ status: 200, finalUrl: request.url, responseText: JSON.stringify({ ok: true, schema_version: 2, host_contract_version: 2, modules }) });
 
 test('authorized client downloads code before importing and mounting; revalidation does not redownload', async () => {
   const env = harness();
@@ -73,7 +77,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.1.0-poc.2/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.2.0/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
@@ -84,6 +88,9 @@ test('authorized client downloads code before importing and mounting; revalidati
     }
     env.window.document.querySelector('.wai-admin-poc-toggle').click();
     assert.equal(env.window.document.querySelector('.wai-admin-poc-view').hidden, false);
+    await tick();
+    assert.equal(new URL(env.requests.at(-1).url).pathname, '/v1/modules/wai-admin/api/state');
+    assert.equal(env.requests.at(-1).method, 'GET');
     await env.hooks.refreshAuthorizedModules();
     assert.equal(env.imported.length, 1);
     env.respond(r => discovery(r, []));
@@ -196,7 +203,7 @@ test('a late native import after deactivation is discarded without calling mount
     let mounted = false;
     env.window.__import = () => new Promise(resolve => {
       deliver = () => resolve({ default: { id: descriptor.id, version: descriptor.version,
-        hostContractVersion: 1, mount() { mounted = true; } } });
+        hostContractVersion: 2, mount() { mounted = true; } } });
       entered();
     });
     const pending = env.hooks.refreshAuthorizedModules();

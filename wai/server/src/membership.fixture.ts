@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { WaarWeb } from "./waar.ts";
 
 export const testPolicy = { botId: 910099, pseudo: "TestBot", password: "synthetic-only",
-  origin: "https://waar.me", deniedAlliances: [] as number[], excludedPlayers: [] as number[] };
+  origin: "https://waar.me" };
 const menu = '<div id="menu_joueur"><a href="/profil/910099">Bot</a></div>';
 export async function membershipFixture() {
   let alliance: number | null = 910100;

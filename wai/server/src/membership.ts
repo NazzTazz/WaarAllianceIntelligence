@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { QueryResultRow } from "pg";
 import type { ActivationConfig } from "./activation.ts";
-import { assertActivationAdmission } from "./activation.ts";
+import { assertAdmission } from "./admin-policy.ts";
 import { requireCredentialScope, resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { transaction } from "./database.ts";
@@ -45,9 +45,7 @@ export class Membership {
 
   async refresh(tokenHash: string, playerId: number, declared: string | null): Promise<void> {
     const policy = this.config.policy;
-    if (policy.excludedPlayers.includes(playerId) || playerId === policy.botId) {
-      assertActivationAdmission(policy, { playerId, name: "", allianceId: null });
-    }
+    await assertAdmission(this.database, policy.botId, { playerId, allianceId: null });
     const lease = randomBytes(16).toString("hex");
     const reserved = await this.database.query<{ result: { state: string } }>(
       "select wai_internal.membership_begin($1,$2,$3,$4,$5,$6) as result",
@@ -90,8 +88,8 @@ export class Membership {
          where player_id=$1`, [playerId]);
       const proof = result.rows[0];
       if (!proof || proof.invalidated || proof.verified_at.getTime() + this.config.ttlSeconds * 1000 <= Date.now()) throw pending();
-      assertActivationAdmission(this.config.policy, {
-        playerId, name: "", allianceId: proof.alliance_key.startsWith("id:") ? Number(proof.alliance_key.slice(3)) : null
+      await assertAdmission(database, this.config.policy.botId, {
+        playerId, allianceId: proof.alliance_key.startsWith("id:") ? Number(proof.alliance_key.slice(3)) : null
       });
       await requireCredentialScope(database, tokenHash, playerId, proof.alliance_key);
       return await operation(database, proof);

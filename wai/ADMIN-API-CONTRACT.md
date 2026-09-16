@@ -47,7 +47,7 @@ Réponse `200` :
 {
   "ok": true,
   "schema_version": 1,
-  "actor": { "player_id": 958, "role": "maintainer" },
+  "actor": { "player_id": 900001, "role": "maintainer" },
   "counts": { "blocked_players": 1, "denied_alliances": 1, "responsibles": 2 },
   "defaults": {
     "account_blocked": { "body": "…", "version": "2" },
@@ -92,7 +92,7 @@ Actions :
 `request_id` rend une mutation rejouable. Le même identifiant avec le même corps
 rend la réponse enregistrée ; avec un autre corps, il reçoit `409
 idempotency_conflict`. `expected_version` réalise la concurrence optimiste. Une
-version périmée reçoit `409 version_conflict` et l’enregistrement courant.
+version périmée reçoit `409 version_conflict` et impose une nouvelle lecture.
 
 Réponse `200` : `{ "ok": true, "result": { … } }`. La mutation, l’incrément de
 version, l’audit et la réponse idempotente sont écrits dans la même transaction.
@@ -118,8 +118,9 @@ persistées côté client.
 
 Une migration append-only crée les rôles, accès joueurs, accès alliances,
 messages par défaut, requêtes idempotentes et audits dans `wai_internal`. L’API
-reçoit seulement les privilèges SQL nécessaires. Le bootstrap du joueur 958 est
-une commande opérateur explicite, idempotente et auditée qui exige une identité
+reçoit seulement les privilèges SQL nécessaires. Le bootstrap du premier
+mainteneur est une commande opérateur explicite, idempotente et auditée qui
+exige une identité
 déjà authentifiée ; aucun rôle n’est attribué au démarrage ou par pseudo.
 
 Les exclusions explicites des anciennes variables sont importées avant leur

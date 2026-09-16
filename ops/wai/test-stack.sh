@@ -94,28 +94,26 @@ chmod 0644 "$test_dir/waartools_pseudo" "$test_dir/waartools_password"
 cat > "$test_dir/activation.env" <<'POLICY'
 WAI_ACTIVATION_ENABLED=0
 WAI_MEMBERSHIP_ENABLED=1
-WAI_ADMIN_MODULE_ENTITLEMENTS=910001:administrator
 WAI_WAARTOOLS_PLAYER_ID=910099
-WAI_ACTIVATION_EXCLUDED_PLAYERS=910001
-WAI_ACTIVATION_DENIED_ALLIANCES=910100
 POLICY
 export WAI_RUNTIME_CONFIG="$test_dir/activation.env"
 export COMPOSE_PROJECT_NAME="$project"
 # A stale caller environment must not override the persistent policy.
-export WAI_MEMBERSHIP_ENABLED=0 WAI_ADMIN_MODULE_ENTITLEMENTS='' WAI_ACTIVATION_EXCLUDED_PLAYERS='' WAI_ACTIVATION_DENIED_ALLIANCES=''
+export WAI_MEMBERSHIP_ENABLED=0
 docker compose -p "$project" -f "$compose_file" exec -T postgres sh -c \
   'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -U wai_migrator -d wai' <<'SQL'
 insert into public.ingestion_credentials(token_hash) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
 insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key)
 values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),910001,'id:910100');
+select wai_internal.admin_bootstrap(910001,'12345678-1234-4123-8123-123456789abc',array[910001]::bigint[],array[910100]::bigint[]);
 SQL
 verify_policy() {
   docker compose -p "$project" -f "$compose_file" exec -T api node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 assert.equal(process.env.WAI_MEMBERSHIP_ENABLED, '1');
 assert.equal(process.env.WAI_ACTIVATION_ENABLED, '0');
-assert.equal(process.env.WAI_ACTIVATION_DENIED_ALLIANCES, '910100');
-assert.equal(process.env.WAI_ADMIN_MODULE_ENTITLEMENTS, '910001:administrator');
+assert.equal(process.env.WAI_ACTIVATION_DENIED_ALLIANCES, undefined);
+assert.equal(process.env.WAI_ADMIN_MODULE_ENTITLEMENTS, undefined);
 const identity = { schema_version: 1, source_player: { id: 910001 }, source_alliance: { id: 910100 } };
 const call = (path, body) => fetch('http://127.0.0.1:3000/v1/' + path, {
   method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' }, body: JSON.stringify(body)
@@ -133,9 +131,9 @@ assert.equal(modules.status, 200);
 const descriptors = (await modules.json()).modules;
 assert.match(descriptors[0].sha256, /^[a-f0-9]{64}$/);
 assert.deepEqual(descriptors, [{
-  id: 'wai-admin', version: '0.1.0-poc.2', host_contract_version: 1, sha256: descriptors[0].sha256, role: 'administrator'
+  id: 'wai-admin', version: '0.2.0', host_contract_version: 2, sha256: descriptors[0].sha256, role: 'maintainer'
 }]);
-const code = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/0.1.0-poc.2/code', {
+const code = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/0.2.0/code', {
   headers: { authorization: 'Bearer ' + 'a'.repeat(64) }
 });
 assert.equal(code.status, 200);
