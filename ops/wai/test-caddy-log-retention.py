@@ -5,6 +5,7 @@ import datetime as dt
 import gzip
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -95,6 +96,8 @@ def integration():
         try:
             docker("run", "-d", "--name", name, "--network", "none",
                    "--memory", "128m", "--cpus", "0.5",
+                   "--user", f"{os.getuid()}:{os.getgid()}",
+                   "-e", "XDG_CONFIG_HOME=/data/config",
                    "-v", f"{root}:/data", "caddy:2.10.2-alpine",
                    "caddy", "run", "--config", "/data/Caddyfile", "--adapter", "caddyfile")
 
