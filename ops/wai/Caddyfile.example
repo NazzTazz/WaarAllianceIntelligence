@@ -1,8 +1,22 @@
 {
 	email {$ACME_EMAIL}
+	# BEGIN WAI LOG RETENTION
+	log wai_retained {
+		output file /data/logs/caddy.json {
+			mode 0600
+			roll_size 10MiB
+			# Caddy 2.10.2: 0 means ten backups; -1 disables the count limit.
+			roll_keep -1
+			roll_keep_for 744h
+		}
+		format json
+		level INFO
+	}
+	# END WAI LOG RETENTION
 }
 
 {$WAI_CANDIDATE_DOMAIN:api.example.invalid} {
+	log
 	encode zstd gzip
 	reverse_proxy wai-api:3000 {
 		health_uri /ready
@@ -12,6 +26,7 @@
 }
 
 {$WAI_SIMULATOR_DOMAIN:sim.example.invalid} {
+	log
 	encode zstd gzip
 	reverse_proxy wai-sim:8080 {
 		health_uri /
@@ -21,6 +36,7 @@
 }
 
 {$WAI_STATIC_DOMAIN:static.example.invalid} {
+	log
 	encode zstd gzip
 	root * /data/static/current
 	handle /wai/waar-wai-collector.meta.js {

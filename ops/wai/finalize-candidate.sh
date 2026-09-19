@@ -270,6 +270,19 @@ if ! gateway_supports_https; then
   echo "Migrated the exclusive HTTP-only gateway to the canonical HTTPS Compose project"
 fi
 
+# Keep runtime and access logs independently of Docker's size-based rotation.
+# Render after the legacy gateway check so our global block is not mistaken
+# for pre-existing unmanaged topology. Preserve any existing global options.
+if ! python3 "$current/ops/wai/render-caddy-log-retention.py" \
+  < "$caddy_file" > "$caddy_temporary"; then
+  cleanup_caddy
+  rollback_caddy
+  echo "Could not configure Caddy log retention; the previous configuration was restored" >&2
+  exit 1
+fi
+cat "$caddy_temporary" > "$caddy_file"
+cleanup_caddy
+
 if ! docker compose -f "$caddy_compose" run --rm --no-deps --entrypoint caddy caddy \
   validate --config /etc/caddy/Caddyfile; then
   rollback_caddy
