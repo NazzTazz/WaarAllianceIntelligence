@@ -1,0 +1,14 @@
+[Unit]
+Description=Block inbound AS202412 before UFW and Docker
+DefaultDependencies=no
+After=local-fs.target ufw.service
+Before=network-pre.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/wai-as202412 apply
+
+[Install]
+WantedBy=multi-user.target

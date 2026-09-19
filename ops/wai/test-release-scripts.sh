@@ -3,6 +3,9 @@ set -Eeuo pipefail
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+
+python3 "$script_dir/firewall/test_as202412.py"
+sudo unshare --net python3 "$script_dir/firewall/test_as202412.py" --netns
 sh "$script_dir/test-deployment-policy.sh"
 
 bash -n \

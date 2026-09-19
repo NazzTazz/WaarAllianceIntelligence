@@ -53,6 +53,10 @@ uniquement ; l'API se connecte comme `wai_api`, membre du rôle restreint
 
 ## Domaine et Caddy
 
+Le [blocage entrant d'AS202412](firewall/README.md) est une opération explicite
+du pare-feu hôte, avec cache persistant et actualisation RIPE quotidienne. Il
+couvre aussi les ports Docker, avant DNAT, indépendamment des règles UFW.
+
 Ne pas activer le vhost tant que le domaine n'est pas validé par l'équipe Waar
 et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défaut
 `api.example.invalid` précisément pour empêcher une activation accidentelle.
