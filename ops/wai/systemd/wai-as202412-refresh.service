@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh AS202412 originating prefixes from RIPE RIS
+Wants=network-online.target
+After=network-online.target wai-as202412.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wai-as202412 refresh
+TimeoutStartSec=120

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily refresh of the AS202412 firewall block
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+RandomizedDelaySec=30m
+Persistent=true
+Unit=wai-as202412-refresh.service
+
+[Install]
+WantedBy=timers.target
