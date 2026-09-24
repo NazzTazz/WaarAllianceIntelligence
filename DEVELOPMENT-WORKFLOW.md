@@ -14,8 +14,8 @@ Le périmètre et l'indépendance de WAI sont définis dans
 | Comportement du produit WAI | code et documentation versionnés dans ce dépôt | releases et déploiements rattachés à un commit |
 | Modèle de combat Waar reproduit | dernière référence externe vérifiée et datée, complétée par les observations et inférences documentées | API WAI, simulateur public, preset courant du Lab, vecteurs et scénarios |
 | Userscript WAI | `wai/src/userscript.meta.js` et `wai/src/runtime/*.js` | `wai/waar-wai-collector.user.js`, généré et committé |
-| Serveur WAI actif | migrations et Edge Functions dans `wai/supabase/` jusqu'à la bascule #63 | pile Supabase locale et tests d'intégration |
-| Serveur WAI cible | `wai/server/` et `wai/postgres/migrations/`, selon `VPS-MIGRATION-ARCHITECTURE.md` | PostgreSQL 17, API Fastify et stack candidate VPS |
+| Serveur WAI actif | `wai/server/`, `wai/shared/simulation.js` et `wai/postgres/migrations/` | PostgreSQL 17, API Fastify et stack VPS |
+| Ancien serveur WAI | `wai/supabase/`, conservé comme historique | tests de compatibilité historique |
 | Contrat WAI ↔ simulateur | `WAI-SIMULATOR-CONTRACT.md` | tests URL, tests API et scénarios communs |
 | Décisions stabilisées | `TRANSVERSE-DECISIONS.md` | code et tests qui les appliquent |
 | Historique exécutable | `simulator/legacy/` | `simulator/SHA256SUMS` |
@@ -81,8 +81,8 @@ Lorsqu'un accès au moteur Waar est autorisé, il peut servir au contrôle de
 conformité ; sinon, les observations et inférences sont clairement distinguées.
 Le changement doit ensuite rester atomique :
 
-- mettre à jour l'implémentation serveur dans
-  `wai/supabase/functions/waar-simulate/` ;
+- mettre à jour le moteur serveur `wai/shared/simulation.js` et son consommateur
+  `wai/server/src/simulate.ts` si le contrat change ;
 - mettre à jour le moteur public dans `simulator/waar-sim/src/` ;
 - mettre à jour le preset « Moteur actuel Symfony » du Lab ;
 - mettre à jour les vecteurs `simulator/vectors/` et les scénarios
@@ -95,32 +95,30 @@ La procédure ne copie ni ne publie aucune source privée utilisée pour la
 vérification : seuls les comportements dérivés, vecteurs et tests nécessaires à
 WAI sont conservés.
 
-## 5. Schéma et fonctions Supabase
+## 5. Schéma PostgreSQL actif et historique Supabase
 
-- Une migration partagée est append-only : ne jamais éditer une migration déjà
-  fusionnée ou appliquée.
-- Toute migration doit reconstruire une base vide avec `supabase db reset`.
-- Les politiques RLS, privilèges, contraintes et index sont testés avec pgTAP.
-- Les trois fonctions doivent conserver la validation du Bearer opaque et son
-  périmètre `(source_player_id, alliance_key)`.
-- Staging précède production ; aucune commande de déploiement n'est exécutée par
-  simple effet d'un merge.
+- Les migrations des deux lignées sont append-only : ne jamais éditer une
+  migration déjà fusionnée ou appliquée.
+- Une nouvelle migration active se place dans `wai/postgres/migrations/` et doit
+  reconstruire une base PostgreSQL 17 vide avec `npm run test:postgres` depuis `wai/`.
+- Les rôles, privilèges, contraintes et index de la cible sont vérifiés par les
+  tests SQL et les tests d'intégration Fastify/PostgreSQL.
+- L'API conserve la validation du Bearer opaque et son périmètre
+  `(source_player_id, alliance_key)` ; l'activation prouvée utilise les fonctions
+  `wai_internal`.
+- Le merge ne déploie pas la production : la promotion reste une action explicite.
 
-La séquence complète figure dans `wai/supabase/README.md` et dans le workflow
-GitHub `WAI Supabase`.
+La reconstruction active figure dans `wai/postgres/README.md` ; les migrations
+Supabase et leur procédure restent documentées dans `wai/supabase/README.md`
+comme historique.
 
-### Migration VPS en cours
+### Migration VPS achevée
 
-L'epic #55 est livré dans l'ordre #56 à #63. Chaque issue donne une PR atomique,
-créée depuis le `main` résultant de la précédente. Les deux lignées de migrations
-restent append-only et clairement séparées : `wai/supabase/migrations/` raconte
-l'historique actif, `wai/postgres/migrations/` construit la cible autonome.
-
-Avant #63, une surface Fastify ou PostgreSQL ajoutée au dépôt est candidate : elle
-ne remplace pas implicitement Supabase et ne justifie pas la suppression de son
-code. Le document
-[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) fixe la topologie,
-les rôles SQL, la gestion des secrets, la bascule et le rollback.
+La bascule #63 a placé Fastify/PostgreSQL sur le VPS en production. Les deux
+lignées restent séparées : `wai/supabase/migrations/` raconte l'ancien serveur,
+`wai/postgres/migrations/` construit le serveur actif. Le document
+[`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) conserve la
+décision et la procédure de migration ; `ARCHITECTURE-WAI.md` décrit l'état actif.
 
 ## 6. Matrice de vérification
 
@@ -130,10 +128,10 @@ les rôles SQL, la gestion des secrets, la bascule et le rollback.
 | Vecteurs canoniques | `cd simulator && npm test` |
 | Simulateur public | `cd simulator/waar-sim && npm ci && npm test && npm run test:scenarios && npm run build` |
 | Lab | `cd simulator/waar-lab && npm ci && npm run check` |
-| Supabase | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
-| Cible VPS | tests Node.js 24 concernés, reconstruction PostgreSQL 17 vide et tests d'intégration décrits par la PR |
+| PostgreSQL actif | `cd wai && npm run test:postgres` sur une base PostgreSQL 17 vide |
 | API Fastify | `cd wai/server && npm ci && npm run check` sous Node.js 24 |
-| Stack VPS candidate | `ops/wai/test-stack.sh` avec Docker et Compose |
+| Stack VPS | `ops/wai/test-stack.sh` avec Docker et Compose |
+| Historique Supabase, si touché | `supabase start`, `supabase db reset`, `supabase test db`, puis `npm run test:supabase:integration` depuis `wai/` |
 
 Une PR purement documentaire peut omettre les suites non concernées, mais doit
 vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
@@ -147,19 +145,19 @@ vérifier ses liens, commandes et affirmations contre l'état réel du dépôt.
 3. Créer le tag sur un commit intégré à `main`.
 4. Laisser le workflow `WAI release` reconstruire, vérifier et publier le
    userscript directement installable, sans credential embarqué.
-5. Le credential individuel est provisionné par l'opérateur, vérifié puis importé dans GM selon
-   `wai/DISTRIBUTION.md`.
+5. Le joueur obtient son accès par preuve MP si l'activation est configurée, ou
+   importe un credential individuel provisionné par l'opérateur en secours,
+   selon `wai/DISTRIBUTION.md`.
 
-### Simulateur public et Supabase
+### Simulateur public
 
 Le simulateur public est construit depuis `simulator/waar-sim/` dans une image
 immuable rattachée au SHA de release, puis servi par Caddy sous
 `sim.waar-tools.fr`. L’ancien déploiement Vercel reste un rollback temporaire.
-Les migrations et fonctions Supabase suivent la procédure explicite staging →
-production de `wai/supabase/README.md`. Un preview vert ne vaut pas validation
-de production.
+Le simulateur possède son image, son projet Compose et son rollback indépendants
+de l'API WAI, selon `ops/sim/README.md`.
 
-### VPS candidat
+### API WAI sur VPS
 
 La source d'exploitation est `ops/wai/`. Une image reçoit le SHA complet du
 commit comme tag ; `latest`, `main` et `dev` sont refusés. Le déploiement exécute
@@ -168,8 +166,8 @@ les migrations append-only avant de remplacer l'API et restaure l'image N-1 si
 
 Les secrets existent uniquement sous `/opt/wai/secrets` avec des permissions
 restrictives. Le merge ne déploie rien à distance : la promotion est une action
-explicite depuis un checkout identifié, suivie de `ops/wai/diagnose.sh`. Supabase
-reste actif jusqu'à la bascule #63.
+explicite depuis un checkout identifié, suivie de `ops/wai/diagnose.sh`.
+La configuration et les secrets de production restent hors Git.
 
 ## 8. Checklist de PR
 

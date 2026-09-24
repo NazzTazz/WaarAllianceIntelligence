@@ -1,8 +1,10 @@
 # Architecture cible de la migration VPS
 
 Statut : décision d'architecture pour l'epic [#55](https://github.com/NazzTazz/WaarAllianceIntelligence/issues/55).
-Cette architecture est une cible de migration. Tant que l'issue de bascule #63
-n'est pas terminée, Supabase reste le serveur WAI actif.
+Ce document conserve la décision et le plan de migration de l'epic #55.
+La bascule #63 est achevée : Fastify/PostgreSQL sur le VPS est le serveur actif.
+Les formulations au futur ci-dessous décrivent la cible au moment du portage ;
+[`ARCHITECTURE-WAI.md`](ARCHITECTURE-WAI.md) décrit l'état de production actuel.
 
 ## 1. Objectifs et limites
 

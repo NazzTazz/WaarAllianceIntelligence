@@ -17,7 +17,7 @@ le statut d'un éventuel accès ponctuel au moteur, est définie dans
 | `wai/waar-wai-collector.user.js` | artefact généré et assaini du userscript |
 | `wai/server/` et `wai/postgres/` | API Fastify et PostgreSQL autonomes actifs |
 | `wai/supabase/` | historique immuable de l’ancien serveur Supabase |
-| `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack candidate |
+| `ops/wai/` | image, Compose, Caddy, déploiement et reprise de la stack VPS active |
 | `simulator/waar-sim/` | simulateur public TypeScript servi par le VPS |
 | `simulator/waar-lab/` | reproduction du moteur courant et presets expérimentaux |
 | `simulator/vectors/` | corpus canonique des règles de combat vérifiées |
@@ -38,7 +38,8 @@ et garde-fous de la migration sont documentés dans
 ## Démarrage rapide
 
 Prérequis : Node.js 22 pour les sous-projets historiques, Node.js 24 pour
-`wai/server/` ; Docker, Deno et la CLI Supabase pour les tests serveur complets.
+`wai/server/` ; Docker pour les tests PostgreSQL et de stack. Deno et la CLI
+Supabase servent uniquement aux tests de l'ancien backend.
 
 ```bash
 cd wai
@@ -71,7 +72,7 @@ npm run check
 - [`ARCHITECTURE-WAI.md`](ARCHITECTURE-WAI.md) — composants et frontières ;
 - [`VPS-MIGRATION-ARCHITECTURE.md`](VPS-MIGRATION-ARCHITECTURE.md) — cible
   PostgreSQL/Fastify, séquence de bascule et rollback ;
-- [`ops/wai/README.md`](ops/wai/README.md) — exploitation de la stack candidate,
+- [`ops/wai/README.md`](ops/wai/README.md) — exploitation de la stack VPS,
   secrets, diagnostics, sauvegarde et restauration ;
 - [`WAI-SIMULATOR-CONTRACT.md`](WAI-SIMULATOR-CONTRACT.md) — contrat entre le
   userscript, l'API et le simulateur ;

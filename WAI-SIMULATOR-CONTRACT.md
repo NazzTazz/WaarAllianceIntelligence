@@ -10,7 +10,9 @@ l'infrastructure du jeu. Voir `PROJECT-BOUNDARIES.md`.
 ## Cible
 
 WAI ouvre le simulateur public à l’adresse https://sim.waar-tools.fr/.
-L’API Supabase `waar-simulate` applique les mêmes règles de combat que cette interface.
+L'API Fastify `POST /v1/simulate`, alimentée par `wai/shared/simulation.js`,
+applique les mêmes règles de combat que cette interface. L'ancienne Edge Function
+Supabase est conservée comme historique.
 
 ## Paramètres transmis
 

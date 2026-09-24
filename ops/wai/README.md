@@ -1,10 +1,12 @@
-# Stack candidate WAI sur VPS
+# Stack WAI sur VPS
 
 L'[activation par MP WaarTools](ACTIVATION.md) utilise un overlay explicite,
 désactivé par défaut, avec deux secrets supplémentaires hors Git.
 
-Statut : packaging candidat de #62. Supabase reste l'API de production et aucun
-userscript ne doit pointer ici avant la bascule #63.
+Statut : stack de production Fastify/PostgreSQL depuis la bascule #63. Le nom
+Compose `wai-candidate` et le nom du workflow **Deploy WAI candidate** sont
+conservés comme identifiants opérationnels ; ils ne désignent plus un backend
+Supabase actif.
 
 ## Invariants
 
@@ -23,7 +25,7 @@ l'audit historique sont décrits dans [CREDENTIALS.md](CREDENTIALS.md).
 - l'image applicative s'exécute avec l'utilisateur non-root `node`, un système
   de fichiers en lecture seule, toutes les capabilities supprimées et des
   limites mémoire, CPU et PID.
-- Supabase n'est ni arrêté ni modifié par les commandes de ce dossier.
+- Les commandes de ce dossier ne manipulent pas l'ancien projet Supabase.
 
 ## Préparation unique du VPS
 
@@ -53,12 +55,12 @@ uniquement ; l'API se connecte comme `wai_api`, membre du rôle restreint
 
 ## Domaine et Caddy
 
-Ne pas activer le vhost tant que le domaine n'est pas validé par l'équipe Waar
-et que son DNS ne pointe pas vers le VPS. `Caddyfile.example` utilise par défaut
-`api.example.invalid` précisément pour empêcher une activation accidentelle.
+Les vhosts de production sont `api.waar-tools.fr`, `sim.waar-tools.fr` et
+`static.waar-tools.fr`. `Caddyfile.example` utilise `api.example.invalid` pour
+les installations neuves : ne pas le prendre pour la configuration active.
 
-Après validation, la finalisation explicite du workflow **Deploy WAI candidate**
-provisionne `caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
+La finalisation explicite du workflow **Deploy WAI candidate** provisionne
+`caddy-compose.yaml` si `/opt/gateway/caddy` est absent, installe
 un bloc géré pour `api.waar-tools.fr`, `sim.waar-tools.fr` et
 `static.waar-tools.fr`, valide la configuration avant démarrage
 ou rechargement et restaure le Caddyfile précédent si l'opération échoue. Si une
@@ -121,11 +123,12 @@ remplacé atomiquement, puis le déploiement existant est exécuté. En cas d'é
 l'image applicative et le lien de release précédents sont restaurés. Ce workflow
 ne modifie ni le userscript de production ni Supabase.
 
-Pour achever l'installation candidate après validation du DNS, déclencher le
-workflow avec `finalize_candidate` et `reboot_vps` cochés. Il installe et
+Pour une nouvelle installation ou une reprise explicite de la passerelle,
+le workflow accepte `finalize_candidate` et `reboot_vps`. Cette opération
 éprouve la sauvegarde locale, restaure celle-ci dans une base jetable, raccorde
 Caddy, vérifie les endpoints HTTPS, redémarre le VPS puis répète les diagnostics.
-Un reboot sans finalisation préalable est refusé.
+Un reboot sans finalisation préalable est refusé. Ces options ne font pas partie
+d'un déploiement applicatif ordinaire.
 
 La sortie reste visible en direct dans GitHub Actions et est simultanément
 conservée sur le VPS. Depuis une session SSH séparée, suivre le déploiement avec :
@@ -164,9 +167,9 @@ sudo systemctl status wai-backup.service --no-pager
 
 `backup.sh` produit un dump custom chiffré AES-256/PBKDF2 et son SHA-256 dans
 `/opt/backups/wai`, avec 14 jours de rétention par défaut. La finalisation de
-#77 vérifie cette sauvegarde locale et sa restauration. Une éventuelle copie
-hors-site reste une décision d'exploitation distincte à prendre avant la bascule
-#63 ; elle n'est pas improvisée pendant le déploiement candidat.
+#77 a vérifié cette sauvegarde locale et sa restauration. La copie hors site est
+une décision d'exploitation distincte ; vérifier sa configuration effective avant
+de considérer la reprise complète.
 
 La restauration de contrôle refuse la base `wai` et toute base déjà existante :
 
@@ -180,9 +183,9 @@ Après comparaison des compteurs et invariants, supprimer manuellement cette
 base de contrôle. Ne jamais transformer ce test en restauration de production
 implicite.
 
-## Migration finale Supabase
+## Historique de la migration Supabase
 
-La procédure opérateur de #63 est décrite dans
+La procédure opérateur utilisée pour #63 est conservée dans
 [`MIGRATION-SUPABASE.md`](MIGRATION-SUPABASE.md). Le dry-run utilise une base
 jetable et le mode de bascule refuse toute cible non vide ; les deux modes
 vérifient les comptes et empreintes avant de conserver l’import.
@@ -198,7 +201,7 @@ ops/wai/test-stack.sh
 ```
 
 Le script détruit uniquement son projet, son volume et son réseau de test à la
-fin. Il ne manipule jamais la stack candidate persistante.
+fin. Il ne manipule jamais la stack de production persistante.
 
 
 Le simulateur possède désormais sa propre unité de déploiement sous `ops/sim/`. Les tests transversaux restent communs, mais aucun déploiement WAI ne construit ni ne remplace SIM.

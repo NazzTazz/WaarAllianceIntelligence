@@ -184,7 +184,7 @@ test('refus : retrait des rapports, liens et détails avec restauration de la pa
   const c = client();
   const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><a class="waar-sim-link">Simulation</a><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
   c.context.document = dom.window.document;
-  const ui = fs.readFileSync(new URL('../src/runtime/ui.js', import.meta.url), 'utf8');
+  const ui = fs.readFileSync(new URL('../src/runtime/ui-stats.js', import.meta.url), 'utf8');
   const closeFunction = ui.match(/  function closeStatsView\(\) \{[\s\S]*?\n  \}/)[0];
   c.context.statsHiddenSiblings = [{ element: dom.window.document.querySelector('main'), hidden: false }];
   c.context.evolutionCharts = [];
