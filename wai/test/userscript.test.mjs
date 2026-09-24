@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createHash, webcrypto } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -822,6 +823,31 @@ for (const scenario of ['absent', 'legacy401', 'legacy403', 'pending']) test(`on
   window.prompt = () => { prompted = true; return null; };
   window.document.querySelector('.wai-import-credential').click();
   assert.equal(prompted, true, 'the in-panel fallback actually opens the operator import');
+  dom.window.close();
+});
+
+test('staging without a credential offers manual import and does not call the API', async () => {
+  const build = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--staging'], {
+    cwd: root, env: { ...process.env, WAI_STAGING_BUILD_NUMBER: '0' }, encoding: 'utf8'
+  });
+  assert.equal(build.status, 0, build.stderr);
+  const stagingScript = fs.readFileSync(path.join(root, 'dist/staging/waar-wai-collector.user.js'), 'utf8');
+  const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only', pretendToBeVisual: true });
+  const { window } = dom;
+  window.Chart = class { destroy() {} };
+  window.setInterval = () => 0;
+  window.alert = () => { throw new Error('No alert expected'); };
+  window.GM = {
+    getValue: async (_key, fallback) => fallback,
+    setValue: async () => { throw new Error('No credential may be stored'); },
+    xmlHttpRequest: () => { throw new Error('No API request without a credential'); },
+    notification: () => {}
+  };
+  window.eval(stagingScript);
+  await waitFor(() => window.document.querySelector('.wai-onboarding-actions')?.hidden === false);
+  assert.match(window.document.querySelector('.wai-onboarding-message').textContent, /administrateur/);
+  assert.equal(window.document.querySelector('.wai-resume-activation').hidden, true);
+  assert.equal(window.document.querySelector('.wai-import-credential').hidden, false);
   dom.window.close();
 });
 

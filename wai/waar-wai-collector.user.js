@@ -3129,7 +3129,10 @@
   await installWaiPanel();
   if (!await resumePendingActivation()) {
     try { await credentialToken(); startWaiModuleManager(); }
-    catch (error) { if (await needsAutomaticActivation(error)) await startAutomaticActivation(); }
+    catch (error) {
+      if (await needsAutomaticActivation(error)) await startAutomaticActivation();
+      else if (!AUTO_ACTIVATION_ENABLED && error?.code === 'auth') pauseForAccessError(error);
+    }
   }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
