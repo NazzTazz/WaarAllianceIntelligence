@@ -8,6 +8,7 @@ import type { Membership, MembershipProof } from "./membership.ts";
 import { requireCurrentContext } from "./membership.ts";
 import { createIngestBatch, validateIngestEnvelope } from "./ingest-contract.ts";
 import { resolvePlayerName } from "./player-identity.ts";
+import { recordClientActivity } from "./client-activity.ts";
 
 interface IngestResultRow extends QueryResultRow {
   result: unknown;
@@ -95,8 +96,10 @@ export function registerIngestRoute(app: FastifyInstance, database: Database, me
       }
     };
     reply.header("cache-control", "private, no-store");
-    return membership
+    const result = membership
       ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest)
       : await ingest(database);
+    await recordClientActivity(database, request, envelope.sourcePlayer.id, "ingest", "inconnue", result.accepted);
+    return result;
   });
 }

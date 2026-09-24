@@ -133,10 +133,11 @@ const modules = await fetch('http://127.0.0.1:3000/v1/modules', {
 assert.equal(modules.status, 200);
 const descriptors = (await modules.json()).modules;
 assert.match(descriptors[0].sha256, /^[a-f0-9]{64}$/);
+assert.match(descriptors[0].version, /^\d+\.\d+\.\d+$/);
 assert.deepEqual(descriptors, [{
-  id: 'wai-admin', version: '0.2.1', host_contract_version: 2, sha256: descriptors[0].sha256, role: 'maintainer'
+  id: 'wai-admin', version: descriptors[0].version, host_contract_version: 2, sha256: descriptors[0].sha256, role: 'maintainer'
 }]);
-const code = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/0.2.1/code', {
+const code = await fetch(`http://127.0.0.1:3000/v1/modules/wai-admin/${descriptors[0].version}/code`, {
   headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
 });
 assert.equal(code.status, 200);

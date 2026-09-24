@@ -60,6 +60,68 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     assert.deepEqual(bootstrapState.json().counts, { blocked_players:1,denied_alliances:1,responsibles:1 });
     assert.equal((await state(2)).statusCode, 403, "ordinary players cannot call the module API");
 
+    const analyticsUrl = `/v1/modules/${ADMIN_MODULE_ID}/api/analytics`;
+    assert.equal((await app.inject({method:"GET",url:analyticsUrl,headers:headers(2)})).statusCode,403);
+    assert.equal((await app.inject({method:"GET",url:`${analyticsUrl}?player_id=bad`,headers:headers(0)})).statusCode,400);
+    assert.equal((await app.inject({method:"GET",url:`${analyticsUrl}?days=365`,headers:headers(0)})).statusCode,400);
+    const status = await app.inject({method:"POST",url:"/v1/status",headers:headers(0),payload:{
+      schema_version:1,source_player:{id:players[0],name:"Test Maintainer"},
+      source_alliance:{id:alliance,name:"Fixture"},client:{version:"3.0.0-test"}
+    }});
+    assert.equal(status.statusCode,200,status.body);
+    const ingest = await app.inject({method:"POST",url:"/v1/ingest",headers:headers(0),payload:{
+      schema_version:2,source_player:{id:players[0],name:"Test Maintainer"},
+      source_alliance:{id:alliance,name:"Fixture"},events:[
+        {event_id:"combat:activity-fixture",kind:"combat",data:{report_id:920010,attaquant:"A",defenseur:"B"}},
+        {event_id:"spy:activity-fixture",kind:"spy",data:{report_id:920011,cible:"B"}}
+      ]
+    }});
+    assert.equal(ingest.statusCode,200,ingest.body);
+    await admin.query(
+      `insert into wai_internal.api_traffic_daily(day,metric,requests)
+       values ((now() at time zone 'UTC')::date,'simulation',2),
+              ((now() at time zone 'UTC')::date,'stats',3)`);
+    await admin.query(
+      `insert into wai_internal.api_traffic_minute(minute,metric,requests)
+       values (date_trunc('minute',now()),'simulation',2),
+              (date_trunc('minute',now()),'stats',3)`);
+    const overview = await app.inject({method:"GET",url:analyticsUrl,headers:headers(0)});
+    assert.equal(overview.statusCode,200,overview.body);
+    assert.deepEqual(overview.json().totals,{combat:1,spy:1});
+    assert.equal(overview.json().daily.at(-1).combat,1);
+    assert.equal(overview.json().daily.at(-1).snapshots,0);
+    assert.ok(overview.json().traffic.at(-1).errors>=2,"rejected requests are counted without an identity");
+    assert.equal(overview.json().recentErrors10m,true);
+    assert.equal(overview.json().served.at(-1).simulation,2);
+    assert.equal(overview.json().served.at(-1).stats,3);
+    assert.equal(overview.json().activity.traffic.length,60);
+    assert.equal(overview.json().activity.ingestions.length,60);
+    assert.ok(overview.json().activity.traffic.reduce((sum:number,row:{errors:number})=>sum+row.errors,0)>=2);
+    assert.equal(overview.json().activity.ingestions.reduce((sum:number,row:{combat:number})=>sum+row.combat,0),1);
+    assert.equal(overview.json().activity.served.reduce((sum:number,row:{simulation:number})=>sum+row.simulation,0),2);
+    await admin.query("update wai_internal.api_traffic_daily set last_error_at=now()-interval '11 minutes' where metric='error'");
+    const quietOverview = await app.inject({method:"GET",url:analyticsUrl,headers:headers(0)});
+    assert.equal(quietOverview.json().recentErrors10m,false);
+    const weekly = await app.inject({method:"GET",url:`${analyticsUrl}?days=7`,headers:headers(0)});
+    assert.equal(weekly.statusCode,200,weekly.body);
+    assert.equal(weekly.json().days,7);
+    assert.equal(weekly.json().daily.length,7);
+    assert.equal(overview.json().users.active30,1);
+    const activity = await app.inject({method:"GET",url:`${analyticsUrl}?player_id=${players[0]}`,headers:headers(0)});
+    assert.equal(activity.statusCode,200,activity.body);
+    assert.deepEqual(activity.json().totals,{combat:1,spy:1});
+    assert.equal(activity.json().identity.clientVersion,"3.0.0-test");
+    assert.equal(activity.json().versions[0].version,"3.0.0-test");
+    assert.equal(activity.json().usage[0].accepted,2);
+    assert.deepEqual(activity.json().ips,[],"untrusted proxy headers are never stored as client IPs");
+    await admin.query(
+      `insert into wai_internal.client_ip_daily(day,player_id,ip,requests,first_seen_at,last_seen_at)
+       values ((now() at time zone 'UTC')::date,$1,'203.0.113.10',2,now(),now()),
+              ((now() at time zone 'UTC')::date-30,$1,'203.0.113.20',1,now()-interval '30 days',now()-interval '30 days')`,
+      [players[0]]);
+    const ipHistory = await app.inject({method:"GET",url:`${analyticsUrl}?player_id=${players[0]}`,headers:headers(0)});
+    assert.deepEqual(ipHistory.json().ips.map((item: {ip:string})=>item.ip),["203.0.113.10"]);
+
     const promote = mutation(0, { action:"role",target_id:players[1],expected_version:0,role:"administrator" });
     assert.equal((await promote.response).statusCode, 200);
     const forbiddenRole = mutation(1, { action:"role",target_id:players[2],expected_version:0,role:"administrator" });

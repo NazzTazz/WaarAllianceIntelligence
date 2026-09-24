@@ -1,0 +1,67 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Database } from "./database.ts";
+
+type TrafficMetric = "in" | "out" | "error" | "simulation" | "stats";
+
+const WRITE_ROUTES = new Set([
+  "/v1/ingest",
+  "/v1/modules/wai-collector/api/ingest",
+  "/v1/register",
+  "/v1/activation/request",
+  "/v1/activation/confirm",
+  "/v1/modules/wai-admin/api/mutate"
+]);
+
+export function trafficMetrics(request: Pick<FastifyRequest, "url" | "method" | "body">, statusCode: number): TrafficMetric[] {
+  const path = request.url.split("?", 1)[0] ?? "";
+  if (!path.startsWith("/v1/") || request.method === "OPTIONS") return [];
+  if (statusCode >= 400) return ["error"];
+  if (statusCode < 200 || statusCode >= 300) return [];
+
+  const direction: TrafficMetric = WRITE_ROUTES.has(path) ? "in" : "out";
+  if (path === "/v1/simulate") return [direction, "simulation"];
+  if (path === "/v1/status" && request.body && typeof request.body === "object"
+    && "action" in request.body && request.body.action === "evolution_detail") {
+    return [direction, "stats"];
+  }
+  return [direction];
+}
+
+export function registerApiTraffic(app: FastifyInstance, database: Database): void {
+  app.addHook("onResponse", async (request, reply) => {
+    const metrics = trafficMetrics(request, reply.statusCode);
+    if (!metrics.length) return;
+    try {
+      await database.query(
+        `insert into wai_internal.api_traffic_daily(day,metric,requests,last_error_at)
+         select (clock_timestamp() at time zone 'UTC')::date, metric, 1,
+                case when metric='error' then clock_timestamp() end
+           from unnest($1::text[]) as metrics(metric)
+         on conflict(day,metric) do update set
+           requests=api_traffic_daily.requests+1,
+           last_error_at=greatest(api_traffic_daily.last_error_at,excluded.last_error_at)`,
+        [metrics]
+      );
+      await database.query(
+        `insert into wai_internal.api_traffic_minute(minute,metric,requests)
+         select date_trunc('minute',clock_timestamp()), metric, 1
+           from unnest($1::text[]) as metrics(metric)
+         on conflict(minute,metric) do update set
+           requests=api_traffic_minute.requests+1`,
+        [metrics]
+      );
+    } catch (error) {
+      request.log.warn({ error_type: error instanceof Error ? error.constructor.name : "UnknownError" },
+        "API traffic recording failed");
+    }
+  });
+  const purge = () => void database.query(
+    "delete from wai_internal.api_traffic_minute where minute < clock_timestamp() - interval '48 hours'"
+  ).catch(error => {
+    app.log.warn({ error_type: error instanceof Error ? error.constructor.name : "UnknownError" },
+      "API minute traffic expiry failed");
+  });
+  const timer = setInterval(purge, 60 * 60 * 1000);
+  timer.unref();
+  app.addHook("onClose", async () => clearInterval(timer));
+}
