@@ -181,13 +181,15 @@ async function mutate(database: Database, actor: AdminActor, raw: unknown) {
 }
 
 export function registerAdminRoutes(app: FastifyInstance, database: Database, ipCaptureEnabled = false): void {
-  app.get<{Params:{id:string};Querystring:{player_id?:string}}>("/v1/modules/:id/api/analytics",async(request,reply)=>{
+  app.get<{Params:{id:string};Querystring:{player_id?:string;days?:string}}>("/v1/modules/:id/api/analytics",async(request,reply)=>{
     noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();
     const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();
     const playerId=request.query.player_id===undefined?null:integer(request.query.player_id,"player_id");
+    const days=request.query.days===undefined?30:Number(request.query.days);
+    if(days!==7&&days!==30&&days!==90)throw new BadRequestError("days invalide");
     return {ok:true,schema_version:1,generated_at:new Date().toISOString(),ip_capture_enabled:ipCaptureEnabled,
-      ...(playerId===null?{scope:"global",...await adminOverview(database)}
-        :{scope:"player",...await adminPlayerActivity(database,playerId)})};
+      ...(playerId===null?{scope:"global",...await adminOverview(database,days)}
+        :{scope:"player",...await adminPlayerActivity(database,playerId,days)})};
   });
   app.get<{Params:{id:string};Querystring:{section?:string;q?:string;status?:string;cursor?:string;limit?:string}}>("/v1/modules/:id/api/state",async(request,reply)=>{
     noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();

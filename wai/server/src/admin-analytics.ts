@@ -4,9 +4,7 @@ import type { QueryResultRow } from "pg";
 interface ReportCountRow extends QueryResultRow { combat: string; spy: string }
 interface DailyReportRow extends QueryResultRow { day: string; combat: string; spy: string }
 
-const DAYS = 30;
-
-async function reports(database: Database, playerId: number | null) {
+async function reports(database: Database, playerId: number | null, days: 7 | 30 | 90) {
   const where = playerId === null ? "" : "and source_player_id = $1";
   const values = playerId === null ? [] : [playerId];
   const totals = await database.query<ReportCountRow>(
@@ -15,14 +13,15 @@ async function reports(database: Database, playerId: number | null) {
        from public.raw_events_v2 where kind in ('combat','spy') ${where}`, values);
   const daily = await database.query<DailyReportRow>(
     `with days as (
-       select generate_series((clock_timestamp() at time zone 'UTC')::date - ${DAYS - 1},
+       select generate_series((clock_timestamp() at time zone 'UTC')::date - ${days - 1},
                               (clock_timestamp() at time zone 'UTC')::date, interval '1 day')::date as day
      ), counts as (
        select (created_at at time zone 'UTC')::date as day,
               count(*) filter (where kind='combat')::text as combat,
               count(*) filter (where kind='spy')::text as spy
          from public.raw_events_v2
-        where kind in ('combat','spy') and created_at >= now() - interval '${DAYS} days' ${where}
+        where kind in ('combat','spy')
+          and created_at >= (((clock_timestamp() at time zone 'UTC')::date - ${days - 1})::timestamp at time zone 'UTC') ${where}
         group by 1
      )
      select to_char(days.day,'YYYY-MM-DD') as day,
@@ -34,23 +33,23 @@ async function reports(database: Database, playerId: number | null) {
   };
 }
 
-export async function adminOverview(database: Database) {
-  const reportData = await reports(database, null);
+export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) {
+  const reportData = await reports(database, null, days);
   const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string }>(
     `select (select count(distinct player_id) from wai_internal.installation_players)::text as installed,
             (select count(distinct player_id) from wai_internal.client_usage_daily
               where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as active,
             (select coalesce(sum(requests),0) from wai_internal.client_usage_daily
               where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as requests`);
-  return { ...reportData, users: {
+  return { ...reportData, days, users: {
     installed: Number(usage.rows[0]?.installed ?? 0),
     active30: Number(usage.rows[0]?.active ?? 0),
     requests30: Number(usage.rows[0]?.requests ?? 0)
   } };
 }
 
-export async function adminPlayerActivity(database: Database, playerId: number) {
-  const reportData = await reports(database, playerId);
+export async function adminPlayerActivity(database: Database, playerId: number, days: 7 | 30 | 90 = 30) {
+  const reportData = await reports(database, playerId, days);
   const [identity, usage, versions, ips] = await Promise.all([
     database.query<QueryResultRow & { player_name: string | null; alliance_name: string | null; client_version: string | null; last_seen_at: Date | null }>(
       `select player_name, alliance_name, client_version, last_seen_at
@@ -78,7 +77,7 @@ export async function adminPlayerActivity(database: Database, playerId: number) 
         group by ip order by last_seen_at desc limit 20`, [playerId])
   ]);
   const row = identity.rows[0];
-  return { playerId, identity: row ? {
+  return { playerId, days, identity: row ? {
     name: row.player_name, alliance: row.alliance_name,
     clientVersion: row.client_version, lastSeenAt: row.last_seen_at
   } : null, ...reportData,
