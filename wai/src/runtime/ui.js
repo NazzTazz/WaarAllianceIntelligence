@@ -1,52 +1,4 @@
   document.addEventListener('wai:content-view-opening', () => closeStatsView());
-  function simulationLink(result, targetName = '') {
-    const params = new URLSearchParams({ auto: '1', target: result.target?.name || targetName });
-    if (result.report_id !== null && result.report_id !== undefined) params.set('report', String(result.report_id));
-    const keyMap = { soldats: 'soldier', lanciers: 'lancer', archers: 'archer', chevaliers: 'knight' };
-    for (const [unit, key] of Object.entries(keyMap)) {
-      params.set(`a-${key}`, String(sourceArmy?.[unit] ?? 0));
-      params.set(`b-${key}`, String(result.inference?.composition?.[unit] ?? 0));
-    }
-    if (result.simulation?.defender_defense !== null && result.simulation?.defender_defense !== undefined) {
-      params.set('b-defense', String(result.simulation.defender_defense));
-    }
-    params.set('a-morale', String(Math.max(0, Number(sourceArmy?.moral) || 100) / 100));
-    params.set('a-bonus', String(sourceBarracks?.multiplier ?? 1));
-    params.set('a-boost', sourceArmy?.boosted ? '1' : '0');
-    if (sourceBarracks?.level !== null && sourceBarracks?.level !== undefined) {
-      params.set('a-barracks-level', String(sourceBarracks.level));
-    }
-    params.set('b-morale', String(result.inference?.moral_factor ?? 1));
-    params.set('b-bonus', '1');
-    // Seul le climat actuel décrit le combat immédiat. Les prévisions restent à
-    // investiguer par le joueur ; le simulateur sait comparer les climats seul.
-    params.set('weather', sourceWeather?.current || 'clear');
-    return `${SIMULATOR_URL}?${params}`;
-  }
-
-  function simulationActionIcon(link, classes, fallbackTitle) {
-    if (!link) return link;
-    const title = link.title || fallbackTitle;
-    const accessibleTitle = /simul/i.test(title) ? title : `${fallbackTitle} — ${title}`;
-    const icon = document.createElement('i');
-    icon.className = classes;
-    icon.setAttribute('aria-hidden', 'true');
-    link.replaceChildren(icon);
-    link.title = accessibleTitle;
-    link.setAttribute('aria-label', accessibleTitle);
-    return link;
-  }
-
-  function simulationTitle(result) {
-    if (!result.simulation) return `${result.label}. ${result.reason || ''}`.trim();
-    const sim = result.simulation;
-    const ratio = Number.isFinite(sim.ratio) ? sim.ratio.toFixed(3) : '∞';
-    const next = sim.archers_to_win > 0
-      ? ` Il manque environ ${sim.archers_to_win} archers (${sim.ticks_to_win ?? '?'} ticks).`
-      : '';
-    return `${result.label} — ratio ${ratio}, soins ~${sim.heal_cost} or, butin moyen ~${sim.expected_loot} or.${next}`;
-  }
-
   function parseWaiDate(value) {
     if (!value) return null;
     const french = String(value).match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
@@ -174,198 +126,6 @@
   }
 
 
-  function simulationSummary(result) {
-    if (!result?.simulation) return result?.label || 'Simulation indisponible';
-    const sim = result.simulation;
-    const ratio = Number.isFinite(Number(sim.ratio)) ? Number(sim.ratio).toFixed(3) : '∞';
-    const weather = sim.weather || result.weather || sourceWeather?.current || 'clear';
-    return 'Ratio ' + ratio + ' · soins ~' + nonNegativeCompactNumber(sim.heal_cost) + ' or · météo ' + weather;
-  }
-
-  function renderPanelSimulation(result = lastSimulation) {
-    const panel = waiPanel();
-    const section = panel?.querySelector('.wai-simulation');
-    if (!section) return;
-    const summary = section.querySelector('.wai-simulation-summary');
-    const details = section.querySelector('.wai-simulation-details');
-    if (!result) {
-      section.hidden = true;
-      return;
-    }
-    section.hidden = false;
-    summary.textContent = result.loading
-      ? 'Calcul de la simulation complète…'
-      : result.error
-        ? result.error
-        : simulationSummary(result);
-    details.disabled = Boolean(result.loading || result.error || !result.simulation);
-    details.onclick = () => openSimulationView(result);
-  }
-
-  function showPanelSimulation(result) {
-    lastSimulation = result;
-    renderPanelSimulation(result);
-  }
-
-  async function runInlineSimulation(card, result) {
-    if (!sourcePlayer || !result?.target_id) return;
-    showPanelSimulation({ loading: true, target: result.target, target_id: result.target_id });
-    try {
-      const request = {
-        attacker_id: sourcePlayer.id,
-        target_id: result.target_id,
-        viewed_report_id: result.source_spy_report_id || result.report_id || null
-      };
-      const response = await requestSimulations([request], {
-        mode: 'full',
-        weather: sourceWeather?.current || 'clear'
-      });
-      const full = response.results?.[simulationRequestKey({
-        ...request,
-        viewed_report_id: request.viewed_report_id
-      })] || response.results?.[sourcePlayer.id + ':' + result.target_id];
-      if (!full) throw new Error('Simulation complète indisponible');
-      showPanelSimulation(full);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Simulation indisponible';
-      showPanelSimulation({ error: message, target: result.target });
-      console.warn('[Waar Simulator — intégré]', error);
-    }
-  }
-
-  function renderSimulationDetailValue(value) {
-    return value === null || value === undefined || value === '' ? '—' : String(value);
-  }
-
-  const WAI_SIM_UNITS = [
-    { key: 'soldats', label: 'Soldats', icon: 'fas fa-user-shield' },
-    { key: 'lanciers', label: 'Lanciers', icon: 'fas fa-spear' },
-    { key: 'archers', label: 'Archers', icon: 'fas fa-bow-arrow' },
-    { key: 'chevaliers', label: 'Chevaliers', icon: 'fas fa-horse-head' }
-  ];
-
-  function htmlEscape(value) {
-    return String(value ?? '').replace(/[&<>"']/g, character => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-    }[character]));
-  }
-
-  function simulationLossRate(ratio) {
-    const raw = ratio <= 1
-      ? ratio * 0.022
-      : -1 / (ratio + 7) + 0.022 + 1 / 8;
-    return Math.min(raw, 0.07) / 1.7;
-  }
-
-  function simulationLosses(army, rate, defender = false) {
-    return Object.fromEntries(WAI_SIM_UNITS.map(({ key }) => {
-      const amount = Number(army?.[key]) || 0;
-      const raw = amount * rate;
-      const rounded = Math.floor(raw) + (raw % 1 > 0.5 ? 1 : 0);
-      return [key, Math.min(amount, defender ? rounded * 3 : rounded)];
-    }));
-  }
-
-  function simulationScenarios(result) {
-    const sim = result?.simulation || {};
-    const attack = Number(sim.attacker_attack) || Number(result?.attacker?.attack) || 0;
-    const baseDefense = Number(sim.defender_defense) || 0;
-    const attacker = normalizedSimulationArmy(result?.attacker, sourceArmy);
-    const defender = result?.inference?.composition || {};
-
-    const make = (kind, defense, composition, label = null) => {
-      const safeDefense = Math.max(0, Math.round(defense));
-      const ratio = safeDefense > 0 ? attack / safeDefense : Infinity;
-      const attackerRate = safeDefense > 0 ? simulationLossRate(safeDefense / Math.max(attack, 1e-9)) : 0;
-      const defenderRate = safeDefense > 0 ? simulationLossRate(attack / Math.max(safeDefense, 1e-9)) : 0;
-      return {
-        kind, label, attack, defense: safeDefense, ratio, defender: composition,
-        attackerRate, defenderRate,
-        attackerLosses: simulationLosses(attacker, attackerRate),
-        defenderLosses: simulationLosses(composition, defenderRate, true)
-      };
-    };
-
-    return {
-      unfavorable: make('worst_case', Number(sim.worst_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 1,1'),
-      favorable: make('best_case', Number(sim.best_case?.defender_defense) || baseDefense, defender, 'Moral défenseur 0,9'),
-    };
-  }
-
-  function normalizedSimulationArmy(army, fallback = null) {
-    const sources = [army, army?.units, army?.army, fallback, fallback?.units, fallback?.army]
-      .filter(candidate => candidate && typeof candidate === 'object');
-    const read = (...keys) => {
-      for (const source of sources) {
-        for (const key of keys) {
-          if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== null && source[key] !== undefined) {
-            const numeric = Number(source[key]);
-            if (Number.isFinite(numeric)) return numeric;
-          }
-        }
-      }
-      return 0;
-    };
-    return {
-      soldats: read('soldats', 'soldiers', 'soldier'),
-      lanciers: read('lanciers', 'lancers', 'lancer'),
-      archers: read('archers', 'archer'),
-      chevaliers: read('chevaliers', 'knights', 'knight'),
-      attack: read('attack', 'attaque'),
-      defense: read('defense', 'défense'),
-    };
-  }
-
-  function nonNegativeCompactNumber(value) {
-    const numeric = Number(value);
-    return Number.isFinite(numeric) ? compactNumber(Math.max(0, numeric)) : '—';
-  }
-
-  function unitRows(army, losses = null, inferred = false) {
-    return WAI_SIM_UNITS.map(({ key, label, icon }) => {
-      const value = Number(army?.[key]) || 0;
-      const loss = losses ? Number(losses[key]) || 0 : null;
-      return '<div class="wai-unit-row"><i class="' + icon + '" title="' + label + '"></i>' +
-        '<span class="wai-unit-label">' + label + (inferred ? ' <small>estimés</small>' : '') + '</span>' +
-        '<strong>' + compactNumber(value) + '</strong>' +
-        (losses ? '<em>−' + compactNumber(loss) + '</em>' : '') + '</div>';
-    }).join('');
-  }
-
-  function simulationVerdict(ratio) {
-    if (!Number.isFinite(ratio)) return 'Victoire assurée';
-    if (ratio >= 1.25) return 'Victoire confortable';
-    if (ratio > 1) return 'Victoire serrée';
-    if (ratio >= 0.9) return 'Défaite évitable';
-    return 'Défaite probable';
-  }
-
-  function renderSimulationCard(result, scenario, title, tone) {
-    const weather = result?.simulation?.weather || sourceWeather?.current || 'clear';
-    const targetName = result?.target?.name || 'Cible inconnue';
-    const ratio = Number.isFinite(scenario.ratio) ? scenario.ratio.toFixed(3) : '∞';
-    const attackerLosses = Object.values(scenario.attackerLosses).reduce((sum, value) => sum + value, 0);
-    const defenderLosses = Object.values(scenario.defenderLosses).reduce((sum, value) => sum + value, 0);
-    const prisoners = result?.simulation?.prisoners_won || {};
-    const prisonerLabel = prisoners.minimum == null ? '—' : compactNumber(prisoners.minimum) + '–' + compactNumber(prisoners.maximum);
-    return '<article class="wai-combat-card wai-combat-card-' + tone + '">' +
-      '<header class="wai-combat-card-header"><strong>' + title + '</strong><span>' + simulationVerdict(scenario.ratio) + '</span></header>' +
-      '<div class="wai-combat-card-meta">' + htmlEscape(targetName) + ' · météo ' + htmlEscape(weather) + '</div>' +
-      '<div class="wai-combat-sides">' +
-        '<section class="wai-combat-side wai-combat-side-a"><h4><i class="fas fa-flag"></i> ' + htmlEscape(sourcePlayer?.name || 'Camp A') + '</h4>' +
-          '<div class="wai-combat-score"><span>Attaque</span><strong>' + compactNumber(scenario.attack) + '</strong></div>' +
-          '<div class="wai-unit-list">' + unitRows(normalizedSimulationArmy(result?.attacker, sourceArmy)) + '</div></section>' +
-        '<div class="wai-combat-ratio"><strong>' + ratio + '</strong><span>ratio</span></div>' +
-        '<section class="wai-combat-side wai-combat-side-b"><h4><i class="fas fa-crosshairs"></i> ' + htmlEscape(targetName) + '</h4>' +
-          '<div class="wai-combat-score"><span>Défense estimée</span><strong>' + compactNumber(scenario.defense) + '</strong></div>' +
-          '<div class="wai-unit-list">' + unitRows(scenario.defender || result.inference?.composition, null, true) + '</div></section>' +
-      '</div>' +
-      '<div class="wai-combat-losses"><span>Pertes A <strong>' + compactNumber(attackerLosses) + '</strong></span><span>Pertes B <strong>' + compactNumber(defenderLosses) + '</strong></span>' +
-        '<span>Prisonniers <strong>' + prisonerLabel + '</strong></span>' +
-        '<span>Soins ~<strong>' + nonNegativeCompactNumber(result.simulation?.heal_cost) + ' or</strong></span></div>' +
-    '</article>';
-  }
-
   function renderNewerSpyCard(card, result) {
     const newer = result?.intelligence?.newer;
     const viewedReportId = parseSpy(card)?.data?.report_id;
@@ -467,62 +227,6 @@
     title.append(' · ', toggle);
   }
 
-  function openSimulationView(result = lastSimulation) {
-    if (!result || result.loading || result.error) return;
-    document.dispatchEvent(new Event('wai:content-view-opening'));
-    if (document.querySelector('#wai-stats-view')) closeStatsView();
-    const content = document.querySelector('#contenu_connecte');
-    const menu = document.querySelector('#menu_principal');
-    if (!content || !menu) return;
-    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link)');
-    nativeActive?.classList.add('wai-native-nav-link');
-    nativeActive?.classList.remove('active');
-    const scenarios = simulationScenarios(result);
-    const targetName = result.target?.name || 'cible inconnue';
-    const view = document.createElement('section');
-    view.id = 'wai-stats-view';
-    view.className = 'col-12 wai-stats-view';
-    view.setAttribute('aria-label', 'Simulation du combat');
-    view.innerHTML =
-      '<div class="wai-detail-shell wai-simulation-detail"><div class="wai-detail-header">' +
-      '<span><i class="far fa-crosshairs"></i><strong> Simulation du combat · ' + htmlEscape(targetName) + '</strong></span>' +
-      '<button type="button" class="wai-detail-close" aria-label="Revenir à la page Waar"><i class="far fa-arrow-left"></i><span> Retour</span></button></div>' +
-      '<div class="wai-detail-body"><div class="wai-simulation-cards">' +
-      renderSimulationCard(result, scenarios.unfavorable, 'Pire cas — moral 1,1', 'unfavorable') +
-      renderSimulationCard(result, scenarios.favorable, 'Meilleur cas — moral 0,9', 'favorable') +
-      '</div><p class="wai-simulation-note">Composition estimée uniquement depuis les pertes des combats partagés. Les deux cartes appliquent à cette même composition un moral défenseur de 1,1 puis 0,9.</p></div></div>';
-    statsHiddenSiblings = [...content.children].filter(element => element !== menu && element.id !== 'menu_joueur')
-      .map(element => ({ element, hidden: element.hidden }));
-    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-    menu.insertAdjacentElement('afterend', view);
-    view.querySelector('.wai-detail-close').addEventListener('click', closeStatsView);
-  }
-
-  function renderSimulation(card, result) {
-    let link = card.querySelector('.waar-report-sim-link');
-    if (!link) {
-      link = document.createElement('a');
-      link.className = 'waar-sim-link waar-report-sim-link';
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      (card.querySelector('.toast-header') || card).append(link);
-    }
-    link.title = simulationTitle(result) + ' · Cliquer pour afficher dans WAI';
-    simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
-    link.dataset.status = result.status || 'unknown';
-    link.href = '#wai-simulation';
-    link.target = '';
-    link.rel = '';
-    link.onclick = event => {
-      event.preventDefault();
-      runInlineSimulation(card, result);
-    };
-    renderNewerSpyCard(card, result);
-    renderSpyIntelligence(card, result.intelligence);
-    card.dataset.waarSimDone = '1';
-    delete card.dataset.waarSimLoading;
-  }
-
   function attackRowTarget(row) {
     const attackLink = row.querySelector('a[href*="/attaquer/"]');
     const targetId = number((attackLink?.getAttribute('href') || '').match(/\/attaquer\/(\d+)(?:[/?#]|$)/)?.[1]);
@@ -532,115 +236,6 @@
       targetId,
       targetName: norm(profileLink?.textContent)
     };
-  }
-
-  function renderAttackSimulation(row, result, targetName) {
-    let link = row.querySelector('.waar-attack-sim-link');
-    if (!link) {
-      link = document.createElement('a');
-      link.className = 'waar-sim-link waar-attack-sim-link';
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      const { attackLink } = attackRowTarget(row);
-      (attackLink?.parentElement || row.querySelector('td') || row).append(link);
-    }
-    link.title = simulationTitle(result);
-    simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
-    link.dataset.status = result.status || 'unknown';
-    const canSimulate = Boolean(result.simulation && result.inference?.composition);
-    if (canSimulate) {
-      link.href = simulationLink(result, targetName);
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.removeAttribute('aria-disabled');
-      link.onclick = null;
-    } else {
-      link.removeAttribute('href');
-      link.removeAttribute('target');
-      link.removeAttribute('rel');
-      link.setAttribute('aria-disabled', 'true');
-      link.onclick = event => event.preventDefault();
-    }
-    row.dataset.waarAttackSimDone = '1';
-    delete row.dataset.waarAttackSimLoading;
-  }
-
-  async function decorateSpyCards(force = false) {
-    if (decorating) return;
-    const cards = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
-      .filter(card => force || (!card.dataset.waarSimDone && !card.dataset.waarSimLoading));
-    const entries = cards.map(card => {
-      const spy = parseSpy(card);
-      return { card, reportId: spy?.data?.report_id, targetId: spy?.data?.cible_id };
-    }).filter(entry => entry.reportId && entry.targetId);
-    if (!entries.length) return;
-    decorating = true;
-    entries.forEach(({ card }) => { card.dataset.waarSimLoading = '1'; });
-    try {
-      if (!sourcePlayer) return;
-      const requests = entries.map(({ targetId, reportId }) => ({
-        attacker_id: sourcePlayer.id,
-        target_id: targetId,
-        viewed_report_id: reportId,
-        weather: sourceWeather?.current || 'clear'
-      }));
-      const response = await requestSimulations(requests);
-      for (const { card, reportId, targetId } of entries) renderSimulation(card, response.results?.[`${sourcePlayer.id}:${targetId}:${reportId}`] || {
-        report_id: reportId, attacker_id: sourcePlayer.id, target_id: targetId,
-        status: 'unknown', icon: '⚪', label: 'Simulation indisponible'
-      });
-    } catch (error) {
-      console.warn('[Waar Simulator]', error);
-      entries.forEach(({ card }) => { delete card.dataset.waarSimLoading; });
-    } finally {
-      decorating = false;
-    }
-  }
-
-  async function decorateAttackPage(force = false) {
-    if (decoratingAttackRows) return;
-    const entries = [...document.querySelectorAll('tr')].map(row => ({ row, ...attackRowTarget(row) }))
-      .filter(entry => entry.targetId && entry.attackLink)
-      .filter(({ row }) => force || (!row.dataset.waarAttackSimDone && !row.dataset.waarAttackSimLoading));
-    if (!entries.length || !sourcePlayer) return;
-    decoratingAttackRows = true;
-    entries.forEach(({ row }) => { row.dataset.waarAttackSimLoading = '1'; });
-    try {
-      const requests = entries.map(({ targetId }) => ({ attacker_id: sourcePlayer.id, target_id: targetId, weather: sourceWeather?.current || 'clear' }));
-      const response = await requestSimulations(requests);
-      for (const { row, targetId, targetName } of entries) renderAttackSimulation(
-        row,
-        response.results?.[`${sourcePlayer.id}:${targetId}`] || {
-          attacker_id: sourcePlayer.id, target_id: targetId, target: { name: targetName },
-          status: 'unknown', icon: '⚪', label: 'Simulation indisponible'
-        },
-        targetName
-      );
-    } catch (error) {
-      console.warn('[Waar Simulator — Attaquer]', error);
-      entries.forEach(({ row }) => { delete row.dataset.waarAttackSimLoading; });
-    } finally {
-      decoratingAttackRows = false;
-    }
-  }
-
-  function renderContextSimulation(container, result, className) {
-    let link = container.querySelector(`.${className}`);
-    if (!link) {
-      link = document.createElement('a');
-      link.className = `waar-sim-link ${className}`;
-      container.append(link);
-    }
-    link.dataset.status = result.status || 'unknown';
-    link.href = '#wai-simulation';
-    link.target = '';
-    link.rel = '';
-    link.title = simulationTitle(result) + ' · Cliquer pour afficher dans WAI';
-    link.onclick = event => {
-      event.preventDefault();
-      runInlineSimulation(container, result);
-    };
-    return simulationActionIcon(link, 'fas fa-crosshairs', 'Simuler');
   }
 
   function combatCardTarget(card) {
@@ -658,47 +253,7 @@
     };
   }
 
-  function renderCombatSimulation(card, result) {
-    renderContextSimulation(card.querySelector('.toast-header') || card, result, 'waar-combat-sim-link');
-    card.dataset.waarCombatSimDone = '1';
-    delete card.dataset.waarCombatSimLoading;
-  }
-
-  async function decorateCombatCards(force = false) {
-    if (decoratingCombatCards || !sourcePlayer) return;
-    const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rc"]')]
-      .filter(card => force || (!card.dataset.waarCombatSimDone && !card.dataset.waarCombatSimLoading))
-      .map(card => ({ card, ...combatCardTarget(card) }))
-      .filter(entry => entry.targetId);
-    if (!entries.length) return;
-    decoratingCombatCards = true;
-    entries.forEach(({ card }) => { card.dataset.waarCombatSimLoading = '1'; });
-    try {
-      const requests = entries.map(({ targetId }) => ({
-        attacker_id: sourcePlayer.id,
-        target_id: targetId,
-        weather: sourceWeather?.current || 'clear'
-      }));
-      const response = await requestSimulations(requests);
-      for (const { card, targetId, targetName } of entries) {
-        renderCombatSimulation(card, response.results?.[`${sourcePlayer.id}:${targetId}`] || {
-          attacker_id: sourcePlayer.id,
-          target_id: targetId,
-          target: { id: targetId, name: targetName },
-          status: 'unknown',
-          icon: '⚪',
-          label: 'Simulation indisponible'
-        });
-      }
-    } catch (error) {
-      console.warn('[Waar Simulator — Rapports de combat]', error);
-      entries.forEach(({ card }) => { delete card.dataset.waarCombatSimLoading; });
-    } finally {
-      decoratingCombatCards = false;
-    }
-  }
-
-  function profileSimulationTarget() {
+  function profileEstimateTarget() {
     const targetId = profileId(location.pathname);
     if (!targetId || !sourcePlayer || Number(targetId) === Number(sourcePlayer.id)) return null;
     const profileLink = document.querySelector(`a[href*="/profil/${targetId}"]`);
@@ -710,37 +265,65 @@
     return container ? { targetId, targetName, container } : null;
   }
 
-  async function decorateProfilePage(force = false) {
-    if (decoratingProfile || !sourcePlayer) return;
-    const target = profileSimulationTarget();
-    if (!target) return;
-    const { targetId, targetName, container } = target;
-    if (!force && (container.dataset.waarProfileSimDone || container.dataset.waarProfileSimLoading)) return;
-    decoratingProfile = true;
-    container.dataset.waarProfileSimLoading = '1';
-    try {
-      const response = await requestSimulations([{
-        attacker_id: sourcePlayer.id,
-        target_id: targetId,
-        weather: sourceWeather?.current || 'clear'
-      }]);
-      const result = response.results?.[`${sourcePlayer.id}:${targetId}`] || {
-        attacker_id: sourcePlayer.id,
-        target_id: targetId,
-        target: { id: targetId, name: targetName },
-        status: 'unknown',
-        icon: '⚪',
-        label: 'Simulation indisponible'
-      };
-      renderContextSimulation(container, result, 'waar-profile-sim-link');
-      container.dataset.waarProfileSimDone = '1';
-      delete container.dataset.waarProfileSimLoading;
-    } catch (error) {
-      console.warn('[Waar Simulator — Profil]', error);
-      delete container.dataset.waarProfileSimLoading;
-    } finally {
-      decoratingProfile = false;
+
+  function estimateAction(container, className, targetId) {
+    if (!container || !Number.isSafeInteger(targetId) || targetId <= 0) return;
+    let button = container.querySelector('.' + className);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'wai-army-estimate-action ' + className;
+      container.append(button);
     }
+    button.textContent = 'Calculer l’armée';
+    button.title = 'Estimer la composition adverse à partir des rapports WAI';
+    button.onclick = () => { void openRemoteView('wai-estimate', targetId); };
+  }
+
+  async function decorateSpyCards(force = false) {
+    if (decorating || !sourcePlayer) return;
+    const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
+      .filter(card => force || !card.dataset.waiEstimateDone)
+      .map(card => ({ card, spy: parseSpy(card) }))
+      .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
+    if (!entries.length) return;
+    decorating = true;
+    const playerId = sourcePlayer.id;
+    try {
+      await Promise.all(entries.map(async ({ card, spy }) => {
+        estimateAction(card.querySelector('.toast-header') || card, 'wai-report-estimate-action', spy.data.cible_id);
+        card.dataset.waiEstimateDone = '1';
+        try {
+          const result = await requestArmyEstimate(spy.data.cible_id, spy.data.report_id);
+          if (sourcePlayer?.id !== playerId || !card.isConnected) return;
+          renderNewerSpyCard(card, result);
+          renderSpyIntelligence(card, result.intelligence);
+        } catch (error) {
+          if (error?.code !== 'auth') console.warn('[WAI estimation]', error);
+        }
+      }));
+    } finally { decorating = false; }
+  }
+
+  async function decorateAttackPage() {
+    for (const row of document.querySelectorAll('tr')) {
+      const { attackLink, targetId } = attackRowTarget(row);
+      if (attackLink && targetId && targetId !== sourcePlayer?.id) {
+        estimateAction(attackLink.parentElement || row, 'wai-attack-estimate-action', targetId);
+      }
+    }
+  }
+
+  async function decorateCombatCards() {
+    for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
+      const target = combatCardTarget(card);
+      if (target) estimateAction(card.querySelector('.toast-header') || card, 'wai-combat-estimate-action', target.targetId);
+    }
+  }
+
+  async function decorateProfilePage() {
+    const target = profileEstimateTarget();
+    if (target) estimateAction(target.container, 'wai-profile-estimate-action', target.targetId);
   }
 
   function scheduleDecoration() {
@@ -752,9 +335,9 @@
       await installWaiPanel();
       await decorateReportAcks();
       await decorateSpyCards(false);
-      await decorateAttackPage(false);
-      await decorateCombatCards(false);
-      await decorateProfilePage(false);
+      await decorateAttackPage();
+      await decorateCombatCards();
+      await decorateProfilePage();
       renderArmyComposition();
     }, 120);
   }

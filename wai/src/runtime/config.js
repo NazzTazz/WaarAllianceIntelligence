@@ -1,9 +1,8 @@
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
-  const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
+  const ESTIMATE_API_URL = 'https://api.waar-tools.fr/v1/modules/wai-estimate/api/calculate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-  const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.31';
+  const CLIENT_VERSION = '3.0.0-rc.32';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -25,7 +24,6 @@
   let sourceArmy = null;
   let sourceWeather = null;
   let sourceBarracks = null;
-  let lastSimulation = null;
   let waiStatus = null;
   let waiLastSuccessAt = null;
   let armyCompositionChart = null;

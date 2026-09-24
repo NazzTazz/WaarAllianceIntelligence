@@ -85,8 +85,8 @@
         allianceChanged: () => {
           assertActive();
           accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
-          lastSimulation = null; sourceArmy = null; closeStatsView();
-          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          sourceArmy = null; closeStatsView();
+          document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         },
         decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
           void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },

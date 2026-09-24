@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
-import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
+import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,ESTIMATE_MODULE_ID,ESTIMATE_MODULE_SHA256,ESTIMATE_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
 
 const TOKEN="a".repeat(64),config=parseConfig({DATABASE_URL:"postgresql://wai:test@postgres:5432/wai",WAI_ALLOWED_ORIGIN:"https://waar.me"});
 function result<Row extends QueryResultRow>(rows:Row[]):QueryResult<Row>{return{rows,rowCount:rows.length,command:"SELECT",oid:0,fields:[]};}
@@ -50,6 +50,13 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
         id:STATS_MODULE_ID,version:STATS_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
         sha256:STATS_MODULE_SHA256,role:"player",surface:"menu",label:"Stats"
       });
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===ESTIMATE_MODULE_ID),{
+        id:ESTIMATE_MODULE_ID,version:ESTIMATE_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
+        sha256:ESTIMATE_MODULE_SHA256,role:"player",surface:"menu",label:"Estimer l'armée adverse"
+      });
+      const estimate=await app.inject({method:"GET",url:`/v1/modules/${ESTIMATE_MODULE_ID}/${ESTIMATE_MODULE_VERSION}/code`,headers});
+      assert.equal(estimate.statusCode,200);
+      assert.equal(createHash("sha256").update(estimate.body).digest("hex"),ESTIMATE_MODULE_SHA256);
       const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers});
       assert.equal(code.statusCode,200);
       assert.equal(createHash("sha256").update(code.body).digest("hex"),STATS_MODULE_SHA256);
@@ -72,6 +79,12 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
     const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers:{authorization:`Bearer ${TOKEN}`}});
     assert.equal(code.statusCode,401);
     assert.doesNotMatch(code.body,/export default/);
+    const estimate=await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",
+      payload:{source_player_id:900001,target_id:900002}});
+    assert.equal(estimate.statusCode,401);
+    const retired=await app.inject({method:"POST",url:"/v1/simulate",payload:{}});
+    assert.equal(retired.statusCode,410);
+    assert.equal(retired.json().error.code,"simulation_retired");
   }finally{await app.close();}
 });
 
@@ -96,5 +109,49 @@ test("collector ingestion alias keeps the existing scope check and old route",as
     }
     const refused=await app.inject({method:"POST",url:"/v1/modules/wai-collector/api/ingest",payload:body});
     assert.equal(refused.statusCode,401);
+  }finally{await app.close();}
+});
+
+test("army estimation returns evidence and quantities without combat prediction or attacker data",async()=>{
+  let spyPopulation = 100;
+  const scoped:Database={
+    async query<Row extends QueryResultRow>(sql:string,values?:unknown[]):Promise<QueryResult<Row>>{
+      if(sql.includes("from public.ingestion_credentials"))return result([{found:1}]) as unknown as QueryResult<Row>;
+      if(sql.includes("from public.ingestion_credential_scopes")){
+        assert.equal(values?.[0],hashBearerToken(TOKEN));
+        return result(values?.[1]===958?[{alliance_key:"id:42"}]:[]) as unknown as QueryResult<Row>;
+      }
+      if(sql.includes("from public.spy_reports_v2"))return result([{
+        source_player_id:958,alliance_key:"id:42",report_id:100,cible:"Cible",cible_id:42,
+        or_cible:0,population:spyPopulation,glwaare:0,moral:null,occurred_at:"2026-09-25T00:00:00Z",
+        observed_at:"2026-09-25T00:00:00Z"
+      }]) as unknown as QueryResult<Row>;
+      if(sql.includes("from public.combat_reports_v2"))return result([{
+        source_player_id:958,report_id:101,occurred_at:"2026-09-25T00:01:00Z",
+        observed_at:"2026-09-25T00:01:00Z",attaquant:"Autre",attaquant_id:958,
+        defenseur:"Cible",defenseur_id:42,pertes_defenseur_soldats:10,
+        pertes_defenseur_lanciers:0,pertes_defenseur_archers:0,pertes_defenseur_chevaliers:0
+      }]) as unknown as QueryResult<Row>;
+      throw new Error(`unexpected query: ${sql}`);
+    },async end(){}
+  };
+  const app=await buildApp({config,database:scoped,logger:false});
+  try{
+    const headers={authorization:`Bearer ${TOKEN}`};
+    const estimate=await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",headers,
+      payload:{source_player_id:958,target_id:42}});
+    assert.equal(estimate.statusCode,200,estimate.body);
+    assert.deepEqual(estimate.json().estimate.composition,{soldats:100,lanciers:0,archers:0,chevaliers:0});
+    assert.deepEqual(estimate.json().estimate.evidence.report_ids,[101]);
+    assert.equal(estimate.json().simulation,undefined);
+    assert.equal(estimate.json().attacker,undefined);
+    spyPopulation = 0;
+    const unknown = await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",headers,
+      payload:{source_player_id:958,target_id:42}});
+    assert.equal(unknown.statusCode,200);
+    assert.equal(unknown.json().status,"unknown");
+    assert.equal(unknown.json().estimate,null);
+    assert.equal((await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",headers,
+      payload:{source_player_id:959,target_id:42}})).statusCode,403);
   }finally{await app.close();}
 });

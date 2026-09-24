@@ -7,7 +7,7 @@ import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
 import { registerIngestRoute } from "./ingest.ts";
 import { registerRegistrationRoute } from "./registration.ts";
-import { registerSimulateRoute } from "./simulate.ts";
+import { registerEstimateRoute } from "./estimate.ts";
 import { registerStatusRoute } from "./status.ts";
 import { registerActivationRoutes } from "./activation.ts";
 import type { ActivationConfig } from "./activation.ts";
@@ -101,7 +101,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerActivationRoutes(app, options.database, options.activation, waar, Boolean(membership), options.membership?.intervalSeconds);
   registerIngestRoute(app, options.database, membership);
   registerStatusRoute(app, options.database, membership);
-  registerSimulateRoute(app, options.database, membership);
+  registerEstimateRoute(app, options.database, membership);
   registerModuleDiscoveryRoute(app, options.database);
   registerAdminRoutes(app, options.database, Boolean(options.activation?.trustedProxyIps?.length));
   registerClientIpRetention(app, options.database);

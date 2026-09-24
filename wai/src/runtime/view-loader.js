@@ -32,7 +32,7 @@
     notice.textContent = message;
     const retry = document.createElement('button');
     retry.type = 'button'; retry.textContent = 'Réessayer';
-    retry.addEventListener('click', () => { closeStatsView(); void openRemoteView(moduleId); });
+    retry.addEventListener('click', () => { const targetId = Number(root.dataset.waiTargetId) || null; closeStatsView(); void openRemoteView(moduleId, targetId); });
     const back = document.createElement('button');
     back.type = 'button'; back.textContent = 'Retour'; back.addEventListener('click', closeStatsView);
     root.append(notice, retry, back);
@@ -120,9 +120,9 @@
     }
   }
 
-  async function openRemoteView(moduleId) {
+  async function openRemoteView(moduleId, targetId = null) {
     const existing = document.querySelector('#wai-stats-view');
-    if (existing?.dataset.waiModule === moduleId) {
+    if (existing?.dataset.waiModule === moduleId && !targetId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
     }
     if (existing) closeStatsView();
@@ -138,6 +138,7 @@
     const root = document.createElement('section');
     root.id = 'wai-stats-view'; root.className = 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
+    if (targetId) root.dataset.waiTargetId = String(targetId);
     root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
     statsHiddenSiblings = [...content.children]
@@ -166,6 +167,7 @@
       if (!current()) return;
       const host = {
         contractVersion: 3, root, signal, playerName: sourcePlayer?.name || '',
+        playerId: sourcePlayer?.id, targetId,
         close: closeStatsView,
         request: async (operation, options = {}) => {
           if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)

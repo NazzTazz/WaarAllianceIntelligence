@@ -31,11 +31,11 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['domain.js', 'function accountFrom'],
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
-    ['ui.js', 'function simulationLink'],
+    ['ui.js', 'function estimateAction'],
     ['ui-stats.js', 'function installStatsNavigation'],
     ['view-loader.js', 'function openStatsView'],
     ['ui-panel.js', 'function renderWaiPanel'],
-    ['ui-styles.js', 'function installSimulationStyles'],
+    ['ui-styles.js', 'function installWaiStyles'],
     ['module-manager.js', 'function refreshAuthorizedModules'],
     ['application.js', 'async function flush'],
   ]);
@@ -59,8 +59,8 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /\/v1\/ingest/);
   assert.match(read('src/modules/collector-runtime.js'), /async function collect/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
-  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
-  assert.match(config, /https:\/\/sim\.waar-tools\.fr\//);
+  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/modules\/wai-estimate\/api\/calculate/);
+  assert.doesNotMatch(config, /\/v1\/simulate|sim\.waar-tools\.fr/);
   assert.doesNotMatch(config, /waar-sim\.vercel\.app/);
   assert.doesNotMatch(config, /supabase\.co/);
   assert.match(metadata, /@connect\s+api\.waar-tools\.fr/);

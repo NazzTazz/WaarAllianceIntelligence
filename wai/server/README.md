@@ -55,9 +55,10 @@ utilise exclusivement la seconde afin de monter un secret Docker hors Git.
 - `POST /v1/status` conserve l'état du panneau, les compteurs et les séries
   d'évolution ; son pseudo vient d'une observation fiable ou de PostgreSQL et
   n'est jamais remplacé par un fallback fabriqué ;
-- `POST /v1/simulate` lit les renseignements bornés au scope puis appelle
-  directement le moteur JavaScript canonique partagé avec Supabase et les
-  scénarios du simulateur ;
+- `POST /v1/modules/wai-estimate/api/calculate` infère seulement la composition
+  adverse depuis les espionnages et combats du scope autorisé ;
+- `POST /v1/simulate` répond `410` pour retirer aussi l'ancien accès direct
+  aux prédictions de combat ;
 - `GET /v1/modules` découvre le module autorisé à partir du credential et
   d’une identité individuelle non ambiguë, avec `Cache-Control: private, no-store` ;
 - `GET /v1/modules/:id/:version/code` sert le module ES autorisé, versionné et

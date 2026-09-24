@@ -116,7 +116,7 @@ test("verified membership synchronizes installations, isolates lots and survives
     assert.equal(dishonest.json().alliance_key, "id:910101", "declaration does not choose the scope");
     assert.equal((await admin.query("select 1 from public.ingestion_credential_scopes where source_player_id=$1 and alliance_key='id:910999' and active", [player])).rowCount, 0);
     assert.equal((await call("status", identity(910101))).statusCode, 200);
-    assert.equal((await call("simulate", { requests: [{ attacker_id: player, target_id: player + 1 }] })).statusCode, 200);
+    assert.equal((await call("modules/wai-estimate/api/calculate", { source_player_id: player, target_id: player + 1 })).statusCode, 200);
 
     await admin.query("insert into wai_internal.admin_alliance_access(alliance_id,blocked) values(910101,true)");
     const denied = await register(910101, second, 1);
@@ -130,9 +130,9 @@ test("verified membership synchronizes installations, isolates lots and survives
 
     f.setAlliance(null); await permitWorker();
     assert.equal((await register(null)).statusCode, 200);
-    // Unreported move is discovered by simulate, which carries no alliance.
+    // An estimate also checks membership without trusting a declared alliance.
     f.setAlliance(910100); await expireEvidence();
-    assert.equal((await call("simulate", { requests: [{ attacker_id: player, target_id: player + 1 }] })).statusCode, 200);
+    assert.equal((await call("modules/wai-estimate/api/calculate", { source_player_id: player, target_id: player + 1 })).statusCode, 200);
     const returned = await register(910100); assert.equal(returned.statusCode, 200);
     assert.notEqual(returned.json().membership_revision, original.membership_revision);
     const stale = await ingest(910100, original, "mine:revisited");

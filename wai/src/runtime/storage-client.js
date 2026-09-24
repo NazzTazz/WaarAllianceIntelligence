@@ -23,12 +23,11 @@
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
     accessRetryAt = retrySeconds ? Date.now() + retrySeconds * 1000 : 0;
-    lastSimulation = null;
     sourceArmy = null;
     waiLastSuccessAt = null;
     closeStatsView();
     registeredScopes.clear();
-    document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+    document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
     waiStatus = { connection: { status, message } };
     renderWaiPanel(waiStatus);
   }
@@ -198,9 +197,8 @@
         const nextContext = { source_player_id: player.id, alliance_key: allianceKey, membership_revision: response.membership_revision ?? null };
         if (collectionContext && JSON.stringify(collectionContext) !== JSON.stringify(nextContext)) {
           accessGeneration++;
-          lastSimulation = null;
           closeStatsView();
-          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         }
         collectionContext = nextContext;
         const playerScopePrefix = `${player.id}:`;
@@ -339,25 +337,22 @@
     return collectorRuntime.send(payload);
   }
 
-  async function requestSimulationBatch(requests, options = {}) {
+  async function requestArmyEstimate(targetId, viewedReportId = null) {
     const token = await authorizedToken();
     return new Promise((resolve, reject) => {
       accessRequest({
         method: 'POST',
-        url: SIMULATE_API_URL,
+        url: ESTIMATE_API_URL,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        data: JSON.stringify({
-          mode: options.mode || 'summary',
-          weather: options.weather || sourceWeather?.current || 'clear',
-          requests
-        }),
+        data: JSON.stringify({ source_player_id: sourcePlayer.id, target_id: targetId,
+          ...(viewedReportId ? { viewed_report_id: viewedReportId } : {}) }),
         timeout: 15000,
         onload: response => {
           if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
-          else reject(new Error(`API de simulation: HTTP ${response.status}`));
+          else reject(new Error(`Estimation indisponible : HTTP ${response.status}`));
         },
-        onerror: () => reject(new Error('API de simulation injoignable')),
-        ontimeout: () => reject(new Error('Délai dépassé pour l’API de simulation'))
+        onerror: () => reject(new Error('API d’estimation injoignable')),
+        ontimeout: () => reject(new Error('Délai dépassé pour l’estimation'))
       }, reject);
     });
   }
@@ -380,25 +375,4 @@
         ontimeout: () => reject(new Error('Délai dépassé pour le statut WAI'))
       }, reject);
     });
-  }
-
-  async function requestSimulations(requests, options = {}) {
-    const unique = [...new Map(requests.map(request => [
-      simulationRequestKey(request), request
-    ])).values()];
-    const results = {};
-    for (let offset = 0; offset < unique.length; offset += 100) {
-      const response = await requestSimulationBatch(unique.slice(offset, offset + 100), options);
-      Object.assign(results, response.results || {});
-    }
-    return { ok: true, results, mode: options.mode || 'summary' };
-  }
-
-  function simulationRequestKey(request) {
-    const base = `${request.attacker_id}:${request.target_id}`;
-    const report = request.viewed_report_id ? `:${request.viewed_report_id}` : '';
-    const npc = request.defender_mode === 'npc'
-      ? `:npc:${request.defender_population ?? 'stored'}`
-      : '';
-    return `${base}${report}${npc}`;
   }

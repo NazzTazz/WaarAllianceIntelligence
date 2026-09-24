@@ -11,7 +11,7 @@ ordre explicite :
 3. `collectors.js` — lecture des pages et création des événements ;
 4. `storage-client.js` — file persistante et appels des API WAI ;
 5. `activation.js` — activation par MP, reprise et preuve ;
-6. `ui.js` — enrichissement des rapports, cibles et simulations ;
+6. `ui.js` — enrichissement des rapports et actions d'estimation des cibles ;
 7. `ui-stats.js` — mini graphiques du panneau et composition de l'armée ;
 8. `ui-panel.js` — état de connexion et panneau WAI ;
 9. `ui-styles.js` — styles de l'interface injectée ;
@@ -23,6 +23,9 @@ ordre explicite :
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
 `../modules/stats.mjs` contient la vue d'historique chargée à la demande. Son
 contrat et ses limites sont décrits dans [DYNAMIC-STATS.md](../DYNAMIC-STATS.md).
+`../modules/estimate.mjs` contient l'estimation d'armée adverse. Son code est
+téléchargé à l'ouverture ; il ne reçoit aucun credential et n'ouvre le simulateur
+externe qu'avec une URL sans paramètres.
 
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été

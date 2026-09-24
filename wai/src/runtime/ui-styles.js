@@ -1,17 +1,6 @@
-  function installSimulationStyles() {
+  function installWaiStyles() {
     const style = document.createElement('style');
     style.textContent = `
-      .waar-sim-link {
-        display:inline-flex!important; align-items:center; justify-content:center;
-        width:auto!important; min-width:0!important; margin-left:.35rem!important; padding:0!important;
-        border:0!important; border-radius:0!important; background:transparent!important;
-        color:var(--principale)!important; font-size:inherit!important; font-weight:400!important;
-        line-height:1!important; text-decoration:none!important; opacity:.72;
-        cursor:pointer; transition:opacity var(--ease,150ms ease);
-      }
-      .waar-sim-link:hover { background:transparent!important; opacity:1; }
-      .waar-sim-link[data-status="unknown"] { opacity:.52; }
-      .waar-sim-link > i { font-size:.75rem; line-height:1; }
       .waar-attack-sim-link { vertical-align:middle; }
       .waar-profile-sim-link { margin-left:.4rem!important; }
       .wai-report-status { display:inline-flex; align-items:center; gap:.3rem; margin-left:.35rem; white-space:nowrap; }
@@ -87,42 +76,12 @@
       .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
       .wai-action-slot:not(:empty) { padding-top:.62rem; }
       .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
-      .wai-simulation { margin-top:.68rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
-      .wai-simulation-summary { margin:.1rem 0 .45rem; color:var(--text); font-size:.72rem; line-height:1.35; }
-      .wai-simulation-details { min-height:26px; }
-      .wai-simulation-cards { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }
-      .wai-combat-card { min-width:0; overflow:hidden; border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface); }
-      .wai-combat-card-unfavorable { border-top:3px solid var(--rouge); }
-      .wai-combat-card-favorable { border-top:3px solid var(--vert); }
-      .wai-combat-card-header { display:flex; align-items:center; justify-content:space-between; gap:.45rem; padding:.55rem .65rem .25rem; font-size:.78rem; }
-      .wai-combat-card-unfavorable .wai-combat-card-header strong { color:var(--rouge); }
-      .wai-combat-card-favorable .wai-combat-card-header strong { color:var(--vert); }
-      .wai-combat-card-header span { color:var(--text-muted); font-size:.66rem; text-align:right; }
-      .wai-combat-card-meta { padding:0 .65rem .5rem; color:var(--text-muted); font-size:.65rem; }
-      .wai-combat-sides { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:.35rem; align-items:start; padding:.55rem .65rem; border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color); }
-      .wai-combat-side h4 { margin:0 0 .4rem; overflow:hidden; color:var(--text); font-size:.72rem; text-overflow:ellipsis; white-space:nowrap; }
-      .wai-combat-side h4 i { color:var(--principale); }
-      .wai-combat-score { display:flex; flex-direction:column; margin-bottom:.42rem; }
-      .wai-combat-score span { color:var(--text-muted); font-size:.6rem; }
-      .wai-combat-score strong { color:var(--text); font-size:.85rem; }
-      .wai-unit-list { display:grid; gap:.18rem; }
-      .wai-unit-row { display:grid; grid-template-columns:15px minmax(0,1fr) auto auto; align-items:center; gap:.22rem; font-size:.64rem; }
-      .wai-unit-row > i { color:var(--text-muted); text-align:center; }
-      .wai-unit-label { overflow:hidden; color:var(--text-muted); text-overflow:ellipsis; white-space:nowrap; }
-      .wai-unit-label small { color:var(--jaune); font-size:.55rem; }
-      .wai-unit-row strong { color:var(--text); font-size:.68rem; }
-      .wai-unit-row em { color:var(--rouge); font-size:.6rem; font-style:normal; }
-      .wai-combat-ratio { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:36px; padding-top:2.2rem; }
-      .wai-combat-ratio strong { color:var(--principale); font-size:.78rem; }
-      .wai-combat-ratio span { color:var(--text-muted); font-size:.56rem; }
-      .wai-combat-losses { display:flex; flex-wrap:wrap; gap:.35rem .7rem; padding:.5rem .65rem; color:var(--text-muted); font-size:.62rem; }
-      .wai-combat-losses strong { color:var(--text); }
+      .wai-army-estimate-action { margin-left:.35rem; padding:.2rem .4rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface); color:var(--text); font:inherit; font-size:.68rem; cursor:pointer; }
+      .wai-army-estimate-action:hover { border-color:var(--principale); color:var(--principale); }
       .wai-collaborative-report-icon { margin-left:.35rem; color:var(--principale); }
       .wai-collaborative-report-note { margin-top:.35rem; font-size:.68rem; }
       .wai-obsolete-toggle { padding:0; border:0; color:var(--text-muted); background:transparent; font:inherit; font-size:.65rem; cursor:pointer; }
       .wai-obsolete-toggle:hover { color:var(--text); text-decoration:underline; }
-      .wai-simulation-note { margin:.9rem 0 0; color:var(--text-muted); font-size:.72rem; }
-      @media (max-width:767.98px) { .wai-simulation-cards { grid-template-columns:1fr; } }
       .wai-stats { display:grid; grid-template-columns:1fr 1fr; gap:.38rem; margin-top:.68rem; padding-top:.62rem; border-top:1px solid var(--border-color); }
       .wai-stats span { display:grid; grid-template-columns:15px auto; align-items:center; column-gap:.28rem; color:var(--text-muted); font-size:.63rem; line-height:1.15; }
       .wai-stats i { grid-row:1 / 3; color:var(--principale); font-size:.76rem; text-align:center; }

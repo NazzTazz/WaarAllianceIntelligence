@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.31
-// @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
+// @version      3.0.0-rc.32
+// @description  Mutualise les rapports de l'alliance et estime les armées adverses depuis les renseignements WAI.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
 // @match        https://waar.me/*

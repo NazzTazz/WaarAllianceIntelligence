@@ -175,6 +175,16 @@ const collectorCode = await fetch('http://127.0.0.1:3000/v1/modules/wai-collecto
 });
 assert.equal(collectorCode.status, 200);
 assert.equal(createHash('sha256').update(await collectorCode.text()).digest('hex'), collector.sha256);
+const estimate = available.modules.find(module => module.id === 'wai-estimate');
+assert.equal(estimate.surface, 'menu');
+assert.equal(estimate.host_contract_version, 3);
+const estimateCode = await fetch('http://127.0.0.1:3000/v1/modules/wai-estimate/' + estimate.version + '/code', {
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
+});
+assert.equal(estimateCode.status, 200);
+assert.equal(createHash('sha256').update(await estimateCode.text()).digest('hex'), estimate.sha256);
+const retiredSimulation = await call('simulate', {});
+assert.equal(retiredSimulation.status, 410);
 const collectorIngest = await call('modules/wai-collector/api/ingest', { ...identity, schema_version: 2, events: [] });
 assert.equal(collectorIngest.status, 426);
 assert.equal((await collectorIngest.json()).error.code, 'client_update_required');

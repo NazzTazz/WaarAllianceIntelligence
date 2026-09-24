@@ -99,7 +99,6 @@
       : Number(globalStats.spyReports || 0) + Number(globalStats.combatReports || 0);
     panel.querySelector('.wai-global-report-count').textContent = compactNumber(globalTotal);
     panel.querySelector('.wai-global-stats').title = `Base WAI : ${compactNumber(globalStats.spyReports)} espionnages · ${compactNumber(globalStats.combatReports)} combats`;
-    renderPanelSimulation(model.simulation || lastSimulation);
     renderEvolution(panel, model.evolution || {});
     panel.querySelector('.wai-client-version').textContent = model.client?.currentVersion || CLIENT_VERSION;
     panel.querySelector('.wai-api-version').textContent = model.connection?.serverVersion ? `API v${model.connection.serverVersion}` : 'API —';
@@ -133,11 +132,6 @@
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
         <div class="wai-action-slot"></div>
-        <section class="wai-simulation" hidden>
-          <div class="wai-section-title">Simulation du combat</div>
-          <div class="wai-simulation-summary">—</div>
-          <button type="button" class="btn btn-sm btn-primary wai-action wai-simulation-details">Voir les détails</button>
-        </section>
         <div class="wai-stats" title="Rapports stockés par WAI">
           <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
           <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>
@@ -237,7 +231,6 @@
     } catch (error) {
       const status = error?.code === 'auth' ? 'auth_required' : 'unavailable';
       if (accessPaused) return;
-      if (status === 'auth_required') lastSimulation = null;
       waiStatus = { connection: { status, message: error instanceof Error ? error.message : 'Serveur WAI indisponible' } };
       renderWaiPanel(waiStatus);
     }
