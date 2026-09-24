@@ -232,7 +232,13 @@ test("verified membership synchronizes installations, isolates lots and survives
       renderWaiPanel: () => {}, closeStatsView: () => {}, decorateReportAcks: async () => {},
       CREDENTIAL_KEY: "credential", STATE_KEY_PREFIX: "state", QUEUE_KEY_PREFIX: "queue", MAX_QUEUE: 4000,
       CLIENT_VERSION: "3.0.0-rc.25", REGISTER_API_URL: "https://api.waar-tools.fr/v1/register",
-      API_URL: "https://api.waar-tools.fr/v1/ingest", storageKey: (prefix: string, id: number) => prefix + ":" + id,
+      storageKey: (prefix: string, id: number) => prefix + ":" + id,
+      collectorRuntime: { send: async (payload: object) => {
+        const response = await apps[0]!.inject({ method: "POST", url: "/v1/modules/wai-collector/api/ingest",
+          headers: { authorization: "Bearer " + clientToken }, payload });
+        if (response.statusCode >= 400) throw new Error(`HTTP ${response.statusCode}`);
+        return response.json() as object;
+      } },
       now: () => new Date().toISOString(),
       GM: {
         getValue: async (key: string, fallback: unknown) => store.get(key) ?? fallback,
@@ -247,7 +253,7 @@ test("verified membership synchronizes installations, isolates lots and survives
     });
     const source = await readFile(new URL("../../src/runtime/storage-client.js", import.meta.url), "utf8");
     const application = await readFile(new URL("../../src/runtime/application.js", import.meta.url), "utf8");
-    vm.runInContext(source + application.slice(0, application.indexOf("  async function collect()")) +
+    vm.runInContext(source + application.slice(0, application.indexOf("  sourcePlayer = accountFrom(document);")) +
       "\nglobalThis.client = { ensureRegistered, enqueue, flush, loadQueue };", sandbox);
     const client = sandbox.client as {
       ensureRegistered(player: object, alliance: object): Promise<string>;

@@ -2,6 +2,134 @@
   let pendingWaiModule = null;
   let moduleDiscoveryGeneration = 0;
   let moduleRefreshTimer = null;
+  let collectorModule = null;
+  let collectorLoadGeneration = 0;
+
+  function deactivateCollectorModule() {
+    collectorLoadGeneration++;
+    if (collectorModule) {
+      collectorModule.controller.abort();
+      try { collectorModule.cleanup?.(); } catch (_) { console.warn('[WAI collector] Nettoyage incomplet'); }
+      collectorModule = null;
+    }
+    collectorRuntime = null;
+  }
+
+  async function refreshCollectorModule() {
+    const player = accountFrom(document);
+    if (!player || player.id !== sourcePlayer?.id || accessPaused) { deactivateCollectorModule(); return; }
+    let generation = ++collectorLoadGeneration;
+    const controller = new AbortController();
+    const current = () => generation === collectorLoadGeneration && !controller.signal.aborted
+      && accountFrom(document)?.id === player.id && !accessPaused;
+    try {
+      const token = await credentialToken();
+      const catalog = await moduleRequest('?schema=3', token, controller.signal);
+      if (!current()) return;
+      if (catalog.status !== 200) {
+        if ([401, 403, 426].includes(catalog.status)) throw responseAccessError(catalog);
+        throw new Error('Catalogue indisponible');
+      }
+      const discovery = JSON.parse(catalog.responseText);
+      if (!discovery?.ok || discovery.schema_version !== 3 || !Array.isArray(discovery.modules)) {
+        throw new Error('Catalogue incompatible');
+      }
+      const descriptor = discovery.modules.find(item => item?.id === 'wai-collector');
+      if (!descriptor) {
+        deactivateCollectorModule();
+        waiStatus = { connection: { status: 'configuration_error', message: 'Collecte non autorisée pour ce compte.' } };
+        renderWaiPanel(waiStatus);
+        return;
+      }
+      if (descriptor.surface !== 'background' || descriptor.host_contract_version !== 4
+        || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
+        || !/^[a-f0-9]{64}$/.test(descriptor.sha256 ?? '') || descriptor.role !== 'collector') {
+        throw new Error('Descripteur de collecte incompatible');
+      }
+      if (collectorModule?.version === descriptor.version && collectorModule.sha256 === descriptor.sha256
+        && collectorModule.playerId === player.id) return;
+      const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+      if (!current()) return;
+      if (code.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
+        throw new Error('Code de collecte indisponible');
+      }
+      const loaded = await importWaiModule(code.responseText, descriptor, controller.signal);
+      if (!current()) return;
+      deactivateCollectorModule();
+      generation = collectorLoadGeneration;
+      const active = () => !controller.signal.aborted
+        && accountFrom(document)?.id === player.id;
+      const assertActive = () => { if (!active()) throw new DOMException('Collecte annulée', 'AbortError'); };
+      const host = Object.freeze({
+        playerId: player.id, playerName: player.name, signal: controller.signal, maxQueue: MAX_QUEUE,
+        current: active,
+        ready: async () => { if (accessPaused && !await resumeWaiAccess()) throw accessFailure || accessError(); await credentialToken(); },
+        generation: () => accessGeneration,
+        context: () => collectionContext ? { ...collectionContext } : null,
+        loadState: () => { assertActive(); return loadState(player.id); },
+        saveState: state => { assertActive(); return GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state); },
+        loadQueue: () => { assertActive(); return loadQueue(player.id); },
+        enqueue: (events, context) => { assertActive(); return enqueue(events, player.id, context); },
+        flush: (currentPlayer, alliance) => { assertActive(); return flush(currentPlayer, alliance); },
+        refreshStatus: () => { assertActive(); return refreshWaiStatus(); },
+        register: (currentPlayer, alliance) => { assertActive(); return ensureRegistered(currentPlayer, alliance); },
+        retryActivationCleanup: currentPlayer => { assertActive(); return retryActivationCleanup(currentPlayer); },
+        publish: values => {
+          if (!active()) return;
+          if (values.player) sourcePlayer = values.player;
+          if (values.alliance) sourceAlliance = values.alliance;
+          if ('army' in values) sourceArmy = values.army;
+          if ('weather' in values) sourceWeather = values.weather;
+          if ('barracks' in values) sourceBarracks = values.barracks;
+        },
+        allianceChanged: () => {
+          assertActive();
+          accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
+          lastSimulation = null; sourceArmy = null; closeStatsView();
+          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+        },
+        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
+          void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },
+        onError: async error => {
+          if (await needsAutomaticActivation(error)) await startAutomaticActivation();
+          else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
+        },
+        bind: runtime => { if (active()) collectorRuntime = runtime; },
+        unbind: () => { collectorRuntime = null; },
+        request: async (operation, options) => {
+          if (!active() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation) || options?.method !== 'POST') throw accessError();
+          const authorized = await authorizedToken();
+          const response = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal, options);
+          if (!active()) throw accessError();
+          if ([401, 403, 409, 426].includes(response.status)) {
+            const error = responseAccessError(response);
+            if (error.serverCode === 'collection_context_stale') throw Object.assign(error, { code: 'stale_batch' });
+            pauseForAccessError(error);
+            throw error;
+          }
+          if (response.status < 200 || response.status >= 300) throw new Error(`API Waar : HTTP ${response.status}`);
+          return JSON.parse(response.responseText);
+        }
+      });
+      const cleanup = await loaded.mount(host);
+      if (!active()) { cleanup?.(); return; }
+      if (typeof cleanup !== 'function') throw new Error('Nettoyage de collecte manquant');
+      collectorModule = { ...descriptor, playerId: player.id, controller, cleanup };
+    } catch (error) {
+      controller.abort();
+      if (generation !== collectorLoadGeneration || error?.name === 'AbortError') return;
+      if (await needsAutomaticActivation(error)) { await startAutomaticActivation(); return; }
+      if (['auth', 'configuration', 'update'].includes(error?.code)) { pauseForAccessError(error); return; }
+      if (collectorModule) {
+        console.warn('[WAI collector] Revalidation indisponible ; module courant conservé');
+        return;
+      }
+      deactivateCollectorModule();
+      waiStatus = { connection: { status: 'configuration_error', message: 'Module de collecte indisponible. Contributions conservées.' } };
+      renderWaiPanel(waiStatus);
+      console.warn('[WAI collector] Chargement refusé ou indisponible');
+    }
+  }
 
   function deactivateWaiModules() {
     moduleDiscoveryGeneration++;
@@ -88,7 +216,7 @@
       if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
       const module = namespace.default;
       if (module?.id !== descriptor.id || module.version !== descriptor.version
-        || module.hostContractVersion !== MODULE_HOST_CONTRACT_VERSION || typeof module.mount !== 'function') {
+        || module.hostContractVersion !== descriptor.host_contract_version || typeof module.mount !== 'function') {
         throw new Error('Exports du module incompatibles');
       }
       return module;
@@ -192,9 +320,21 @@
   function startWaiModuleManager() {
     if (moduleRefreshTimer) return;
     void refreshAuthorizedModules();
-    moduleRefreshTimer = window.setInterval(() => void refreshAuthorizedModules(), MODULE_DISCOVERY_REFRESH_MS);
+    void refreshRemoteViewCatalog();
+    void refreshCollectorModule();
+    moduleRefreshTimer = window.setInterval(() => {
+      void refreshAuthorizedModules();
+      void refreshRemoteViewCatalog();
+      void refreshCollectorModule();
+      void revalidateStatsView();
+    }, MODULE_DISCOVERY_REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void refreshAuthorizedModules();
+      if (!document.hidden) {
+        void refreshAuthorizedModules();
+        void refreshRemoteViewCatalog();
+        void refreshCollectorModule();
+        void revalidateStatsView();
+      }
     });
-    window.addEventListener('pagehide', () => deactivateWaiModules(), { once: true });
+    window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); closeStatsView(); }, { once: true });
   }

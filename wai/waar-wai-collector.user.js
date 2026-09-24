@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.29
+// @version      3.0.0-rc.31
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -20,12 +20,11 @@
   'use strict';
 
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
-  const API_URL = 'https://api.waar-tools.fr/v1/ingest';
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.29';
+  const CLIENT_VERSION = '3.0.0-rc.31';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -33,13 +32,10 @@
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
   const STATE_KEY_PREFIX = 'waar-alliance-intel:state:v3';
   const MAX_QUEUE = 4000;
-  const JOURNAL_PAGE_SIZE = 10;
-  const MAX_JOURNAL_PAGES = 100;
-  const REPORT_ACK_VERSION = 1;
   const PANEL_COLLAPSED_KEY = 'waar-alliance-intel:panel-collapsed:v1';
   const EVOLUTION_EXPANDED_KEY = 'waar-alliance-intel:evolution-expanded:v1';
   const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
-  let collecting = false;
+  let collectorRuntime = null;
   let decorating = false;
   let decoratingAttackRows = false;
   let decoratingCombatCards = false;
@@ -54,9 +50,6 @@
   let waiStatus = null;
   let waiLastSuccessAt = null;
   let armyCompositionChart = null;
-  let evolutionCharts = [];
-  let evolutionDetailLoading = false;
-  let statsHiddenSiblings = [];
 
   const norm = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const number = value => {
@@ -223,48 +216,6 @@
     return doc;
   }
 
-  async function fetchJournalFragment(rmOffset, rcOffset) {
-    const params = new URLSearchParams({
-      number: String(JOURNAL_PAGE_SIZE),
-      rmOffset: String(rmOffset),
-      rcOffset: String(rcOffset)
-    });
-    const path = `/journal_de_bord/plus_rm?${params}`;
-    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-    return new DOMParser().parseFromString(await response.text(), 'text/html');
-  }
-
-  function menuValues(doc) {
-    const gold = number(doc.querySelector('#player-gold')?.textContent);
-    const glwaareLink = doc.querySelector('#menu_joueur a[href*="/classement/glwaare/"]');
-    return { or_disponible: gold, glwaare: number(glwaareLink?.textContent) };
-  }
-
-  const WEATHER_IDS = new Map([
-    ['beau temps', 'clear'], ['froid mordant', 'cold'], ['blizzard', 'blizzard'],
-    ['canicule', 'heat'], ['ensoleillé', 'sunny'], ['nuageux', 'cloudy'],
-    ['tempête', 'storm'], ['vents violents', 'wind'],
-    ['pluies éparses', 'rain'], ['pluies diluviennes', 'downpour'],
-    ['orages', 'thunderstorm']
-  ]);
-
-  function weatherId(label) {
-    return WEATHER_IDS.get(norm(label).toLocaleLowerCase('fr-FR')) || null;
-  }
-
-  function parseWeather(doc) {
-    const candidates = [
-      ...doc.querySelectorAll('.cadre_waar blockquote, [data-weather], [data-meteo], [title], [aria-label], img[alt]')
-    ].flatMap(node => [
-      node.getAttribute?.('data-weather'), node.getAttribute?.('data-meteo'),
-      node.getAttribute?.('title'), node.getAttribute?.('aria-label'),
-      node.getAttribute?.('alt'), node.textContent
-    ]);
-    const current = candidates.map(weatherId).find(Boolean) || null;
-    return { current };
-  }
-
   function reportId(card) {
     const dismiss = card.querySelector('[waar-dismiss]')?.getAttribute('waar-dismiss') || '';
     return number(dismiss.match(/\/(\d+)\s*$/)?.[1]);
@@ -357,139 +308,6 @@
     };
   }
 
-  function parseJournal(doc, player) {
-    const events = [];
-    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
-      const event = parseCombat(card, player);
-      if (event) events.push(event);
-    }
-    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rm"]')) {
-      const event = parseSpy(card);
-      if (event) events.push(event);
-    }
-    return events;
-  }
-
-  async function collectJournal(knownIds, backfillComplete, player) {
-    const firstPage = await fetchDocument('/journal_de_bord', player.id);
-    const detected = accountFrom(firstPage);
-    if (detected?.name) player.name = detected.name;
-    const events = parseJournal(firstPage, player);
-    let rmOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
-    let rcOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
-    let exhausted = false;
-
-    // Une fois l'historique rattrapé, une première page entièrement connue
-    // signifie que tous les rapports plus anciens le sont aussi.
-    if (backfillComplete && events.length > 0 && events.every(event => knownIds.has(event.event_id))) {
-      return { events: [], backfillComplete: true };
-    }
-
-    for (let page = 0; page < MAX_JOURNAL_PAGES; page += 1) {
-      const fragment = await fetchJournalFragment(rmOffset, rcOffset);
-      const cardCount = fragment.querySelectorAll('.carte-jdb').length;
-      const pageEvents = parseJournal(fragment, player);
-      events.push(...pageEvents);
-
-      const knownReached = backfillComplete && pageEvents.some(event => knownIds.has(event.event_id));
-      rmOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
-      rcOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
-
-      if (cardCount < JOURNAL_PAGE_SIZE) {
-        exhausted = true;
-        break;
-      }
-      if (knownReached) break;
-    }
-
-    const unique = new Map(events.map(event => [event.event_id, event]));
-    return {
-      events: [...unique.values()].filter(event => !knownIds.has(event.event_id)),
-      backfillComplete: backfillComplete || exhausted
-    };
-  }
-
-  function cardByHeading(doc, heading) {
-    return [...doc.querySelectorAll('.cadre_waar')].find(card =>
-      [...card.querySelectorAll('h2,h5')].some(h => norm(h.textContent).toLowerCase().startsWith(heading.toLowerCase()))
-    );
-  }
-
-  function parseArmyData(doc) {
-    const data = { ...menuValues(doc) };
-    for (const unit of UNITS) {
-      const input = doc.querySelector(`#nb_${unit}`);
-      data[unit] = number(input?.parentElement?.querySelector('h6')?.textContent);
-    }
-    const statCards = [...doc.querySelectorAll('.cadre_waar')];
-    const stat = label => {
-      const card = statCards.find(c => norm(c.querySelector('h5')?.textContent).toLowerCase() === label);
-      return number(card?.querySelector('p')?.textContent);
-    };
-    data.attaque = stat('attaque');
-    data.defense = stat('défense');
-    const moralBar = doc.querySelector('.progress-bar[role="progressbar"]');
-    const moralProgress = number(moralBar?.getAttribute('aria-valuenow'));
-    const moralMinimum = number(moralBar?.getAttribute('aria-valuemin'));
-    const moralRange = number(moralBar?.getAttribute('aria-valuemax'));
-    data.moral_progress = moralProgress;
-    data.moral = moralProgress !== null && moralMinimum !== null && moralRange !== null
-      ? moralMinimum + moralProgress * moralRange / 100
-      : null;
-    data.boosted = Boolean(doc.querySelector('.fond_boost'));
-    if (UNITS.some(unit => data[unit] === null)) throw new Error('Structure de la page Armée non reconnue');
-    return data;
-  }
-
-  function valuesAfterLabels(text, patterns) {
-    const out = {};
-    for (const [key, pattern] of Object.entries(patterns)) {
-      out[key] = number(text.match(pattern)?.[1]);
-    }
-    return out;
-  }
-
-  function parseMineData(doc) {
-    const data = { ...menuValues(doc) };
-    const current = cardByHeading(doc, 'niveau actuel');
-    const next = cardByHeading(doc, 'niveau suivant');
-    const prisoners = cardByHeading(doc, 'nombre de prisonniers');
-    const treatment = cardByHeading(doc, 'traitement des prisonniers');
-    const vault = cardByHeading(doc, 'coffre de protection');
-    const currentText = norm(current?.textContent);
-    const nextText = norm(next?.textContent);
-    const prisonerText = norm(prisoners?.textContent);
-    const treatmentText = norm(treatment?.textContent);
-    const vaultText = norm(vault?.textContent);
-    Object.assign(data,
-      valuesAfterLabels(currentText, {
-        niveau: /Niveau actuel\s*:\s*([\d\s]+)/i,
-        production_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i,
-        taxes: /Taxes\s*:\s*([\d\s]+)/i
-      }),
-      valuesAfterLabels(nextText, {
-        niveau_suivant: /Niveau suivant\s*:\s*([\d\s]+)/i,
-        cout_suivant: /Co(?:u|û)t\s*:\s*([\d\s]+)/i,
-        glwaare_requise: /Glwaare requise\s*:\s*([\d\s]+)/i,
-        production_suivante_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(prisonerText, {
-        prisonniers: /Nombre de prisonniers\s*:\s*([\d\s]+)/i,
-        production_prisonniers_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(treatmentText, {
-        pertes_prisonniers_h: /Perte de prisonniers\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(vaultText, {
-        coffre_contenu: /Contenu du coffre\s*:\s*([\d\s]+)/i,
-        coffre_protection_niveau: /Niveau de protection\s*:\s*([\d\s]+)/i,
-        coffre_or_protege: /(\d[\d\s]*)\s*à\s+l['’]abri/i
-      })
-    );
-    if (data.niveau === null) throw new Error('Structure de la page Mine non reconnue');
-    return data;
-  }
-
   let credentialPromise = null;
   const registrationPromises = new Map();
   const registeredScopes = new Set();
@@ -510,6 +328,7 @@
 
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
     if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
+    if (typeof deactivateCollectorModule === 'function') deactivateCollectorModule();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -826,22 +645,8 @@
   }
 
   async function send(payload) {
-    const token = await authorizedToken();
-    return new Promise((resolve, reject) => {
-      accessRequest({
-        method: 'POST',
-        url: API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        data: JSON.stringify(payload),
-        timeout: 15000,
-        onload: response => {
-          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
-          else reject(new Error(`API Waar: HTTP ${response.status}`));
-        },
-        onerror: () => reject(new Error('API Waar injoignable')),
-        ontimeout: () => reject(new Error('Délai dépassé pour l’API Waar'))
-      }, reject);
-    });
+    if (!collectorRuntime?.send) throw new Error('Module de collecte indisponible : lot conservé');
+    return collectorRuntime.send(payload);
   }
 
   async function requestSimulationBatch(requests, options = {}) {
@@ -2048,34 +1853,6 @@
     });
   }
 
-  function localBucketKey(date, granularity) {
-    const value = date instanceof Date ? date : new Date(date);
-    if (Number.isNaN(value.getTime())) return '';
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: granularity === 'hour' ? '2-digit' : undefined,
-      hourCycle: 'h23',
-    }).formatToParts(value).map(part => [part.type, part.value]));
-    const day = `${parts.year}-${parts.month}-${parts.day}`;
-    return granularity === 'hour' ? `${day}T${parts.hour}:00` : day;
-  }
-
-  function recentCombatBuckets(rows, period = {}) {
-    const granularity = period.granularity === 'hour' ? 'hour' : 'day';
-    const count = Math.max(1, Number(period.bucketCount) || (granularity === 'hour' ? 168 : 14));
-    const step = granularity === 'hour' ? 3600000 : 86400000;
-    const indexed = new Map((Array.isArray(rows) ? rows : []).map(row => [String(row?.bucket || row?.day || ''), row]));
-    const end = new Date();
-    if (granularity === 'hour') end.setMinutes(0, 0, 0);
-    else end.setHours(0, 0, 0, 0);
-    return Array.from({ length: count }, (_, index) => {
-      const date = new Date(end.getTime() - (count - index - 1) * step);
-      const bucket = localBucketKey(date, granularity);
-      const row = indexed.get(bucket) || {};
-      return { bucket, at: date.toISOString(), wins: Number(row.wins || 0), losses: Number(row.losses || 0) };
-    });
-  }
-
   function renderCombatColumns(container, rows) {
     container.replaceChildren();
     const days = recentCombatDays(rows);
@@ -2275,165 +2052,6 @@
         },
       },
     });
-  }
-
-  function destroyEvolutionCharts() {
-    evolutionCharts.forEach(chart => chart?.destroy?.());
-    evolutionCharts = [];
-  }
-
-  function closeStatsView() {
-    destroyEvolutionCharts();
-    document.querySelector('#wai-stats-view')?.remove();
-    statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
-    statsHiddenSiblings = [];
-    document.querySelector('.wai-stats-nav-link')?.classList.remove('active');
-    const nativeActive = document.querySelector('.wai-native-nav-link');
-    nativeActive?.classList.add('active');
-    nativeActive?.classList.remove('wai-native-nav-link');
-  }
-
-  function chartOptions(title) {
-    return {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true } },
-        title: { display: true, text: title, align: 'start', color: chartColor('--text', '#222'), font: { size: 12, weight: '600' } },
-      },
-      scales: {
-        x: { grid: { display: false }, ticks: { maxTicksLimit: 9, color: chartColor('--text-muted', '#777') } },
-        y: { beginAtZero: true, grid: { color: chartColor('--border-color', '#ddd') }, ticks: { color: chartColor('--text-muted', '#777') } },
-      },
-    };
-  }
-
-  function renderEvolutionDetail(detail) {
-    const view = document.querySelector('#wai-stats-view');
-    if (!view) return;
-    view.querySelector('.wai-detail-loading').hidden = true;
-    view.querySelector('.wai-detail-content').hidden = false;
-    view.querySelector('.wai-detail-count').textContent = `${compactNumber(detail.combatEvents?.length || 0)} combats détaillés`;
-    destroyEvolutionCharts();
-    if (typeof window.Chart !== 'function') throw new Error('Chart.js n’est pas disponible');
-    const period = detail.period || { key: '14d', label: '14 jours', bucketCount: 14, granularity: 'day' };
-    const labelFor = row => new Date(row.at).toLocaleString('fr-FR', period.granularity === 'hour'
-      ? { weekday: period.key === '7d' ? 'short' : undefined, hour: '2-digit', minute: '2-digit' }
-      : { day: '2-digit', month: 'short' });
-    const line = (selector, title, rows, datasets) => {
-      const labels = rows.map(labelFor);
-      const options = chartOptions(title);
-      evolutionCharts.push(new window.Chart(view.querySelector(selector), {
-        type: 'line',
-        data: { labels, datasets: datasets.map(dataset => ({ ...dataset, data: rows.map(row => row[dataset.key]), tension: .22, pointRadius: 1.7, borderWidth: 2 })) },
-        options,
-      }));
-    };
-    line('.wai-detail-army', 'Armée brute', detail.army || [], [
-      { key: 'offense', label: 'Offensive', borderColor: chartColor('--principale', '#4c8bc9'), backgroundColor: chartColor('--principale', '#4c8bc9') },
-      { key: 'defense', label: 'Défensive', borderColor: chartColor('--bleu', '#6688b8'), backgroundColor: chartColor('--bleu', '#6688b8') },
-    ]);
-    line('.wai-detail-mining', 'Production minière nette / h', detail.mining || [], [
-      { key: 'net', label: 'Production nette', borderColor: chartColor('--vert', '#85b27f'), backgroundColor: chartColor('--vert', '#85b27f') },
-    ]);
-    const combatRows = recentCombatBuckets(detail.combats || [], period);
-    const combatOptions = chartOptions(`Combats par ${period.granularity === 'hour' ? 'heure' : 'jour'}`);
-    combatOptions.scales.y.suggestedMin = -1;
-    combatOptions.plugins.tooltip = {
-      callbacks: { label: context => `${context.dataset.label} : ${Math.abs(context.parsed.y)}` },
-    };
-    evolutionCharts.push(new window.Chart(view.querySelector('.wai-detail-combats'), {
-      type: 'bar',
-      data: {
-        labels: combatRows.map(labelFor),
-        datasets: [
-          { label: 'Gagnés', data: combatRows.map(row => row.wins), backgroundColor: chartColor('--vert', '#85b27f'), borderRadius: 2 },
-          { label: 'Perdus', data: combatRows.map(row => -row.losses), backgroundColor: chartColor('--rouge', '#c66'), borderRadius: 2 },
-        ],
-      },
-      options: combatOptions,
-    }));
-  }
-
-  async function loadEvolutionDetail(period = '7d') {
-    const view = document.querySelector('#wai-stats-view');
-    if (!view || evolutionDetailLoading) return;
-    evolutionDetailLoading = true;
-    view.querySelector('.wai-detail-loading').hidden = false;
-    view.querySelector('.wai-detail-loading').innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Chargement de l’historique WAI…';
-    view.querySelector('.wai-detail-content').hidden = true;
-    view.querySelectorAll('.wai-range').forEach(button => button.classList.toggle('active', button.dataset.period === period));
-    try {
-      const response = await requestWaiStatus({
-        schema_version: 1,
-        action: 'evolution_detail',
-        period,
-        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        client: { version: CLIENT_VERSION },
-        source_player: sourcePlayer,
-        source_alliance: sourceAlliance,
-      });
-      if (!response?.ok || !response.detail) throw new Error(response?.error || 'Historique indisponible');
-      renderEvolutionDetail(response.detail);
-    } catch (error) {
-      view.querySelector('.wai-detail-loading').textContent = error instanceof Error ? error.message : 'Historique WAI indisponible';
-    } finally {
-      evolutionDetailLoading = false;
-    }
-  }
-
-  function openStatsView() {
-    const existing = document.querySelector('#wai-stats-view');
-    if (existing) {
-      existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-      return;
-    }
-    document.dispatchEvent(new Event('wai:content-view-opening'));
-    const content = document.querySelector('#contenu_connecte');
-    const menu = document.querySelector('#menu_principal');
-    if (!content || !menu) return;
-    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link)');
-    nativeActive?.classList.add('wai-native-nav-link');
-    nativeActive?.classList.remove('active');
-    menu.querySelector('.wai-stats-nav-link')?.classList.add('active');
-
-    const view = document.createElement('section');
-    view.id = 'wai-stats-view';
-    view.className = 'col-12 wai-stats-view';
-    view.setAttribute('aria-label', 'Statistiques Waar Alliance Intelligence');
-    view.innerHTML = `
-      <div class="wai-detail-shell">
-        <div class="wai-detail-header">
-          <span><i class="far fa-chart-bar"></i><strong> Évolution de ${String(sourcePlayer?.name || 'mon compte').replace(/[<>&]/g, '')}</strong></span>
-          <div class="wai-range-group" aria-label="Période">
-            <button type="button" class="wai-range" data-period="24h">24 h</button>
-            <button type="button" class="wai-range" data-period="48h">48 h</button>
-            <button type="button" class="wai-range active" data-period="7d">7 j</button>
-            <button type="button" class="wai-range" data-period="14d">14 j</button>
-            <button type="button" class="wai-range" data-period="28d">28 j</button>
-            <button type="button" class="wai-range" data-period="56d">56 j</button>
-          </div>
-          <button type="button" class="wai-detail-close" aria-label="Revenir à la page Waar"><i class="far fa-arrow-left"></i><span> Retour</span></button>
-        </div>
-        <div class="wai-detail-body">
-          <div class="wai-detail-loading"><i class="fas fa-circle-notch fa-spin"></i> Chargement de l’historique WAI…</div>
-          <div class="wai-detail-content" hidden>
-            <div class="wai-detail-chart"><canvas class="wai-detail-army"></canvas></div>
-            <div class="wai-detail-chart"><canvas class="wai-detail-mining"></canvas></div>
-            <div class="wai-detail-chart wai-detail-chart-combats"><canvas class="wai-detail-combats"></canvas></div>
-            <div class="wai-detail-count"></div>
-          </div>
-        </div>
-      </div>`;
-    statsHiddenSiblings = [...content.children]
-      .filter(element => element !== menu && element.id !== 'menu_joueur')
-      .map(element => ({ element, hidden: element.hidden }));
-    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-    menu.insertAdjacentElement('afterend', view);
-    view.querySelector('.wai-detail-close').addEventListener('click', closeStatsView);
-    view.querySelectorAll('.wai-range').forEach(button => button.addEventListener('click', () => loadEvolutionDetail(button.dataset.period)));
-    loadEvolutionDetail('7d');
   }
 
   function installStatsNavigation() {
@@ -2863,24 +2481,10 @@
       .wai-chart-zero { stroke:color-mix(in srgb,var(--text-muted) 60%,transparent); }
       .wai-chart-empty { padding:.45rem 0; color:var(--text-muted); font-size:.6rem; font-style:italic; }
       .wai-stats-view { padding:0 .75rem .9rem; }
-      .wai-detail-shell { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
-        border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); overflow:hidden; }
-      .wai-detail-header { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; min-height:42px; padding:.42rem .7rem;
-        background:var(--surface-muted); border-bottom:1px solid var(--border-color); color:var(--text); }
-      .wai-detail-header > span:first-child { display:flex; align-items:center; color:var(--text); }
-      .wai-detail-header > span:first-child i { color:var(--principale); }
-      .wai-range-group { display:flex; flex-wrap:wrap; gap:.2rem; margin-left:auto; }
-      .wai-range,.wai-detail-close { border:1px solid var(--border-color); color:var(--text-muted); background:var(--surface); cursor:pointer; }
-      .wai-range { padding:.2rem .48rem; border-radius:999px; font-size:.68rem; font-weight:600; }
-      .wai-range.active,.wai-range:hover { color:#fff; border-color:var(--principale); background:var(--principale); }
-      .wai-detail-close { min-height:28px; padding:.2rem .5rem; border-radius:var(--radius-sm); font-size:.68rem; }
-      .wai-detail-body { padding:.8rem; }
-      .wai-detail-loading { display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:220px; color:var(--text-muted); }
-      .wai-detail-content { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }
-      .wai-detail-chart { position:relative; min-height:230px; padding:.55rem; border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface); }
-      .wai-detail-chart-combats { grid-column:1 / -1; min-height:290px; }
-      .wai-detail-count { grid-column:1 / -1; color:var(--text-muted); font-size:.68rem; text-align:right; }
-      @media (max-width:767.98px) { .wai-detail-content { grid-template-columns:1fr; } .wai-detail-chart-combats { grid-column:auto; } }
+      .wai-stats-failure { color:var(--text); padding:.8rem; border:1px solid var(--border-color);
+        border-radius:var(--radius-md); background:var(--surface); }
+      .wai-stats-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
+        border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); cursor:pointer; }
       .wai-panel-footer { display:flex; flex-direction:column; gap:.12rem; padding:.42rem .78rem; color:var(--text-muted);
         background:var(--surface-muted); border-top:1px solid var(--border-color); font-size:.59rem; line-height:1.25; }
       .wai-panel-footer > span:last-child { opacity:.82; }
@@ -2903,6 +2507,134 @@
   let pendingWaiModule = null;
   let moduleDiscoveryGeneration = 0;
   let moduleRefreshTimer = null;
+  let collectorModule = null;
+  let collectorLoadGeneration = 0;
+
+  function deactivateCollectorModule() {
+    collectorLoadGeneration++;
+    if (collectorModule) {
+      collectorModule.controller.abort();
+      try { collectorModule.cleanup?.(); } catch (_) { console.warn('[WAI collector] Nettoyage incomplet'); }
+      collectorModule = null;
+    }
+    collectorRuntime = null;
+  }
+
+  async function refreshCollectorModule() {
+    const player = accountFrom(document);
+    if (!player || player.id !== sourcePlayer?.id || accessPaused) { deactivateCollectorModule(); return; }
+    let generation = ++collectorLoadGeneration;
+    const controller = new AbortController();
+    const current = () => generation === collectorLoadGeneration && !controller.signal.aborted
+      && accountFrom(document)?.id === player.id && !accessPaused;
+    try {
+      const token = await credentialToken();
+      const catalog = await moduleRequest('?schema=3', token, controller.signal);
+      if (!current()) return;
+      if (catalog.status !== 200) {
+        if ([401, 403, 426].includes(catalog.status)) throw responseAccessError(catalog);
+        throw new Error('Catalogue indisponible');
+      }
+      const discovery = JSON.parse(catalog.responseText);
+      if (!discovery?.ok || discovery.schema_version !== 3 || !Array.isArray(discovery.modules)) {
+        throw new Error('Catalogue incompatible');
+      }
+      const descriptor = discovery.modules.find(item => item?.id === 'wai-collector');
+      if (!descriptor) {
+        deactivateCollectorModule();
+        waiStatus = { connection: { status: 'configuration_error', message: 'Collecte non autorisée pour ce compte.' } };
+        renderWaiPanel(waiStatus);
+        return;
+      }
+      if (descriptor.surface !== 'background' || descriptor.host_contract_version !== 4
+        || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
+        || !/^[a-f0-9]{64}$/.test(descriptor.sha256 ?? '') || descriptor.role !== 'collector') {
+        throw new Error('Descripteur de collecte incompatible');
+      }
+      if (collectorModule?.version === descriptor.version && collectorModule.sha256 === descriptor.sha256
+        && collectorModule.playerId === player.id) return;
+      const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+      if (!current()) return;
+      if (code.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
+        throw new Error('Code de collecte indisponible');
+      }
+      const loaded = await importWaiModule(code.responseText, descriptor, controller.signal);
+      if (!current()) return;
+      deactivateCollectorModule();
+      generation = collectorLoadGeneration;
+      const active = () => !controller.signal.aborted
+        && accountFrom(document)?.id === player.id;
+      const assertActive = () => { if (!active()) throw new DOMException('Collecte annulée', 'AbortError'); };
+      const host = Object.freeze({
+        playerId: player.id, playerName: player.name, signal: controller.signal, maxQueue: MAX_QUEUE,
+        current: active,
+        ready: async () => { if (accessPaused && !await resumeWaiAccess()) throw accessFailure || accessError(); await credentialToken(); },
+        generation: () => accessGeneration,
+        context: () => collectionContext ? { ...collectionContext } : null,
+        loadState: () => { assertActive(); return loadState(player.id); },
+        saveState: state => { assertActive(); return GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state); },
+        loadQueue: () => { assertActive(); return loadQueue(player.id); },
+        enqueue: (events, context) => { assertActive(); return enqueue(events, player.id, context); },
+        flush: (currentPlayer, alliance) => { assertActive(); return flush(currentPlayer, alliance); },
+        refreshStatus: () => { assertActive(); return refreshWaiStatus(); },
+        register: (currentPlayer, alliance) => { assertActive(); return ensureRegistered(currentPlayer, alliance); },
+        retryActivationCleanup: currentPlayer => { assertActive(); return retryActivationCleanup(currentPlayer); },
+        publish: values => {
+          if (!active()) return;
+          if (values.player) sourcePlayer = values.player;
+          if (values.alliance) sourceAlliance = values.alliance;
+          if ('army' in values) sourceArmy = values.army;
+          if ('weather' in values) sourceWeather = values.weather;
+          if ('barracks' in values) sourceBarracks = values.barracks;
+        },
+        allianceChanged: () => {
+          assertActive();
+          accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
+          lastSimulation = null; sourceArmy = null; closeStatsView();
+          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+        },
+        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
+          void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },
+        onError: async error => {
+          if (await needsAutomaticActivation(error)) await startAutomaticActivation();
+          else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
+        },
+        bind: runtime => { if (active()) collectorRuntime = runtime; },
+        unbind: () => { collectorRuntime = null; },
+        request: async (operation, options) => {
+          if (!active() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation) || options?.method !== 'POST') throw accessError();
+          const authorized = await authorizedToken();
+          const response = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal, options);
+          if (!active()) throw accessError();
+          if ([401, 403, 409, 426].includes(response.status)) {
+            const error = responseAccessError(response);
+            if (error.serverCode === 'collection_context_stale') throw Object.assign(error, { code: 'stale_batch' });
+            pauseForAccessError(error);
+            throw error;
+          }
+          if (response.status < 200 || response.status >= 300) throw new Error(`API Waar : HTTP ${response.status}`);
+          return JSON.parse(response.responseText);
+        }
+      });
+      const cleanup = await loaded.mount(host);
+      if (!active()) { cleanup?.(); return; }
+      if (typeof cleanup !== 'function') throw new Error('Nettoyage de collecte manquant');
+      collectorModule = { ...descriptor, playerId: player.id, controller, cleanup };
+    } catch (error) {
+      controller.abort();
+      if (generation !== collectorLoadGeneration || error?.name === 'AbortError') return;
+      if (await needsAutomaticActivation(error)) { await startAutomaticActivation(); return; }
+      if (['auth', 'configuration', 'update'].includes(error?.code)) { pauseForAccessError(error); return; }
+      if (collectorModule) {
+        console.warn('[WAI collector] Revalidation indisponible ; module courant conservé');
+        return;
+      }
+      deactivateCollectorModule();
+      waiStatus = { connection: { status: 'configuration_error', message: 'Module de collecte indisponible. Contributions conservées.' } };
+      renderWaiPanel(waiStatus);
+      console.warn('[WAI collector] Chargement refusé ou indisponible');
+    }
+  }
 
   function deactivateWaiModules() {
     moduleDiscoveryGeneration++;
@@ -2989,7 +2721,7 @@
       if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
       const module = namespace.default;
       if (module?.id !== descriptor.id || module.version !== descriptor.version
-        || module.hostContractVersion !== MODULE_HOST_CONTRACT_VERSION || typeof module.mount !== 'function') {
+        || module.hostContractVersion !== descriptor.host_contract_version || typeof module.mount !== 'function') {
         throw new Error('Exports du module incompatibles');
       }
       return module;
@@ -3093,12 +2825,241 @@
   function startWaiModuleManager() {
     if (moduleRefreshTimer) return;
     void refreshAuthorizedModules();
-    moduleRefreshTimer = window.setInterval(() => void refreshAuthorizedModules(), MODULE_DISCOVERY_REFRESH_MS);
+    void refreshRemoteViewCatalog();
+    void refreshCollectorModule();
+    moduleRefreshTimer = window.setInterval(() => {
+      void refreshAuthorizedModules();
+      void refreshRemoteViewCatalog();
+      void refreshCollectorModule();
+      void revalidateStatsView();
+    }, MODULE_DISCOVERY_REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void refreshAuthorizedModules();
+      if (!document.hidden) {
+        void refreshAuthorizedModules();
+        void refreshRemoteViewCatalog();
+        void refreshCollectorModule();
+        void revalidateStatsView();
+      }
     });
-    window.addEventListener('pagehide', () => deactivateWaiModules(), { once: true });
+    window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); closeStatsView(); }, { once: true });
   }
+
+  // Discovery advertises first-party menu modules; executable code stays lazy.
+  let statsViewController = null;
+  let statsViewCleanup = null;
+  let statsViewDescriptor = null;
+  let statsViewGeneration = 0;
+  let statsHiddenSiblings = [];
+  let remoteCatalogGeneration = 0;
+
+  function closeStatsView() {
+    statsViewGeneration++;
+    statsViewController?.abort();
+    statsViewController = null;
+    try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+    statsViewCleanup = null;
+    statsViewDescriptor = null;
+    document.querySelector('#wai-stats-view')?.remove();
+    statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
+    statsHiddenSiblings = [];
+    document.querySelectorAll('.wai-stats-nav-link,.wai-dynamic-nav-link')
+      .forEach(link => link.classList.remove('active'));
+    const nativeActive = document.querySelector('.wai-native-nav-link');
+    nativeActive?.classList.add('active');
+    nativeActive?.classList.remove('wai-native-nav-link');
+  }
+
+  function showStatsFailure(root, message) {
+    const moduleId = root.dataset.waiModule;
+    root.replaceChildren();
+    const notice = document.createElement('p');
+    notice.className = 'wai-stats-failure';
+    notice.setAttribute('role', 'alert');
+    notice.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'Réessayer';
+    retry.addEventListener('click', () => { closeStatsView(); void openRemoteView(moduleId); });
+    const back = document.createElement('button');
+    back.type = 'button'; back.textContent = 'Retour'; back.addEventListener('click', closeStatsView);
+    root.append(notice, retry, back);
+  }
+
+  function viewDescriptors(discovery) {
+    if (!discovery?.ok || discovery.schema_version !== 3 || discovery.host_contract_version !== 3
+      || !Array.isArray(discovery.modules) || discovery.modules.length > 8
+      || new Set(discovery.modules.map(item => item?.id)).size !== discovery.modules.length) {
+      throw new Error('Catalogue de modules incompatible');
+    }
+    const views = discovery.modules.filter(item => item?.surface === 'menu');
+    for (const descriptor of views) {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor.id ?? '')
+        || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
+        || descriptor.host_contract_version !== 3
+        || !/^[a-f0-9]{64}$/.test(descriptor.sha256 ?? '')
+        || typeof descriptor.role !== 'string' || descriptor.role.length > 64
+        || typeof descriptor.label !== 'string' || !descriptor.label.trim()
+        || descriptor.label.length > 32) throw new Error('Descripteur de vue incompatible');
+    }
+    return views;
+  }
+
+  async function requestViewDescriptors(token, signal) {
+    const response = await moduleRequest('?schema=3', token, signal);
+    if (response.status !== 200) throw new Error(`Catalogue de modules : HTTP ${response.status}`);
+    return viewDescriptors(JSON.parse(response.responseText));
+  }
+
+  function showRemoteViewNavigation(descriptors) {
+    const menu = document.querySelector('#menu_principal');
+    if (!menu) return;
+    menu.querySelectorAll('.wai-dynamic-nav-item').forEach(item => item.remove());
+    for (const descriptor of descriptors) {
+      if (descriptor.id === 'wai-stats') continue; // The original Stats entry also opens from panel charts.
+      const item = document.createElement('li');
+      item.className = 'nav-item dropdown wai-dynamic-nav-item';
+      const link = document.createElement('a');
+      link.className = 'nav-link wai-dynamic-nav-link';
+      link.href = `#${descriptor.id}`;
+      link.dataset.waiModuleId = descriptor.id;
+      link.textContent = descriptor.label;
+      if (document.querySelector('#wai-stats-view')?.dataset.waiModule === descriptor.id) link.classList.add('active');
+      link.addEventListener('click', event => { event.preventDefault(); void openRemoteView(descriptor.id); });
+      item.append(link); menu.append(item);
+    }
+  }
+
+  async function refreshRemoteViewCatalog() {
+    if (!sessionIdentityValid()) return;
+    const generation = ++remoteCatalogGeneration;
+    const controller = new AbortController();
+    try {
+      const token = await credentialToken();
+      const descriptors = await requestViewDescriptors(token, controller.signal);
+      if (generation === remoteCatalogGeneration && accountFrom(document)?.id === sourcePlayer?.id) {
+        showRemoteViewNavigation(descriptors);
+      }
+    } catch (_) {
+      // Optional navigation cannot interrupt collection or activation.
+      if (generation === remoteCatalogGeneration) showRemoteViewNavigation([]);
+    }
+  }
+
+  async function revalidateStatsView() {
+    if (!statsViewDescriptor || !statsViewController || statsViewController.signal.aborted) return;
+    const controller = statsViewController;
+    try {
+      if (accountFrom(document)?.id !== sourcePlayer?.id) throw new Error('Compte changé');
+      const token = await credentialToken();
+      const descriptor = (await requestViewDescriptors(token, controller.signal))
+        .find(item => item.id === statsViewDescriptor.id);
+      if (controller !== statsViewController) return;
+      if (!descriptor || descriptor.sha256 !== statsViewDescriptor.sha256 || descriptor.version !== statsViewDescriptor.version) {
+        throw new Error('Ce module a changé ; rouvrez la vue pour charger sa nouvelle version.');
+      }
+    } catch (error) {
+      if (controller !== statsViewController || error?.name === 'AbortError') return;
+      controller.abort();
+      try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      statsViewCleanup = null; statsViewDescriptor = null;
+      const root = document.querySelector('#wai-stats-view');
+      if (root) showStatsFailure(root, error?.message || 'Statistiques momentanément indisponibles.');
+    }
+  }
+
+  async function openRemoteView(moduleId) {
+    const existing = document.querySelector('#wai-stats-view');
+    if (existing?.dataset.waiModule === moduleId) {
+      existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
+    }
+    if (existing) closeStatsView();
+    const content = document.querySelector('#contenu_connecte');
+    const menu = document.querySelector('#menu_principal');
+    if (!content || !menu || !sessionIdentityValid()) return;
+    document.dispatchEvent(new Event('wai:content-view-opening'));
+    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
+    nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
+    const link = moduleId === 'wai-stats' ? menu.querySelector('.wai-stats-nav-link')
+      : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
+    link?.classList.add('active');
+    const root = document.createElement('section');
+    root.id = 'wai-stats-view'; root.className = 'col-12 wai-stats-view';
+    root.dataset.waiModule = moduleId;
+    root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
+    root.textContent = 'Chargement du module WAI…';
+    statsHiddenSiblings = [...content.children]
+      .filter(element => element !== menu && element.id !== 'menu_joueur')
+      .map(element => ({ element, hidden: element.hidden }));
+    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+    menu.insertAdjacentElement('afterend', root);
+    const generation = ++statsViewGeneration;
+    const controller = new AbortController();
+    statsViewController = controller;
+    const { signal } = controller;
+    const current = () => !signal.aborted && generation === statsViewGeneration
+      && accountFrom(document)?.id === sourcePlayer?.id;
+    try {
+      const token = await credentialToken();
+      if (!current()) return;
+      const descriptor = (await requestViewDescriptors(token, signal)).find(item => item.id === moduleId);
+      if (!descriptor) throw new Error('Module non autorisé ou indisponible');
+      if (!current()) return;
+      const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
+      if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
+      if (!/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(response.responseHeaders ?? '')) {
+        throw new Error('Type de module invalide');
+      }
+      const loaded = await importWaiModule(response.responseText, descriptor, signal);
+      if (!current()) return;
+      const host = {
+        contractVersion: 3, root, signal, playerName: sourcePlayer?.name || '',
+        close: closeStatsView,
+        request: async (operation, options = {}) => {
+          if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
+            || !options || typeof options !== 'object'
+            || !['GET', 'POST'].includes(options.method ?? 'GET')) throw new Error('Requête de module invalide');
+          const query = new URLSearchParams();
+          for (const [key, value] of Object.entries(options.query ?? {})) {
+            if (!/^[a-z][a-z0-9_]{0,31}$/.test(key) || !['string', 'number', 'boolean'].includes(typeof value)) {
+              throw new Error('Paramètre de module invalide');
+            }
+            query.set(key, String(value));
+          }
+          const response = await moduleRequest(`/${descriptor.id}/api/${operation}${query.size ? `?${query}` : ''}`,
+            token, signal, { method: options.method ?? 'GET', body: options.body });
+          if (!current()) throw new DOMException('Vue annulée', 'AbortError');
+          let payload;
+          try { payload = JSON.parse(response.responseText); } catch { throw new Error('Réponse de module invalide'); }
+          if (response.status < 200 || response.status >= 300 || !payload?.ok) {
+            throw new Error(payload?.error?.message || `Module indisponible : HTTP ${response.status}`);
+          }
+          return payload;
+        },
+        ...(moduleId === 'wai-stats' ? { requestDetail: async period => {
+          if (!current()) throw new DOMException('Vue annulée', 'AbortError');
+          if (!['24h', '48h', '7d', '14d', '28d', '56d'].includes(period)) throw new Error('Période invalide');
+          const response = await requestWaiStatus({
+            schema_version: 1, action: 'evolution_detail', period,
+            time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+            client: { version: CLIENT_VERSION }, source_player: sourcePlayer, source_alliance: sourceAlliance,
+          });
+          if (!current()) throw new DOMException('Vue annulée', 'AbortError');
+          if (!response?.ok || !response.detail) throw new Error(response?.error || 'Historique indisponible');
+          return response.detail;
+        } } : {}),
+      };
+      const cleanup = await loaded.mount(Object.freeze(host));
+      if (typeof cleanup !== 'function') throw new Error('Nettoyage de module manquant');
+      if (!current()) { cleanup(); return; }
+      statsViewCleanup = cleanup;
+      statsViewDescriptor = descriptor;
+    } catch (error) {
+      if (!current() || error?.name === 'AbortError') return;
+      controller.abort();
+      showStatsFailure(root, error instanceof Error ? error.message : 'Statistiques indisponibles');
+    }
+  }
+
+  function openStatsView() { return openRemoteView('wai-stats'); }
 
   async function flush(player, alliance) {
     await queueLock(player.id, async () => {
@@ -3158,135 +3119,21 @@
     });
   }
 
-  async function collect() {
-    if (collecting) return;
-    collecting = true;
-    try {
-      const current = accountFrom(document);
-      if (!current) return;
-      if (current.id !== sourcePlayer?.id) {
-        reloadWaiAccess('Compte changé : rechargement de WAI');
-        return;
-      }
-      if (accessPaused && !await resumeWaiAccess()) return;
-      if (!sessionIdentityValid()) return;
-      await credentialToken();
-      await resolvePlayerName(current);
-      const state = await loadState(current.id);
-      if (state.reportAckVersion !== REPORT_ACK_VERSION) {
-        state.reportAckVersion = REPORT_ACK_VERSION;
-        state.reportAcks = {};
-        state.seenReports = [];
-        state.journalBackfillComplete = false;
-      }
-      const allianceDoc = await fetchDocument('/alliance', current.id);
-      const previousAllianceKey = sourceAlliance?.key;
-      sourceAlliance = allianceFrom(allianceDoc, current);
-      sourceBarracks = allianceBarracksFrom(allianceDoc);
-      if (sourceAlliance.name) {
-        try {
-          const rankingDoc = await fetchDocument('/classement/alliances', current.id);
-          sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
-        } catch (error) {
-          const cached = state.lastAlliance;
-          if (cached?.id && norm(cached.name).toLocaleLowerCase('fr-FR') === norm(sourceAlliance.name).toLocaleLowerCase('fr-FR')) {
-            sourceAlliance = cached;
-          } else {
-            throw error;
-          }
-        }
-        if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
-      }
-      if (!sourceBarracks && state.lastAlliance?.key === sourceAlliance.key && state.lastBarracks?.source === 'alliance') {
-        sourceBarracks = state.lastBarracks;
-      }
-      state.lastAlliance = sourceAlliance;
-      if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
-        accessGeneration++;
-        registeredScopes.clear();
-        registrationExpires.clear();
-        lastSimulation = null;
-        sourceArmy = null;
-        closeStatsView();
-        document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
-      }
-      await ensureRegistered(current, sourceAlliance);
-      startWaiModuleManager();
-      await retryActivationCleanup(current);
-      const context = { ...collectionContext };
-      const generation = accessGeneration;
-      if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
-        await flush(current, sourceAlliance);
-        await refreshWaiStatus();
-        return;
-      }
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      sourceArmy = state.lastArmyData;
-      const [journalResult, army, mine, weather] = await Promise.all([
-        collectJournal(new Set(state.seenReports), state.journalBackfillComplete, current),
-        fetchDocument('/armee', current.id),
-        fetchDocument('/mine', current.id),
-        fetchDocument('/meteo', current.id).catch(() => null)
-      ]);
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      const events = journalResult.events;
-      if (generation !== accessGeneration) return;
-      state.journalBackfillComplete = journalResult.backfillComplete;
-      const armyData = parseArmyData(army);
-      sourceArmy = armyData;
-      if (!sourceBarracks && !sourceAlliance.id) {
-        sourceBarracks = { level: null, multiplier: 1, percent: 0, source: 'solo' };
-      }
-      if (sourceBarracks) state.lastBarracks = sourceBarracks;
-      armyData.barracks_level = sourceBarracks?.level ?? null;
-      armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
-      const pageWeather = parseWeather(document);
-      const observedWeather = pageWeather.current ? pageWeather : weather ? parseWeather(weather) : null;
-      sourceWeather = observedWeather?.current ? observedWeather : state.lastWeather || null;
-      if (sourceWeather?.current) state.lastWeather = sourceWeather;
-      state.lastArmyData = armyData;
-      const armyFingerprint = simpleHash(armyData);
-      if (armyFingerprint !== state.lastArmy) {
-        events.push({ kind: 'army', event_id: `army:${Date.now()}:${armyFingerprint}`, observed_at: now(), data: armyData });
-        state.lastArmy = armyFingerprint;
-      }
-      const mineData = parseMineData(mine);
-      const mineFingerprint = simpleHash(mineData);
-      if (mineFingerprint !== state.lastMine) {
-        events.push({ kind: 'mine', event_id: `mine:${Date.now()}:${mineFingerprint}`, observed_at: now(), data: mineData });
-        state.lastMine = mineFingerprint;
-      }
-      await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
-      await enqueue(events, current.id, context);
-      await flush(current, sourceAlliance);
-      await refreshWaiStatus();
-    } catch (error) {
-      if (await needsAutomaticActivation(error)) {
-        await startAutomaticActivation();
-      } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
-    } finally {
-      collecting = false;
-    }
-  }
-
   sourcePlayer = accountFrom(document);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
-  if (!await resumePendingActivation()) await collect();
-  if (sessionIdentityValid()) {
-    renderArmyComposition();
-    await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateAttackPage(true);
-    await decorateCombatCards(true);
-    await decorateProfilePage(true);
+  if (!await resumePendingActivation()) {
+    try { await credentialToken(); startWaiModuleManager(); }
+    catch (error) { if (await needsAutomaticActivation(error)) await startAutomaticActivation(); }
   }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
-    await collect();
+    if (accessPaused) {
+      if (await resumeWaiAccess()) void refreshCollectorModule();
+      return;
+    }
+    await collectorRuntime?.tick();
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
