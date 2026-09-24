@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.0', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.1', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -49,14 +49,16 @@ const module = Object.freeze({
       .wai-admin-row .wai-admin-restore{color:var(--vert);border-color:color-mix(in srgb,var(--vert) 45%,var(--border-color))}
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
-      .wai-admin-overview-card{min-width:0;padding:.7rem;border-radius:11px;background:#151d29;color:#f4f7fb;box-shadow:0 10px 20px rgba(16,24,40,.14)}
+      .wai-admin-overview-card{min-width:0;padding:.7rem;border:1px solid #32443d;border-radius:11px;background:#1c2220;color:#b5f7ca;box-shadow:0 10px 20px rgba(16,24,40,.14)}
       .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:.1rem .15rem .5rem}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
-      .wai-admin-overview-card .wai-admin-chart-open{padding:.45rem;border:0;background:#f7f9fc;color:#273244}
-      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:2.25rem;color:#4a5a6c}
+      .wai-admin-overview-card .wai-admin-chart-open{padding:.45rem;border:1px solid #34483d;background:#111916;color:#91e9af}
+      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-color:#74dc9b}
+      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:2.25rem;color:#91e9af}
       .wai-admin-chart-key span::before{width:.8rem;height:2px;vertical-align:middle;background:var(--series-color)!important}
       .wai-admin-overview-card .wai-admin-chart{height:72px}
+      .wai-admin-overview-card .wai-admin-chart-grid{stroke:#304338;stroke-width:1;vector-effect:non-scaling-stroke}
       .wai-admin-content{max-height:none;overflow:visible}
       .wai-admin-dashboard{min-width:0}
       .wai-admin-chart-detail{padding:.3rem 0 .5rem}
@@ -75,7 +77,7 @@ const module = Object.freeze({
     function chart(rows,series,label,compact=false,onOpen=null){
       const box=el('div','wai-admin-dashboard'),surface=compact?el('button','wai-admin-chart-open'):box;
       const key=el('div','wai-admin-chart-key');
-      for(const item of series){const legend=el('span','',item.label);legend.style.setProperty('--series-color',item.color);key.append(legend);}
+      for(const item of series){const legend=el('span','',item.label);legend.style.setProperty('--series-color',compact?(item.compactColor??item.color):item.color);key.append(legend);}
       if(compact){surface.type='button';surface.setAttribute('aria-label',`${label} : ouvrir les statistiques détaillées`);surface.onclick=onOpen;}
       surface.append(key);
       if(!rows.length){surface.append(el('p','wai-admin-secondary','Aucune donnée pour cette période.'));if(compact)box.append(surface);return box;}
@@ -87,6 +89,20 @@ const module = Object.freeze({
       const x=index=>(compact?8:40)+index*(compact?584:536)/Math.max(1,rows.length-1);
       const y=(value,maximum)=> (compact?80:138)-(Number(value)||0)/maximum*(compact?70:115);
       const lineElement=(x1,x2,y1,y2)=>{const line=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [name,value] of Object.entries({x1,x2,y1,y2}))line.setAttribute(name,String(value));line.setAttribute('class','wai-admin-chart-axis');svg.append(line);};
+      if(compact){
+        for(const fraction of [.25,.5,.75]){
+          const grid=document.createElementNS('http://www.w3.org/2000/svg','line');
+          grid.setAttribute('class','wai-admin-chart-grid');
+          grid.setAttribute('x1',String(8+584*fraction));grid.setAttribute('x2',String(8+584*fraction));
+          grid.setAttribute('y1','10');grid.setAttribute('y2','80');svg.append(grid);
+        }
+        for(const position of [27.5,45,62.5]){
+          const grid=document.createElementNS('http://www.w3.org/2000/svg','line');
+          grid.setAttribute('class','wai-admin-chart-grid');
+          grid.setAttribute('x1','8');grid.setAttribute('x2','592');
+          grid.setAttribute('y1',String(position));grid.setAttribute('y2',String(position));svg.append(grid);
+        }
+      }
       if(!compact){
         for(const value of [0,peak/2,peak]){
           const position=y(value,peak);lineElement(40,576,position,position);
@@ -95,9 +111,24 @@ const module = Object.freeze({
       }
       for(const item of series){
         const maximum=compact?Math.max(1,...rows.map(row=>Number(row[item.key])||0)):peak;
-        const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+        const line=document.createElementNS('http://www.w3.org/2000/svg',compact?'path':'polyline');
         line.setAttribute('class','wai-admin-chart-line');line.setAttribute('stroke',item.color);
-        line.setAttribute('points',rows.map((row,index)=>`${x(index).toFixed(1)},${y(row[item.key],maximum).toFixed(1)}`).join(' '));svg.append(line);
+        const points=rows.map((row,index)=>[x(index),y(row[item.key],maximum)]);
+        if(compact){
+          line.setAttribute('stroke',item.compactColor??item.color);
+          const path=[`M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`];
+          for(let index=1;index<points.length-1;index++){
+            const previous=points[index-1],current=points[index],next=points[index+1];
+            const before=Math.min(4,Math.hypot(current[0]-previous[0],current[1]-previous[1])/4);
+            const after=Math.min(4,Math.hypot(next[0]-current[0],next[1]-current[1])/4);
+            const toward=(from,to,distance)=>{const length=Math.hypot(to[0]-from[0],to[1]-from[1])||1;return [(from[0]+(to[0]-from[0])*distance/length).toFixed(1),(from[1]+(to[1]-from[1])*distance/length).toFixed(1)];};
+            const entry=toward(current,previous,before),exit=toward(current,next,after);
+            path.push(`L ${entry.join(' ')} Q ${current[0].toFixed(1)} ${current[1].toFixed(1)} ${exit.join(' ')}`);
+          }
+          path.push(`L ${points.at(-1).map(value=>value.toFixed(1)).join(' ')}`);
+          line.setAttribute('d',path.join(' '));
+        }else line.setAttribute('points',points.map(point=>point.map(value=>value.toFixed(1)).join(',')).join(' '));
+        svg.append(line);
         if(!compact)for(const [index,row] of rows.entries()){
           const hit=document.createElementNS('http://www.w3.org/2000/svg','circle');
           hit.setAttribute('class','wai-admin-chart-hit');hit.setAttribute('cx',String(x(index)));
@@ -117,17 +148,17 @@ const module = Object.freeze({
       content.replaceChildren();pager.replaceChildren();const box=el('div','wai-admin-dashboard');
       const definitions=[
         {id:'traffic',title:'Hits API',rows:data.traffic,description:'Requêtes métier · les erreurs incluent les authentifications refusées.',series:[
-          {key:'total',label:'Total',color:'#17212d'},
-          {key:'in',label:'In',color:'var(--vert)'},
-          {key:'out',label:'Out',color:'var(--bleu, #4b85d1)'},
-          {key:'errors',label:'Erreurs',color:'var(--rouge)'}]},
+          {key:'total',label:'Total',color:'#17212d',compactColor:'#dce9e2'},
+          {key:'in',label:'In',color:'var(--vert)',compactColor:'#50dc85'},
+          {key:'out',label:'Out',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
+          {key:'errors',label:'Erreurs',color:'var(--rouge)',compactColor:'#ff737b'}]},
         {id:'ingestions',title:'Ingestions',rows:data.daily,description:'Événements acceptés · snapshots d’armée et de mine réunis.',series:[
-          {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)'},
-          {key:'combat',label:'Combat',color:'var(--rouge)'},
-          {key:'snapshots',label:'Snapshots',color:'var(--vert)'}]},
+          {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
+          {key:'combat',label:'Combat',color:'var(--rouge)',compactColor:'#ff737b'},
+          {key:'snapshots',label:'Snapshots',color:'var(--vert)',compactColor:'#50dc85'}]},
         {id:'served',title:'Trames servies',rows:data.served,description:'Réponses réussies · simulations et ouvertures des Stats détaillées.',series:[
-          {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)'},
-          {key:'stats',label:'Stats',color:'var(--vert)'}]}
+          {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
+          {key:'stats',label:'Stats',color:'var(--vert)',compactColor:'#50dc85'}]}
       ];
       if(state.chartDetail){
         const selected=definitions.find(item=>item.id===state.chartDetail)??definitions[0];
