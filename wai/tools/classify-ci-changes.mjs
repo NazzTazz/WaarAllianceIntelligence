@@ -55,6 +55,7 @@ const rules = Object.freeze({
       'wai/test/manual-credentials.test.mjs',
       'wai/test/module-manager.test.mjs',
       'wai/test/collector-loader.test.mjs',
+      'wai/test/collector-runtime.test.mjs',
     ),
     rootPackage,
     simulatorContract,
