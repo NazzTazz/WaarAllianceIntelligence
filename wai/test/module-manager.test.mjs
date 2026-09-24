@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.5.4', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.5.5', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -109,8 +109,14 @@ test('admin dashboard charts reports and opens player activity', async () => {
     const lines = [...window.document.querySelectorAll('.wai-admin-chart path.wai-admin-chart-line')];
     assert.equal(lines.length, 9);
     assert.ok(lines.every(line => line.getAttribute('d').includes(' Q ')));
-    assert.equal(window.document.querySelectorAll('.wai-admin-chart-grid').length, 18);
-    assert.equal(window.document.querySelectorAll('.wai-admin-chart circle,.wai-admin-chart text').length, 0);
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart-grid').length, 0);
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart circle,.wai-admin-chart text,.wai-admin-chart line').length, 0);
+    const errorArea = window.document.querySelector('.wai-admin-chart-error-area');
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart-error-area').length, 1);
+    assert.equal(errorArea.parentElement.firstElementChild, errorArea, 'the red area stays behind every line');
+    assert.equal(errorArea.nextElementSibling.getAttribute('stroke'), '#c33b4b', 'the red line stays behind the other lines');
+    assert.match(errorArea.getAttribute('d'), / Z$/);
+    assert.equal(window.document.querySelector('.wai-admin-chart-key span').style.getPropertyValue('--series-color'), '#17212d');
     window.document.querySelector('.wai-admin-chart-open').click();await tick();
     assert.equal(window.document.querySelectorAll('.wai-admin-chart line').length, 3);
     assert.equal(window.document.querySelectorAll('.wai-admin-chart text').length, 6);
@@ -190,7 +196,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.5.4/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.5.5/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);

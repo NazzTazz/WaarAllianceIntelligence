@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.4', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.5', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -54,12 +54,13 @@ const module = Object.freeze({
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
       .wai-admin-card-heading.wai-admin-recent-error strong{color:var(--rouge,#c03648)}
-      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-top:1px solid #34483d;border-radius:0;background:#111916;color:#91e9af}
-      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-top-color:#74dc9b}
-      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem;color:#91e9af}
+      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-top:1px solid var(--border-color);border-radius:0;background:#fff;color:var(--text)}
+      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-top-color:var(--principale)}
+      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem}
+      .wai-admin-overview-card .wai-admin-chart-key span{color:var(--series-color)}
       .wai-admin-chart-key span::before{width:.8rem;height:2px;vertical-align:middle;background:var(--series-color)!important}
       .wai-admin-overview-card .wai-admin-chart{display:block;height:72px;border-radius:0}
-      .wai-admin-overview-card .wai-admin-chart-grid{stroke:#304338;stroke-width:1;vector-effect:non-scaling-stroke}
+      .wai-admin-chart-error-area{fill:#c33b4b;fill-opacity:.16;stroke:none;pointer-events:none}
       .wai-admin-content{max-height:none;overflow:visible}
       .wai-admin-dashboard{min-width:0}
       .wai-admin-chart-detail{padding:.3rem 0 .5rem}
@@ -90,18 +91,28 @@ const module = Object.freeze({
       const x=index=>(compact?8:40)+index*(compact?584:536)/Math.max(1,rows.length-1);
       const y=(value,maximum)=> (compact?80:138)-(Number(value)||0)/maximum*(compact?70:115);
       const lineElement=(x1,x2,y1,y2)=>{const line=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [name,value] of Object.entries({x1,x2,y1,y2}))line.setAttribute(name,String(value));line.setAttribute('class','wai-admin-chart-axis');svg.append(line);};
-      if(compact){
-        for(const fraction of [.25,.5,.75]){
-          const grid=document.createElementNS('http://www.w3.org/2000/svg','line');
-          grid.setAttribute('class','wai-admin-chart-grid');
-          grid.setAttribute('x1',String(8+584*fraction));grid.setAttribute('x2',String(8+584*fraction));
-          grid.setAttribute('y1','10');grid.setAttribute('y2','80');svg.append(grid);
+      const compactPath=points=>{
+        const path=[`M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`];
+        for(let index=1;index<points.length-1;index++){
+          const previous=points[index-1],current=points[index],next=points[index+1];
+          const before=Math.min(4,Math.hypot(current[0]-previous[0],current[1]-previous[1])/4);
+          const after=Math.min(4,Math.hypot(next[0]-current[0],next[1]-current[1])/4);
+          const toward=(from,to,distance)=>{const length=Math.hypot(to[0]-from[0],to[1]-from[1])||1;return [(from[0]+(to[0]-from[0])*distance/length).toFixed(1),(from[1]+(to[1]-from[1])*distance/length).toFixed(1)];};
+          const entry=toward(current,previous,before),exit=toward(current,next,after);
+          path.push(`L ${entry.join(' ')} Q ${current[0].toFixed(1)} ${current[1].toFixed(1)} ${exit.join(' ')}`);
         }
-        for(const position of [27.5,45,62.5]){
-          const grid=document.createElementNS('http://www.w3.org/2000/svg','line');
-          grid.setAttribute('class','wai-admin-chart-grid');
-          grid.setAttribute('x1','8');grid.setAttribute('x2','592');
-          grid.setAttribute('y1',String(position));grid.setAttribute('y2',String(position));svg.append(grid);
+        path.push(`L ${points.at(-1).map(value=>value.toFixed(1)).join(' ')}`);
+        return path.join(' ');
+      };
+      if(compact){
+        const errors=series.find(item=>item.key==='errors');
+        if(errors&&rows.some(row=>Number(row.errors)>0)){
+          const maximum=Math.max(1,...rows.map(row=>Number(row.errors)||0));
+          const points=rows.map((row,index)=>[x(index),y(row.errors,maximum)]);
+          const area=document.createElementNS('http://www.w3.org/2000/svg','path');
+          area.setAttribute('class','wai-admin-chart-error-area');
+          area.setAttribute('d',`${compactPath(points)} L ${x(rows.length-1).toFixed(1)} 80 L ${x(0).toFixed(1)} 80 Z`);
+          svg.append(area);
         }
       }
       if(!compact){
@@ -110,24 +121,15 @@ const module = Object.freeze({
           const tick=document.createElementNS('http://www.w3.org/2000/svg','text');tick.setAttribute('class','wai-admin-chart-tick');tick.setAttribute('x','35');tick.setAttribute('y',String(position+3));tick.setAttribute('text-anchor','end');tick.textContent=String(Number(value.toFixed(1)));svg.append(tick);
         }
       }
-      for(const item of series){
+      const drawSeries=compact?[...series.filter(item=>item.key==='errors'),...series.filter(item=>item.key!=='errors')]:series;
+      for(const item of drawSeries){
         const maximum=compact?Math.max(1,...rows.map(row=>Number(row[item.key])||0)):peak;
         const line=document.createElementNS('http://www.w3.org/2000/svg',compact?'path':'polyline');
         line.setAttribute('class','wai-admin-chart-line');line.setAttribute('stroke',item.color);
         const points=rows.map((row,index)=>[x(index),y(row[item.key],maximum)]);
         if(compact){
           line.setAttribute('stroke',item.compactColor??item.color);
-          const path=[`M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`];
-          for(let index=1;index<points.length-1;index++){
-            const previous=points[index-1],current=points[index],next=points[index+1];
-            const before=Math.min(4,Math.hypot(current[0]-previous[0],current[1]-previous[1])/4);
-            const after=Math.min(4,Math.hypot(next[0]-current[0],next[1]-current[1])/4);
-            const toward=(from,to,distance)=>{const length=Math.hypot(to[0]-from[0],to[1]-from[1])||1;return [(from[0]+(to[0]-from[0])*distance/length).toFixed(1),(from[1]+(to[1]-from[1])*distance/length).toFixed(1)];};
-            const entry=toward(current,previous,before),exit=toward(current,next,after);
-            path.push(`L ${entry.join(' ')} Q ${current[0].toFixed(1)} ${current[1].toFixed(1)} ${exit.join(' ')}`);
-          }
-          path.push(`L ${points.at(-1).map(value=>value.toFixed(1)).join(' ')}`);
-          line.setAttribute('d',path.join(' '));
+          line.setAttribute('d',compactPath(points));
         }else line.setAttribute('points',points.map(point=>point.map(value=>value.toFixed(1)).join(',')).join(' '));
         svg.append(line);
         if(!compact)for(const [index,row] of rows.entries()){
@@ -149,17 +151,17 @@ const module = Object.freeze({
       content.replaceChildren();pager.replaceChildren();const box=el('div','wai-admin-dashboard');
       const definitions=[
         {id:'traffic',title:'Hits API',rows:data.traffic,compactRows:data.activity.traffic,description:'Comptes par jour · les erreurs incluent les authentifications refusées.',series:[
-          {key:'total',label:'Total',color:'#17212d',compactColor:'#dce9e2'},
-          {key:'in',label:'In',color:'var(--vert)',compactColor:'#50dc85'},
-          {key:'out',label:'Out',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
-          {key:'errors',label:'Erreurs',color:'var(--rouge)',compactColor:'#ff737b'}]},
+          {key:'total',label:'Total',color:'#17212d',compactColor:'#17212d'},
+          {key:'in',label:'In',color:'var(--vert)',compactColor:'#2e8b57'},
+          {key:'out',label:'Out',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
+          {key:'errors',label:'Erreurs',color:'var(--rouge)',compactColor:'#c33b4b'}]},
         {id:'ingestions',title:'Ingestions',rows:data.daily,compactRows:data.activity.ingestions,description:'Comptes par jour · événements acceptés, snapshots d’armée et de mine réunis.',series:[
-          {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
-          {key:'combat',label:'Combat',color:'var(--rouge)',compactColor:'#ff737b'},
-          {key:'snapshots',label:'Snapshots',color:'var(--vert)',compactColor:'#50dc85'}]},
+          {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
+          {key:'combat',label:'Combat',color:'var(--rouge)',compactColor:'#c33b4b'},
+          {key:'snapshots',label:'Snapshots',color:'var(--vert)',compactColor:'#2e8b57'}]},
         {id:'served',title:'Trames servies',rows:data.served,compactRows:data.activity.served,description:'Comptes par jour · simulations et ouvertures des Stats détaillées réussies.',series:[
-          {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
-          {key:'stats',label:'Stats',color:'var(--vert)',compactColor:'#50dc85'}]}
+          {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
+          {key:'stats',label:'Stats',color:'var(--vert)',compactColor:'#2e8b57'}]}
       ];
       if(state.chartDetail){
         const selected=definitions.find(item=>item.id===state.chartDetail)??definitions[0];
