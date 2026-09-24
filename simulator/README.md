@@ -5,7 +5,7 @@ modèle de combat.
 
 | Chemin | Statut | Rôle |
 |---|---|---|
-| `waar-sim/` | public | interface TypeScript déployée sur Vercel |
+| `waar-sim/` | public | interface TypeScript déployée sur le VPS |
 | `waar-lab/` | laboratoire | preset du moteur Symfony courant et variantes expérimentales |
 | `vectors/` | canonique | constantes et cas déterministes partagés |
 | `scenarios/` | canonique | combats reproductibles exécutés contre le public et le Lab |
@@ -16,8 +16,8 @@ Ces simulateurs sont des composants de WAI, pas des composants de Waar. Ils
 reproduisent un modèle documenté du jeu et ne dépendent ni à l'exécution ni au
 build de l'accès à son moteur privé.
 
-L'API serveur correspondante se trouve dans
-`../wai/supabase/functions/waar-simulate/`. Une règle actuelle doit rester
+L'API serveur correspondante utilise `../wai/shared/simulation.js` depuis
+`../wai/server/src/simulate.ts`. Une règle actuelle doit rester
 cohérente sur l'API, `waar-sim`, le preset courant du Lab, les vecteurs et les
 scénarios.
 

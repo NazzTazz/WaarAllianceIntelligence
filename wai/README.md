@@ -1,4 +1,4 @@
-# Waar Alliance Intelligence 3.0 RC0.20
+# Waar Alliance Intelligence
 
 Le serveur actif est l’API Fastify/PostgreSQL autonome déployée sur le VPS.
 Son schéma, son runner et sa pile locale sont documentés dans
@@ -18,8 +18,8 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 | `src/runtime/` | sources modulaires du collecteur, du client, de l'UI et de l'orchestration |
 | `waar-wai-collector.user.js` | artefact assaini généré par `npm run build` |
 | `shared/simulation.js` | moteur de simulation commun au serveur actif et à la compatibilité historique |
-| `postgres/` et `compose.local.yaml` | schéma PostgreSQL autonome candidat et reconstruction locale |
-| `server/` | socle Node.js 24, TypeScript et Fastify candidat pour l'API autonome |
+| `postgres/` et `compose.local.yaml` | schéma PostgreSQL actif et reconstruction locale |
+| `server/` | API active Node.js 24, TypeScript et Fastify |
 | `supabase/` | implémentation historique conservée pour migration et compatibilité |
 | `test/` | build reproductible, distribution et non-régression DOM |
 
@@ -45,11 +45,14 @@ contrat versionné. Exemple synthétique :
 }
 ```
 
-Chaque installation reçoit un Bearer individuel provisionné par l'opérateur
-après validation du couple `(source_player_id, alliance_id)`. Le serveur dérive
-`alliance_key`, ne stocke que le SHA-256 du credential et autorise plusieurs
-navigateurs pour le même couple. L’API refuse ensuite toute lecture ou écriture
-hors des scopes enregistrés.
+Chaque installation utilise un Bearer individuel. Le parcours normal peut
+l'obtenir après une preuve d'identité par MP du compte technique, lorsque
+l'activation est configurée ; le provisionnement manuel reste disponible.
+Le serveur dérive `alliance_key`, ne stocke que le SHA-256 du credential et
+autorise plusieurs navigateurs pour le même joueur, chacun avec son token.
+L’API refuse toute lecture ou écriture hors du périmètre autorisé. Voir
+[`ACTIVATION.md`](../ops/wai/ACTIVATION.md) et
+[`MEMBERSHIP.md`](../ops/wai/MEMBERSHIP.md) pour les conditions de vérification.
 
 L'identifiant Waar est l'identité technique. Le pseudo n'est qu'une métadonnée
 d'affichage : il n'est envoyé que lorsqu'il est réellement observé, conservé par
@@ -130,8 +133,10 @@ La pile Supabase complète nécessite Docker, Deno et la CLI Supabase. Voir
 ## Installation et distribution
 
 Installer le userscript servi par `static.waar-tools.fr` dans Tampermonkey ou
-Greasemonkey, puis importer le token fourni par l'administrateur via le menu
-« Configurer l’accès WAI ». Aucun droit n'est attribué automatiquement.
+Greasemonkey. Quand l'activation par MP est disponible, WAI lance la vérification
+pour une installation sans accès. Le menu « Configurer l’accès WAI » permet
+d'importer un token fourni par l'administrateur en secours. L'identité et
+l'appartenance doivent être vérifiées avant l'octroi d'un droit.
 
 La procédure reproductible figure dans [`DISTRIBUTION.md`](DISTRIBUTION.md).
 
@@ -139,7 +144,8 @@ La procédure reproductible figure dans [`DISTRIBUTION.md`](DISTRIBUTION.md).
 
 - aucun jeton réel, `.env` ou identifiant de service n'est conservé dans Git ;
 - le navigateur n'accède jamais directement aux tables ;
-- RLS bloque `anon` et `authenticated` ;
+- les privilèges du rôle SQL applicatif sont limités et l'autorisation des
+  joueurs est contrôlée par l'API ;
 - un changement d'alliance n'altère pas les anciennes observations ;
 - les données réelles ne servent pas de fixtures ;
 - l'injection du credential et les déploiements de production restent explicites

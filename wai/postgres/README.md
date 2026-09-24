@@ -42,13 +42,14 @@ et lui accordera ce rôle.
 
 L’application peut lire les credentials hachés et leurs scopes, mettre à jour
 `last_used_at`, ingérer et lire les observations nécessaires. Elle ne possède
-aucun droit d’insert direct sur les tables d’autorisation : l’enregistrement
-idempotent passe uniquement par `wai_register_credential`. Elle ne peut ni
-supprimer une observation ni modifier le schéma.
+aucun droit d’insert direct sur les tables d’autorisation : l’activation prouvée
+passe par les fonctions de `wai_internal`. L'ancienne fonction
+`wai_register_credential` n'est plus exécutable par `wai_app`. L'application ne
+peut ni supprimer une observation ni modifier le schéma.
 
 ## Production
 
 `compose.local.yaml` sert uniquement au développement et à la CI. La composition
-de production sera livrée avec #62 ; elle ne publiera ni PostgreSQL ni le port de
-l'API sur l'hôte. Aucune URL, aucun mot de passe ou export réel ne doit être placé
-dans ce dossier.
+de production est dans `../../ops/wai/compose.yaml` ; elle ne publie ni PostgreSQL
+ni le port de l'API sur l'hôte. Aucune URL, aucun mot de passe ou export réel ne
+doit être placé dans ce dossier.

@@ -20,7 +20,7 @@ Waar. Voir `PROJECT-BOUNDARIES.md`.
 | wai/waar-wai-collector.user.js | Artefact assaini et reproductible, jamais édité directement | Livrable userscript |
 | wai/shared/ | Moteur de simulation serveur canonique, indépendant du backend historique | Importé par Fastify et les gardes de compatibilité |
 | wai/server/ et wai/postgres/ | API WAI : registration, ingestion, statut et simulation | VPS PostgreSQL/Fastify |
-| simulator/waar-sim/ | Interface publique du simulateur | Vercel |
+| simulator/waar-sim/ | Interface publique du simulateur | VPS, unité Compose indépendante |
 | simulator/vectors/ et tests/ | Vecteurs et vérifications du comportement partagé | CI GitHub |
 | simulator/waar-lab/ et legacy/ | Reproduction du moteur courant et expérimentation non publique | Laboratoire de référence |
 
@@ -46,7 +46,7 @@ Le bouton de simulation lance les simulations parallèles pour les météos déf
 1. L'userscript WAI lit la météo actuellement affichée dans le jeu.
 2. Il envoie cette météo en JSON avec les informations de la cible et les données connues du camp A.
 3. L’API Fastify/PostgreSQL enrichit les données disponibles et applique le modèle de combat Waar versionné par WAI.
-4. L'interface Vercel affiche le résultat et compare les météos prévues par les simulations parallèles.
+4. L'interface servie par le VPS affiche le résultat et compare les météos prévues par les simulations parallèles.
 5. Le simulateur ne lance aucune action dans le jeu.
 
 Le contrat des échanges est défini dans WAI-SIMULATOR-CONTRACT.md.

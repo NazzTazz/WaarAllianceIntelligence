@@ -10,9 +10,13 @@ ordre explicite :
 2. `domain.js` — normalisation et identification joueur/alliance ;
 3. `collectors.js` — lecture des pages et création des événements ;
 4. `storage-client.js` — file persistante et appels des API WAI ;
-5. `ui.js` — enrichissement DOM, panneau et graphiques ;
-6. `module-manager.js` — découverte, téléchargement authentifié, import et cycle de vie ;
-7. `application.js` — orchestration, flush et cycle de collecte.
+5. `activation.js` — activation par MP, reprise et preuve ;
+6. `ui.js` — enrichissement des rapports, cibles et simulations ;
+7. `ui-stats.js` — graphiques, évolution et vue détaillée ;
+8. `ui-panel.js` — état de connexion et panneau WAI ;
+9. `ui-styles.js` — styles de l'interface injectée ;
+10. `module-manager.js` — découverte, téléchargement authentifié, import et cycle de vie ;
+11. `application.js` — orchestration, flush et cycle de collecte.
 
 `../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
