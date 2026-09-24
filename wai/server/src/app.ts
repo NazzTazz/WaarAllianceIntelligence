@@ -17,6 +17,7 @@ import type { MembershipConfig } from "./membership.ts";
 import { registerModuleDiscoveryRoute } from "./modules.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerClientIpRetention } from "./client-activity.ts";
+import { registerApiTraffic } from "./api-traffic.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -104,6 +105,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerModuleDiscoveryRoute(app, options.database);
   registerAdminRoutes(app, options.database, Boolean(options.activation?.trustedProxyIps?.length));
   registerClientIpRetention(app, options.database);
+  registerApiTraffic(app, options.database);
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));

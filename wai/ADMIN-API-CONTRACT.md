@@ -74,10 +74,25 @@ la **réception par WAI** : un ancien rapport importé aujourd’hui est compté
 aujourd’hui. Les compteurs proviennent des événements acceptés, sans compter les
 doublons ni les conflits.
 
+La série `daily` compte également `snapshots` : événements acceptés d’armée et
+de mine. `traffic` fournit par jour `total`, `in`, `out`, `errors` ;
+`total = in + out + errors`. `in` compte les écritures métier réussies et `out`
+les lectures ou calculs réussis. `errors` inclut les réponses HTTP 4xx/5xx,
+notamment les échecs d’authentification. Les sondes de santé et les requêtes
+`OPTIONS` sont exclues. `served` compte séparément les réponses réussies de
+simulation et les réponses Stats détaillées (`evolution_detail`) ; les statuts
+automatiques ne sont pas des consultations Stats.
+
+La migration `0008_api_traffic.sql` conserve seulement cinq compteurs globaux
+quotidiens. Aucun chemin demandé, corps, jeton, IP ou identifiant d’appelant
+refusé n’y est stocké. Ces deux séries commencent au déploiement ; les
+ingestions peuvent être reconstituées depuis les événements antérieurs.
+
 Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que la série
-quotidienne. Les totaux portent toujours sur toute la base. La vue d’ensemble
-affiche une tendance compacte sans axes ; son ouverture montre les valeurs,
-les axes et le choix de période.
+quotidienne. Les totaux portent toujours sur toute la base. Les trois cartes
+de vue d’ensemble affichent des tendances compactes sans axes, avec une échelle
+indépendante par courbe ; leur ouverture montre les valeurs réelles, les axes
+et le choix de période.
 
 Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
 rapports, requêtes authentifiées par jour, versions du client déclarées via le

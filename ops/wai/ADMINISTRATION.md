@@ -67,6 +67,13 @@ version, et montrent les imports historiques au jour où WAI les a reçus.
 L’historique d’utilisation et des versions commence seulement après déploiement.
 Une version envoyée par le client reste une déclaration, pas une attestation.
 
+La migration `0008_api_traffic.sql` ajoute les compteurs quotidiens globaux des
+requêtes métier. Les erreurs comprennent les authentifications refusées, sans
+enregistrer leur chemin ni leur identité. Les trois cartes du tableau de bord
+montrent les hits API, les événements acceptés et les réponses de simulation
+ou de Stats détaillées. Seules les ingestions sont reconstituables avant le
+déploiement de cette collecte.
+
 **Prérequis IP :** la production actuelle laisse
 `WAI_ACTIVATION_TRUST_PROXY_IPS` vide. Dans cet état, l’API ne stocke aucune IP
 pour éviter de présenter l’adresse de Caddy comme celle d’un joueur. Pour activer
