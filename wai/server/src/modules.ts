@@ -12,6 +12,9 @@ export const MODULE_HOST_CONTRACT_VERSION = 2;
 export const STATS_MODULE_ID = "wai-stats";
 export const STATS_MODULE_VERSION = "0.1.0";
 export const STATS_HOST_CONTRACT_VERSION = 3;
+export const COLLECTOR_MODULE_ID = "wai-collector";
+export const COLLECTOR_MODULE_VERSION = "0.1.0";
+export const COLLECTOR_HOST_CONTRACT_VERSION = 4;
 export const ADMIN_MODULE_ID = "wai-admin";
 export const ADMIN_MODULE_VERSION = "0.2.1";
 // The source is packaged beside the API, never in the common userscript.
@@ -19,6 +22,8 @@ const ADMIN_MODULE_SOURCE = readFileSync(new URL("../../modules/admin.mjs", impo
 export const ADMIN_MODULE_SHA256 = createHash("sha256").update(ADMIN_MODULE_SOURCE).digest("hex");
 const STATS_MODULE_SOURCE = readFileSync(new URL("../../modules/stats.mjs", import.meta.url), "utf8");
 export const STATS_MODULE_SHA256 = createHash("sha256").update(STATS_MODULE_SOURCE).digest("hex");
+const COLLECTOR_MODULE_SOURCE = readFileSync(new URL("../../modules/collector.mjs", import.meta.url), "utf8");
+export const COLLECTOR_MODULE_SHA256 = createHash("sha256").update(COLLECTOR_MODULE_SOURCE).digest("hex");
 
 export function assertModuleConfiguration(env: NodeJS.ProcessEnv): void {
   if (env.WAI_ADMIN_MODULE_ENTITLEMENTS?.trim()) {
@@ -60,6 +65,13 @@ export function registerModuleDiscoveryRoute(
         role: "player",
         surface: "menu",
         label: "Stats"
+      }, {
+        id: COLLECTOR_MODULE_ID,
+        version: COLLECTOR_MODULE_VERSION,
+        host_contract_version: COLLECTOR_HOST_CONTRACT_VERSION,
+        sha256: COLLECTOR_MODULE_SHA256,
+        role: "collector",
+        surface: "background"
       }] : [])]
     };
   });
@@ -71,6 +83,10 @@ export function registerModuleDiscoveryRoute(
     if (request.params.id === STATS_MODULE_ID && request.params.version === STATS_MODULE_VERSION) {
       await resolveCredentialToken(database, request.headers.authorization);
       return reply.type("text/javascript; charset=utf-8").send(STATS_MODULE_SOURCE);
+    }
+    if (request.params.id === COLLECTOR_MODULE_ID && request.params.version === COLLECTOR_MODULE_VERSION) {
+      await resolveCredentialToken(database, request.headers.authorization);
+      return reply.type("text/javascript; charset=utf-8").send(COLLECTOR_MODULE_SOURCE);
     }
     const entitlement = await resolveEntitlement(request.headers.authorization);
     // No filesystem path or arbitrary import is derived from a request parameter.

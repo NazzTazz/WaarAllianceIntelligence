@@ -33,7 +33,7 @@ function harness(items, { confirm = true, failBackup = false, switchDuringBackup
       return { ok: true, results: payload.events.map(e => ({ event_id: e.event_id, status: 'ingested' })) };
     }
   });
-  vm.runInContext(storage + application.slice(0, application.indexOf('  async function collect()')) + `
+  vm.runInContext(storage + application.slice(0, application.indexOf('  sourcePlayer = accountFrom(document);')) + `
     collectionContext = {...context};
     ensureRegistered = async () => {};
     sessionIdentityValid = () => valid();

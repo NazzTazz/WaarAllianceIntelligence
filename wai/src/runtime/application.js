@@ -56,135 +56,21 @@
     });
   }
 
-  async function collect() {
-    if (collecting) return;
-    collecting = true;
-    try {
-      const current = accountFrom(document);
-      if (!current) return;
-      if (current.id !== sourcePlayer?.id) {
-        reloadWaiAccess('Compte changé : rechargement de WAI');
-        return;
-      }
-      if (accessPaused && !await resumeWaiAccess()) return;
-      if (!sessionIdentityValid()) return;
-      await credentialToken();
-      await resolvePlayerName(current);
-      const state = await loadState(current.id);
-      if (state.reportAckVersion !== REPORT_ACK_VERSION) {
-        state.reportAckVersion = REPORT_ACK_VERSION;
-        state.reportAcks = {};
-        state.seenReports = [];
-        state.journalBackfillComplete = false;
-      }
-      const allianceDoc = await fetchDocument('/alliance', current.id);
-      const previousAllianceKey = sourceAlliance?.key;
-      sourceAlliance = allianceFrom(allianceDoc, current);
-      sourceBarracks = allianceBarracksFrom(allianceDoc);
-      if (sourceAlliance.name) {
-        try {
-          const rankingDoc = await fetchDocument('/classement/alliances', current.id);
-          sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
-        } catch (error) {
-          const cached = state.lastAlliance;
-          if (cached?.id && norm(cached.name).toLocaleLowerCase('fr-FR') === norm(sourceAlliance.name).toLocaleLowerCase('fr-FR')) {
-            sourceAlliance = cached;
-          } else {
-            throw error;
-          }
-        }
-        if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
-      }
-      if (!sourceBarracks && state.lastAlliance?.key === sourceAlliance.key && state.lastBarracks?.source === 'alliance') {
-        sourceBarracks = state.lastBarracks;
-      }
-      state.lastAlliance = sourceAlliance;
-      if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
-        accessGeneration++;
-        registeredScopes.clear();
-        registrationExpires.clear();
-        lastSimulation = null;
-        sourceArmy = null;
-        closeStatsView();
-        document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
-      }
-      await ensureRegistered(current, sourceAlliance);
-      startWaiModuleManager();
-      await retryActivationCleanup(current);
-      const context = { ...collectionContext };
-      const generation = accessGeneration;
-      if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
-        await flush(current, sourceAlliance);
-        await refreshWaiStatus();
-        return;
-      }
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      sourceArmy = state.lastArmyData;
-      const [journalResult, army, mine, weather] = await Promise.all([
-        collectJournal(new Set(state.seenReports), state.journalBackfillComplete, current),
-        fetchDocument('/armee', current.id),
-        fetchDocument('/mine', current.id),
-        fetchDocument('/meteo', current.id).catch(() => null)
-      ]);
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      const events = journalResult.events;
-      if (generation !== accessGeneration) return;
-      state.journalBackfillComplete = journalResult.backfillComplete;
-      const armyData = parseArmyData(army);
-      sourceArmy = armyData;
-      if (!sourceBarracks && !sourceAlliance.id) {
-        sourceBarracks = { level: null, multiplier: 1, percent: 0, source: 'solo' };
-      }
-      if (sourceBarracks) state.lastBarracks = sourceBarracks;
-      armyData.barracks_level = sourceBarracks?.level ?? null;
-      armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
-      const pageWeather = parseWeather(document);
-      const observedWeather = pageWeather.current ? pageWeather : weather ? parseWeather(weather) : null;
-      sourceWeather = observedWeather?.current ? observedWeather : state.lastWeather || null;
-      if (sourceWeather?.current) state.lastWeather = sourceWeather;
-      state.lastArmyData = armyData;
-      const armyFingerprint = simpleHash(armyData);
-      if (armyFingerprint !== state.lastArmy) {
-        events.push({ kind: 'army', event_id: `army:${Date.now()}:${armyFingerprint}`, observed_at: now(), data: armyData });
-        state.lastArmy = armyFingerprint;
-      }
-      const mineData = parseMineData(mine);
-      const mineFingerprint = simpleHash(mineData);
-      if (mineFingerprint !== state.lastMine) {
-        events.push({ kind: 'mine', event_id: `mine:${Date.now()}:${mineFingerprint}`, observed_at: now(), data: mineData });
-        state.lastMine = mineFingerprint;
-      }
-      await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
-      await enqueue(events, current.id, context);
-      await flush(current, sourceAlliance);
-      await refreshWaiStatus();
-    } catch (error) {
-      if (await needsAutomaticActivation(error)) {
-        await startAutomaticActivation();
-      } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
-    } finally {
-      collecting = false;
-    }
-  }
-
   sourcePlayer = accountFrom(document);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
-  if (!await resumePendingActivation()) await collect();
-  if (sessionIdentityValid()) {
-    renderArmyComposition();
-    await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateAttackPage(true);
-    await decorateCombatCards(true);
-    await decorateProfilePage(true);
+  if (!await resumePendingActivation()) {
+    try { await credentialToken(); startWaiModuleManager(); }
+    catch (error) { if (await needsAutomaticActivation(error)) await startAutomaticActivation(); }
   }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
-    await collect();
+    if (accessPaused) {
+      if (await resumeWaiAccess()) void refreshCollectorModule();
+      return;
+    }
+    await collectorRuntime?.tick();
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();

@@ -1,10 +1,9 @@
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
-  const API_URL = 'https://api.waar-tools.fr/v1/ingest';
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.30';
+  const CLIENT_VERSION = '3.0.0-rc.31';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -12,13 +11,10 @@
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
   const STATE_KEY_PREFIX = 'waar-alliance-intel:state:v3';
   const MAX_QUEUE = 4000;
-  const JOURNAL_PAGE_SIZE = 10;
-  const MAX_JOURNAL_PAGES = 100;
-  const REPORT_ACK_VERSION = 1;
   const PANEL_COLLAPSED_KEY = 'waar-alliance-intel:panel-collapsed:v1';
   const EVOLUTION_EXPANDED_KEY = 'waar-alliance-intel:evolution-expanded:v1';
   const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
-  let collecting = false;
+  let collectorRuntime = null;
   let decorating = false;
   let decoratingAttackRows = false;
   let decoratingCombatCards = false;
