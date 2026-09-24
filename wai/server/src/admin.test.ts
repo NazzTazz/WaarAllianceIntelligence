@@ -87,8 +87,12 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     assert.equal(overview.json().daily.at(-1).combat,1);
     assert.equal(overview.json().daily.at(-1).snapshots,0);
     assert.ok(overview.json().traffic.at(-1).errors>=2,"rejected requests are counted without an identity");
+    assert.equal(overview.json().recentErrors10m,true);
     assert.equal(overview.json().served.at(-1).simulation,2);
     assert.equal(overview.json().served.at(-1).stats,3);
+    await admin.query("update wai_internal.api_traffic_daily set last_error_at=now()-interval '11 minutes' where metric='error'");
+    const quietOverview = await app.inject({method:"GET",url:analyticsUrl,headers:headers(0)});
+    assert.equal(quietOverview.json().recentErrors10m,false);
     const weekly = await app.inject({method:"GET",url:`${analyticsUrl}?days=7`,headers:headers(0)});
     assert.equal(weekly.statusCode,200,weekly.body);
     assert.equal(weekly.json().days,7);

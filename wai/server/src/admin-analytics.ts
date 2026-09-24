@@ -68,13 +68,16 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
   });
   const servedDaily = traffic.rows.map(row => ({ day: row.day,
     simulation: Number(row.simulation), stats: Number(row.stats) }));
-  const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string }>(
+  const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string; recent_errors: boolean }>(
     `select (select count(distinct player_id) from wai_internal.installation_players)::text as installed,
             (select count(distinct player_id) from wai_internal.client_usage_daily
               where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as active,
             (select coalesce(sum(requests),0) from wai_internal.client_usage_daily
-              where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as requests`);
-  return { ...reportData, days, traffic: trafficDaily, served: servedDaily, users: {
+              where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as requests,
+            (select coalesce(max(last_error_at) >= clock_timestamp() - interval '10 minutes',false)
+               from wai_internal.api_traffic_daily where metric='error') as recent_errors`);
+  return { ...reportData, days, traffic: trafficDaily, served: servedDaily,
+    recentErrors10m: usage.rows[0]?.recent_errors === true, users: {
     installed: Number(usage.rows[0]?.installed ?? 0),
     active30: Number(usage.rows[0]?.active ?? 0),
     requests30: Number(usage.rows[0]?.requests ?? 0)

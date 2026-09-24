@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.2', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.3', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -49,10 +49,11 @@ const module = Object.freeze({
       .wai-admin-row .wai-admin-restore{color:var(--vert);border-color:color-mix(in srgb,var(--vert) 45%,var(--border-color))}
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
-      .wai-admin-overview-card{min-width:0;overflow:hidden;border:1px solid #32443d;border-radius:7px 7px 0 0;background:#1c2220;color:#b5f7ca;box-shadow:0 10px 20px rgba(16,24,40,.14)}
+      .wai-admin-overview-card{min-width:0;overflow:hidden;border:1px solid var(--border-color);border-radius:7px 7px 0 0;background:var(--surface-muted);color:var(--text);box-shadow:0 10px 20px rgba(16,24,40,.10)}
       .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:.45rem .55rem .35rem}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
+      .wai-admin-card-heading.wai-admin-recent-error strong{color:var(--rouge,#c03648)}
       .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-top:1px solid #34483d;border-radius:0;background:#111916;color:#91e9af}
       .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-top-color:#74dc9b}
       .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem;color:#91e9af}
@@ -175,7 +176,13 @@ const module = Object.freeze({
           const card=el('section','wai-admin-overview-card'),heading=el('div','wai-admin-card-heading');
           const count=definition.rows.reduce((sum,row)=>sum+(definition.id==='traffic'?Number(row.total||0):
             definition.series.reduce((daily,item)=>daily+Number(row[item.key]||0),0)),0);
-          heading.append(el('h3','',definition.title),el('strong','',String(count)));
+          const value=el('strong','',String(count));
+          if(definition.id==='traffic'&&data.recentErrors10m){
+            heading.classList.add('wai-admin-recent-error');
+            value.setAttribute('aria-label',`${count} hits API · une erreur a eu lieu dans les dix dernières minutes`);
+            value.title='Erreur API dans les dix dernières minutes';
+          }
+          heading.append(el('h3','',definition.title),value);
           card.append(heading,chart(definition.rows,definition.series,definition.title,true,()=>{state.chartDetail=definition.id;state.days=30;void load();}));
           cards.append(card);
         }

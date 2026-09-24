@@ -88,6 +88,12 @@ quotidiens. Aucun chemin demandé, corps, jeton, IP ou identifiant d’appelant
 refusé n’y est stocké. Ces deux séries commencent au déploiement ; les
 ingestions peuvent être reconstituées depuis les événements antérieurs.
 
+La migration `0009_api_recent_error.sql` ajoute l’horodatage de la dernière
+erreur au compteur global. La réponse admin expose `recentErrors10m` : vrai
+si une réponse API 4xx/5xx a été observée durant les dix dernières minutes.
+La carte « Hits API » colore son total en rouge dans ce cas. Aucun détail
+sur la requête refusée n’est conservé pour cet indicateur.
+
 Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que la série
 quotidienne. Les totaux portent toujours sur toute la base. Les trois cartes
 de vue d’ensemble affichent des tendances compactes sans axes, avec une échelle
