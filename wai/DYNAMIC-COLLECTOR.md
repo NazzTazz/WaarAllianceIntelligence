@@ -25,7 +25,10 @@ jour du userscript, tant que le contrat hôte 4 suffit.
 Le format des clés GM `queue:v3` et `state:v3`, les contextes de collecte, la
 quarantaine et la confirmation des anciens lots sont inchangés. Le cœur
 conserve l'envoi jusqu'à l'ACK complet et les anciennes contributions lors
-d'un échec réseau ou du retrait du module. Les anciens userscripts continuent
+d'un échec réseau ou du retrait du module. Les nouveaux événements sont écrits
+dans la file avant de mémoriser leurs empreintes : une interruption pendant
+une mise à jour du module ne peut pas marquer un rapport comme vu avant sa
+mise en file. Les anciens userscripts continuent
 d'appeler `/v1/ingest` ; la nouvelle opération utilise exactement le même
 gestionnaire serveur et les mêmes vérifications. Publier l'API contenant le
 module et sa route avant de distribuer rc.31. Un rc.31 face à une API plus
@@ -52,4 +55,4 @@ valider l'import Blob sous la CSP de Waar.
 
 Mesure locale du build non minifié rc.30 → rc.31 : userscript 169 549 →
 166 961 octets (gzip 40 835 → 39 249). Le module de collecte représente
-25 590 octets (gzip 7 314) téléchargés après l'association du compte.
+25 746 octets (gzip 7 395) téléchargés après l'association du compte.

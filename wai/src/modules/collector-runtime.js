@@ -85,8 +85,10 @@
       }
       if (!host.current() || generation !== host.generation()) return;
       host.publish({ player: current, alliance: sourceAlliance, army: sourceArmy, barracks: sourceBarracks, weather: sourceWeather });
-      await host.saveState(state);
       await host.enqueue(events, context);
+      // A hot module replacement may abort between writes. Queue first so a
+      // remembered fingerprint can never suppress an event not yet persisted.
+      await host.saveState(state);
       await host.flush(current, sourceAlliance);
       await host.refreshStatus();
       host.decorate();
