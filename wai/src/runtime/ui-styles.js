@@ -161,24 +161,10 @@
       .wai-chart-zero { stroke:color-mix(in srgb,var(--text-muted) 60%,transparent); }
       .wai-chart-empty { padding:.45rem 0; color:var(--text-muted); font-size:.6rem; font-style:italic; }
       .wai-stats-view { padding:0 .75rem .9rem; }
-      .wai-detail-shell { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
-        border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); overflow:hidden; }
-      .wai-detail-header { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; min-height:42px; padding:.42rem .7rem;
-        background:var(--surface-muted); border-bottom:1px solid var(--border-color); color:var(--text); }
-      .wai-detail-header > span:first-child { display:flex; align-items:center; color:var(--text); }
-      .wai-detail-header > span:first-child i { color:var(--principale); }
-      .wai-range-group { display:flex; flex-wrap:wrap; gap:.2rem; margin-left:auto; }
-      .wai-range,.wai-detail-close { border:1px solid var(--border-color); color:var(--text-muted); background:var(--surface); cursor:pointer; }
-      .wai-range { padding:.2rem .48rem; border-radius:999px; font-size:.68rem; font-weight:600; }
-      .wai-range.active,.wai-range:hover { color:#fff; border-color:var(--principale); background:var(--principale); }
-      .wai-detail-close { min-height:28px; padding:.2rem .5rem; border-radius:var(--radius-sm); font-size:.68rem; }
-      .wai-detail-body { padding:.8rem; }
-      .wai-detail-loading { display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:220px; color:var(--text-muted); }
-      .wai-detail-content { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }
-      .wai-detail-chart { position:relative; min-height:230px; padding:.55rem; border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface); }
-      .wai-detail-chart-combats { grid-column:1 / -1; min-height:290px; }
-      .wai-detail-count { grid-column:1 / -1; color:var(--text-muted); font-size:.68rem; text-align:right; }
-      @media (max-width:767.98px) { .wai-detail-content { grid-template-columns:1fr; } .wai-detail-chart-combats { grid-column:auto; } }
+      .wai-stats-failure { color:var(--text); padding:.8rem; border:1px solid var(--border-color);
+        border-radius:var(--radius-md); background:var(--surface); }
+      .wai-stats-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
+        border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); cursor:pointer; }
       .wai-panel-footer { display:flex; flex-direction:column; gap:.12rem; padding:.42rem .78rem; color:var(--text-muted);
         background:var(--surface-muted); border-top:1px solid var(--border-color); font-size:.59rem; line-height:1.25; }
       .wai-panel-footer > span:last-child { opacity:.82; }

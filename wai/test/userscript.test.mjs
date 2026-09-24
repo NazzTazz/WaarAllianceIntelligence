@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { createHash, webcrypto } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -96,10 +97,19 @@ const waitFor = async (predicate, timeout = 2000) => {
 test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
+  const statsSource = fs.readFileSync(path.join(root, 'modules/stats.mjs'), 'utf8');
+  const blobs = new Map();
+  Object.defineProperty(window, 'crypto', { value: webcrypto });
+  window.TextEncoder = TextEncoder;
+  window.Blob = Blob;
+  window.URL.createObjectURL = blob => { const url = `blob:stats-${blobs.size}`; blobs.set(url, blob); return url; };
+  window.URL.revokeObjectURL = url => blobs.delete(url);
+  window.__import = async url => ({ default: window.eval((await blobs.get(url).text()).replace('export default module;', 'module;')) });
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   let conflictedReportId = null;
   let statusAnomaly = false;
   let detailPolls = 0;
+  let statsCodeRequests = 0;
   let collectedArmy = null;
   let registeredAllianceId = null;
   const detailPeriods = [];
@@ -117,9 +127,18 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     notification: () => {},
     xmlHttpRequest(options) {
       if (new URL(options.url).pathname === '/v1/modules') {
+        const stats = new URL(options.url).searchParams.get('schema') === '3';
         queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 2, modules: []
+          ok: true, schema_version: stats ? 3 : 2, host_contract_version: stats ? 3 : 2,
+          modules: stats ? [{ id: 'wai-stats', version: '0.1.0', host_contract_version: 3,
+            sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []
         }) }));
+        return;
+      }
+      if (new URL(options.url).pathname === '/v1/modules/wai-stats/0.1.0/code') {
+        statsCodeRequests++;
+        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
+          responseText: statsSource, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
         return;
       }
       const payload = JSON.parse(options.data);
@@ -277,7 +296,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     return { ok: true, status: 200, text: async () => html };
   };
 
-  window.eval(script);
+  window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
   await waitFor(() => window.document.querySelector('.wai-army-inferred')
     && window.document.querySelector('.wai-army-known')
     && window.document.querySelector('.wai-connection-ok'));
@@ -333,6 +352,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   const normalContent = window.document.querySelector('#flashMessages');
   assert.ok(statsNav);
   assert.equal(statsNav.querySelector('span').textContent, 'Stats');
+  assert.equal(statsCodeRequests, 0, 'detailed statistics are not downloaded at startup');
   panel.querySelector('.wai-chart-combats').click();
   await waitFor(() => chartConfigs.length === 3);
   assert.ok(window.document.querySelector('#wai-stats-view'));
@@ -341,6 +361,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.ok(normalContent.hidden);
   assert.ok(!nativeActive.classList.contains('active'));
   assert.equal(detailPolls, 1);
+  assert.equal(statsCodeRequests, 1);
+  assert.match(window.document.querySelector('.wai-detail-summary').textContent, /Armée offensive.*221 404.*Combats enregistrés/s);
   assert.deepEqual(detailPeriods, ['7d']);
   assert.equal(window.document.querySelectorAll('.wai-range').length, 6);
   assert.equal(chartConfigs[2].type, 'bar');

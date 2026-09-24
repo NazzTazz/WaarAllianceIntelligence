@@ -292,7 +292,7 @@ test('network failure on revalidation removes a previously mounted module', asyn
 });
 
 test('the common runtime contains no administrative module knowledge or executable fallback', () => {
-  const sharedUi = ['ui.js', 'ui-stats.js', 'ui-panel.js', 'ui-styles.js']
+  const sharedUi = ['ui.js', 'ui-stats.js', 'ui-panel.js', 'ui-styles.js', 'view-loader.js']
     .map(file => read('src/runtime/' + file)).join('\n');
   assert.doesNotMatch(manager + read('src/runtime/config.js') + sharedUi, /wai-admin|administrator|maintainer|Admin WAI|WAI_ADMIN_MODULE/);
   assert.doesNotMatch(manager, /\beval\s*\(|new\s+Function\s*\(|unsafeWindow|postMessage|createElement\(['"]script/);
