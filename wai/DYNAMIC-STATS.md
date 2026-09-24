@@ -4,6 +4,32 @@ Cette tranche de l'issue #137 déplace la vue d'historique détaillé dans
 `modules/stats.mjs`. Les mini graphiques du panneau, la composition de l'armée,
 l'activation MP, la collecte et la file persistante restent dans le userscript.
 
+## Cible des modules
+
+« Module de menu » désigne seulement une vue facultative annoncée dans le
+catalogue puis chargée à son ouverture. Le collecteur est un autre type de
+module : il doit être annoncé pour le joueur autorisé, chargé automatiquement
+après l'association du compte et exécuté en arrière-plan, sans entrée de menu.
+Son code, les chemins de collecte et le contrat d'ingestion sortiront du
+userscript livré. Le cœur conserve l'identité, l'activation et l'association
+par MP, la gestion du credential et le transport contrôlé des modules. La
+répartition précise de la file persistante et de ses reprises doit préserver
+les lots déjà stockés lors d'un changement de version, de compte ou d'alliance.
+Le schéma 3 de cette tranche ne charge encore que les modules de menu : la
+prise en charge d'un module de fond et l'extraction du collecteur restent à
+implémenter et à vérifier avant de retirer `/v1/ingest` du cœur.
+
+Le retrait des chemins API du userscript livré limite leur exposition avant
+autorisation ; ce n'est pas une protection contre un joueur autorisé qui
+inspecte le module téléchargé ou forge une requête. La découverte, le
+téléchargement du code et chaque opération doivent être autorisés côté serveur
+selon le joueur, l'alliance et la capacité accordée. La validation actuelle du
+lot contrôle sa structure, son credential et son contexte d'alliance ; elle ne
+prouve pas l'authenticité des valeurs observées dans Waar. Une garantie contre
+la falsification des rapports demanderait une preuve vérifiable indépendamment
+du navigateur, si Waar en fournit une. Les données client restent donc des
+observations attribuées à leur contributeur.
+
 ## Contrat et compatibilité
 
 Le client précédent demande `GET /v1/modules` et reçoit toujours le schéma 2 :
