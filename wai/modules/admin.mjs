@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.1', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.2', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -49,15 +49,15 @@ const module = Object.freeze({
       .wai-admin-row .wai-admin-restore{color:var(--vert);border-color:color-mix(in srgb,var(--vert) 45%,var(--border-color))}
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
-      .wai-admin-overview-card{min-width:0;padding:.7rem;border:1px solid #32443d;border-radius:11px;background:#1c2220;color:#b5f7ca;box-shadow:0 10px 20px rgba(16,24,40,.14)}
-      .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:.1rem .15rem .5rem}
+      .wai-admin-overview-card{min-width:0;overflow:hidden;border:1px solid #32443d;border-radius:7px 7px 0 0;background:#1c2220;color:#b5f7ca;box-shadow:0 10px 20px rgba(16,24,40,.14)}
+      .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:.45rem .55rem .35rem}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
-      .wai-admin-overview-card .wai-admin-chart-open{padding:.45rem;border:1px solid #34483d;background:#111916;color:#91e9af}
-      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-color:#74dc9b}
-      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:2.25rem;color:#91e9af}
+      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-top:1px solid #34483d;border-radius:0;background:#111916;color:#91e9af}
+      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-top-color:#74dc9b}
+      .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem;color:#91e9af}
       .wai-admin-chart-key span::before{width:.8rem;height:2px;vertical-align:middle;background:var(--series-color)!important}
-      .wai-admin-overview-card .wai-admin-chart{height:72px}
+      .wai-admin-overview-card .wai-admin-chart{display:block;height:72px;border-radius:0}
       .wai-admin-overview-card .wai-admin-chart-grid{stroke:#304338;stroke-width:1;vector-effect:non-scaling-stroke}
       .wai-admin-content{max-height:none;overflow:visible}
       .wai-admin-dashboard{min-width:0}
@@ -82,7 +82,7 @@ const module = Object.freeze({
       surface.append(key);
       if(!rows.length){surface.append(el('p','wai-admin-secondary','Aucune donnée pour cette période.'));if(compact)box.append(surface);return box;}
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('class','wai-admin-chart');svg.setAttribute('viewBox',compact?'0 0 600 90':'0 0 600 180');
+      svg.setAttribute('class','wai-admin-chart');svg.setAttribute('viewBox',compact?'0 0 600 82':'0 0 600 180');
       svg.setAttribute('role','img');svg.setAttribute('aria-label',label);
       if(compact)svg.setAttribute('preserveAspectRatio','none');
       const peak=Math.max(1,...rows.flatMap(row=>series.map(item=>Number(row[item.key])||0)));
