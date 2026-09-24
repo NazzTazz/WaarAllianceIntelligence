@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createIngestBatch, observedPlayerName, rawArmyPower, validateIngestEnvelope } from "./ingest-contract.ts";
+import { createIngestBatch, normalizeEvent, observedPlayerName, rawArmyPower, validateIngestEnvelope } from "./ingest-contract.ts";
+
+test("ingest rejects observations beyond the allowed clock skew", () => {
+  const now = Date.parse("2026-09-24T12:00:00Z");
+  const event = (observed_at: string) => ({
+    event_id: "army:clock-skew",
+    kind: "army",
+    observed_at,
+    data: { soldats: 1 }
+  });
+
+  assert.equal(
+    normalizeEvent(event("2026-09-24T12:05:00Z"), 900001, now).observedAt,
+    "2026-09-24T12:05:00.000Z"
+  );
+  assert.throws(
+    () => normalizeEvent(event("2099-01-01T00:00:00Z"), 900001, now),
+    /date d'observation située dans le futur/
+  );
+});
 
 test("ingest validates the v2 envelope and keeps the historical alliance scope", () => {
   const alliance = validateIngestEnvelope({
