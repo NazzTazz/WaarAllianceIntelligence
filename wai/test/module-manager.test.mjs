@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.3.0', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.3.1', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -92,7 +92,11 @@ test('admin dashboard charts reports and opens player activity', async () => {
   try {
     root.querySelector('.wai-admin-poc-toggle').click();await tick();
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /Rapports reçus sur 30 jours/);
-    assert.equal(window.document.querySelectorAll('.wai-admin-chart rect').length, 4);
+    const lines = [...window.document.querySelectorAll('.wai-admin-chart polyline')];
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].getAttribute('points'), '24.0,80.5 576.0,51.8');
+    assert.equal(lines[1].getAttribute('points'), '24.0,109.3 576.0,23.0');
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart circle title').length, 4);
     window.document.querySelector('[data-section="players"]').click();await tick();
     window.document.querySelector('.wai-admin-row button').click();await tick();
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /3\.0\.0-test/);
@@ -163,7 +167,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.3.0/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.3.1/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
