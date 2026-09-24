@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.5', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.6', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -50,7 +50,7 @@ const module = Object.freeze({
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
       .wai-admin-overview-card{min-width:0;overflow:hidden;border:1px solid var(--border-color);border-radius:7px 7px 0 0;background:var(--surface-muted);color:var(--text);box-shadow:0 10px 20px rgba(16,24,40,.10)}
-      .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:.45rem .55rem .35rem}
+      .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:0;border:0;background:transparent}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
       .wai-admin-card-heading.wai-admin-recent-error strong{color:var(--rouge,#c03648)}
