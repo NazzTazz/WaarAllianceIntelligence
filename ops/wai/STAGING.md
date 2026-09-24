@@ -6,7 +6,8 @@ est déclenché manuellement sur le commit à tester. Il utilise les secrets SSH
 l'environnement GitHub `wai-candidate` et un verrou de déploiement distinct.
 
 Le workflow exécute les tests WAI, construit le userscript staging depuis les
-sources, archive le commit exact, déploie la stack et contrôle les trois URL
+sources, démarre une stack éphémère dans le runner, archive le commit exact,
+déploie la stack et contrôle les trois URL
 publiques. La version Tampermonkey contient le numéro d'exécution du workflow ;
 les mises à jour arrivent depuis `staging.waar-tools.fr`.
 
@@ -42,6 +43,10 @@ page Waar. L'assistant ne modifie pas les scripts Tampermonkey de l'utilisateur.
 La base staging peut recevoir des rapports réels pendant les essais. Limiter
 l'installation aux comptes de test et décider explicitement de sa conservation
 ou de sa purge après validation. Aucun dump staging ne doit entrer dans Git.
+
+Pour préparer une archive manuellement sous Windows, utiliser
+`git -c core.autocrlf=false archive` afin de conserver les fins de ligne LF des
+scripts Bash. Le workflow Linux n'a pas besoin de cette option.
 
 ## Retour arrière
 

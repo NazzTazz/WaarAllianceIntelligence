@@ -66,7 +66,7 @@ services:
       PG_POOL_MAX: 5
     secrets: [database_url]
     read_only: true
-    tmpfs: [/tmp:size=32m,mode=1777]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
     networks:
       wai-edge:
         aliases: [wai-staging-api]

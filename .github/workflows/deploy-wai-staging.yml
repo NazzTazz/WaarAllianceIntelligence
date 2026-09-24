@@ -38,6 +38,24 @@ jobs:
           WAI_STAGING_API_IMAGE: wai-staging-api:${{ github.sha }}
         run: docker compose -f ops/wai/compose.staging.yaml config --quiet
 
+      - name: Smoke test isolated staging stack
+        env:
+          WAI_STAGING_API_IMAGE: wai-staging-api:${{ github.sha }}
+          WAI_STAGING_SECRETS_DIR: ${{ runner.temp }}/wai-staging-secrets
+        run: |
+          docker network create wai-edge
+          WAI_SECRETS_DIR="$WAI_STAGING_SECRETS_DIR" bash ops/wai/initialize-secrets.sh
+          docker compose -f ops/wai/compose.staging.yaml up -d --build api
+          for attempt in $(seq 1 60); do
+            container=$(docker compose -f ops/wai/compose.staging.yaml ps -q api)
+            if [ -n "$container" ] && [ "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container")" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f ops/wai/compose.staging.yaml logs api postgres migrate
+          exit 1
+
       - name: Prepare pinned SSH identity
         env:
           WAI_VPS_SSH_PRIVATE_KEY: ${{ secrets.WAI_VPS_SSH_PRIVATE_KEY }}
