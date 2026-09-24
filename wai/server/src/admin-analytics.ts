@@ -2,7 +2,10 @@ import type { Database } from "./database.ts";
 import type { QueryResultRow } from "pg";
 
 interface ReportCountRow extends QueryResultRow { combat: string; spy: string }
-interface DailyReportRow extends QueryResultRow { day: string; combat: string; spy: string }
+interface DailyReportRow extends QueryResultRow { day: string; combat: string; spy: string; snapshots: string }
+interface DailyTrafficRow extends QueryResultRow {
+  day: string; incoming: string; outgoing: string; errors: string; simulation: string; stats: string
+}
 
 async function reports(database: Database, playerId: number | null, days: 7 | 30 | 90) {
   const where = playerId === null ? "" : "and source_player_id = $1";
@@ -16,32 +19,62 @@ async function reports(database: Database, playerId: number | null, days: 7 | 30
        select generate_series((clock_timestamp() at time zone 'UTC')::date - ${days - 1},
                               (clock_timestamp() at time zone 'UTC')::date, interval '1 day')::date as day
      ), counts as (
-       select (created_at at time zone 'UTC')::date as day,
+      select (created_at at time zone 'UTC')::date as day,
               count(*) filter (where kind='combat')::text as combat,
-              count(*) filter (where kind='spy')::text as spy
+              count(*) filter (where kind='spy')::text as spy,
+              count(*) filter (where kind in ('army','mine'))::text as snapshots
          from public.raw_events_v2
-        where kind in ('combat','spy')
+        where kind in ('combat','spy','army','mine')
           and created_at >= (((clock_timestamp() at time zone 'UTC')::date - ${days - 1})::timestamp at time zone 'UTC') ${where}
         group by 1
      )
      select to_char(days.day,'YYYY-MM-DD') as day,
-            coalesce(counts.combat,'0') as combat, coalesce(counts.spy,'0') as spy
+            coalesce(counts.combat,'0') as combat, coalesce(counts.spy,'0') as spy,
+            coalesce(counts.snapshots,'0') as snapshots
        from days left join counts using(day) order by days.day`, values);
   return {
     totals: { combat: Number(totals.rows[0]?.combat ?? 0), spy: Number(totals.rows[0]?.spy ?? 0) },
-    daily: daily.rows.map(row => ({ day: row.day, combat: Number(row.combat), spy: Number(row.spy) }))
+    daily: daily.rows.map(row => ({ day: row.day, combat: Number(row.combat),
+      spy: Number(row.spy), snapshots: Number(row.snapshots) }))
   };
 }
 
 export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) {
   const reportData = await reports(database, null, days);
+  const traffic = await database.query<DailyTrafficRow>(
+    `with days as (
+       select generate_series((clock_timestamp() at time zone 'UTC')::date - ${days - 1},
+                              (clock_timestamp() at time zone 'UTC')::date, interval '1 day')::date as day
+     ), counts as (
+       select day,
+              coalesce(sum(requests) filter (where metric='in'),0)::text as incoming,
+              coalesce(sum(requests) filter (where metric='out'),0)::text as outgoing,
+              coalesce(sum(requests) filter (where metric='error'),0)::text as errors,
+              coalesce(sum(requests) filter (where metric='simulation'),0)::text as simulation,
+              coalesce(sum(requests) filter (where metric='stats'),0)::text as stats
+         from wai_internal.api_traffic_daily
+        where day >= (clock_timestamp() at time zone 'UTC')::date - ${days - 1}
+        group by day
+     )
+     select to_char(days.day,'YYYY-MM-DD') as day,
+            coalesce(counts.incoming,'0') as incoming, coalesce(counts.outgoing,'0') as outgoing,
+            coalesce(counts.errors,'0') as errors, coalesce(counts.simulation,'0') as simulation,
+            coalesce(counts.stats,'0') as stats
+       from days left join counts using(day) order by days.day`);
+  const trafficDaily = traffic.rows.map(row => {
+    const incoming = Number(row.incoming), outgoing = Number(row.outgoing), errors = Number(row.errors);
+    return { day: row.day, total: incoming + outgoing + errors,
+      in: incoming, out: outgoing, errors };
+  });
+  const servedDaily = traffic.rows.map(row => ({ day: row.day,
+    simulation: Number(row.simulation), stats: Number(row.stats) }));
   const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string }>(
     `select (select count(distinct player_id) from wai_internal.installation_players)::text as installed,
             (select count(distinct player_id) from wai_internal.client_usage_daily
               where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as active,
             (select coalesce(sum(requests),0) from wai_internal.client_usage_daily
               where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as requests`);
-  return { ...reportData, days, users: {
+  return { ...reportData, days, traffic: trafficDaily, served: servedDaily, users: {
     installed: Number(usage.rows[0]?.installed ?? 0),
     active30: Number(usage.rows[0]?.active ?? 0),
     requests30: Number(usage.rows[0]?.requests ?? 0)
