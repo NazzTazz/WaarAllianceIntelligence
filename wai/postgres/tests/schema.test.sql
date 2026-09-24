@@ -119,8 +119,13 @@ begin
     raise exception 'credential scope foreign key is missing';
   end if;
 
-  if (select count(*) from wai_internal.schema_migrations) <> 6 then
-    raise exception 'migration runner did not record the six expected migrations';
+  if (select count(*) from wai_internal.schema_migrations) <> 7 then
+    raise exception 'migration runner did not record the seven expected migrations';
+  end if;
+  if not has_table_privilege('wai_app','wai_internal.client_usage_daily','SELECT,INSERT,UPDATE')
+    or not has_table_privilege('wai_app','wai_internal.client_ip_daily','SELECT,INSERT,UPDATE,DELETE')
+    or has_table_privilege('wai_app','wai_internal.client_usage_daily','DELETE') then
+    raise exception 'client activity privileges are incorrect';
   end if;
   if to_regprocedure('wai_internal.admin_bootstrap(bigint,uuid,bigint[],bigint[])') is null then
     raise exception 'administration bootstrap is missing';

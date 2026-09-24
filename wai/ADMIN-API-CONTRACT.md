@@ -1,6 +1,6 @@
 # Contrat d’administration WAI — tranche 2
 
-Statut : contrat préalable à l’implémentation T2 de l’issue #131.
+Statut : contrat actif de l’administration WAI.
 
 ## Frontière d’autorisation
 
@@ -16,7 +16,7 @@ avec `GET` ou `POST`, sans cookie ni redirection. Le Bearer reste dans le cœur.
 
 | Capacité | Administrateur | Mainteneur |
 |---|:---:|:---:|
-| Lire joueurs, alliances, messages et historique | oui | oui |
+| Lire joueurs, alliances, messages, historique et statistiques d’usage | oui | oui |
 | Bloquer/débloquer un joueur ordinaire | oui | oui |
 | Interdire/réadmettre une alliance | oui | oui |
 | Modifier les deux messages par défaut | oui | oui |
@@ -64,6 +64,27 @@ blocage, override facultatif, rôle facultatif et version d’accès. Les allian
 exposent ID, nom facultatif, interdiction, override et version. Les rôles exposent
 ID, nom, rôle, version et blocage. L’historique expose acteur, action, cible,
 avant/après, date et identifiant de requête. Les messages sont du texte brut.
+
+### Statistiques d’usage
+
+`GET /v1/modules/wai-admin/api/analytics` renvoie les totaux de combats et
+d’espionnages enregistrés, leurs séries quotidiennes sur 30 jours, le nombre de
+joueurs associés et celui des joueurs actifs sur 30 jours. Les jours représentent
+la **réception par WAI** : un ancien rapport importé aujourd’hui est compté
+aujourd’hui. Les compteurs proviennent des événements acceptés, sans compter les
+doublons ni les conflits.
+
+Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
+rapports, requêtes authentifiées par jour, versions du client déclarées via le
+statut WAI et adresses IP observées au cours des 30 derniers jours. L’historique
+des requêtes et des versions commence à la mise en service de cette collecte ;
+les rapports déjà présents restent inclus dans les totaux. `ip_capture_enabled`
+indique si une liste explicite de proxys de confiance permet de distinguer
+l’adresse du client de celle de Caddy.
+
+La route relit le rôle administrateur à chaque appel. Elle renvoie
+`Cache-Control: private, no-store` et `Vary: Authorization, Origin` ; aucun
+compteur global ni fiche joueur n’est disponible sans autorisation.
 
 ## Mutations
 

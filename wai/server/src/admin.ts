@@ -5,6 +5,7 @@ import { resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { transaction } from "./database.ts";
 import { AppError, BadRequestError } from "./errors.ts";
+import { adminOverview, adminPlayerActivity } from "./admin-analytics.ts";
 
 export type AdministrativeRole = "administrator" | "maintainer";
 export interface AdminActor { playerId: number; role: AdministrativeRole }
@@ -179,7 +180,15 @@ async function mutate(database: Database, actor: AdminActor, raw: unknown) {
   return response;
 }
 
-export function registerAdminRoutes(app: FastifyInstance, database: Database): void {
+export function registerAdminRoutes(app: FastifyInstance, database: Database, ipCaptureEnabled = false): void {
+  app.get<{Params:{id:string};Querystring:{player_id?:string}}>("/v1/modules/:id/api/analytics",async(request,reply)=>{
+    noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();
+    const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();
+    const playerId=request.query.player_id===undefined?null:integer(request.query.player_id,"player_id");
+    return {ok:true,schema_version:1,generated_at:new Date().toISOString(),ip_capture_enabled:ipCaptureEnabled,
+      ...(playerId===null?{scope:"global",...await adminOverview(database)}
+        :{scope:"player",...await adminPlayerActivity(database,playerId)})};
+  });
   app.get<{Params:{id:string};Querystring:{section?:string;q?:string;status?:string;cursor?:string;limit?:string}}>("/v1/modules/:id/api/state",async(request,reply)=>{
     noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();
     const section=String(request.query.section??"");const q=String(request.query.q??"");if(q.length>80)throw new BadRequestError("q invalide");

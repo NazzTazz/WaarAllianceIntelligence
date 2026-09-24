@@ -3,6 +3,7 @@ import type { QueryResultRow } from "pg";
 
 import { requireCredentialScope, resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
+import { recordClientActivity } from "./client-activity.ts";
 import { BadRequestError } from "./errors.ts";
 import type { Membership } from "./membership.ts";
 import { requireCurrentContext } from "./membership.ts";
@@ -342,17 +343,22 @@ export function registerStatusRoute(app: FastifyInstance, database: Database, me
     reply.header("cache-control", "no-store");
     const tokenHash = await resolveCredentialToken(database, authorization(request));
     const parsed = parseRequest(request.body);
-    if (membership) return await membership.run(authorization(request), parsed.playerId, parsed.allianceKey, async (database, proof) => {
-      requireCurrentContext(proof, parsed.allianceKey);
-      await requireCredentialScope(database, tokenHash, parsed.playerId, parsed.allianceKey);
-      const result = parsed.action === "evolution_detail"
-        ? await evolutionDetail(database, parsed) : await currentStatus(database, parsed, tokenHash);
-      return { ...result, connection: { status: "ok", serverVersion: "6" }, membership_revision: proof.revision,
-        ...("client" in result ? { client: { ...result.client, minimumVersion: "3.0.0-rc.25" } } : {}) };
-    });
+    if (membership) {
+      const result = await membership.run(authorization(request), parsed.playerId, parsed.allianceKey, async (database, proof) => {
+        requireCurrentContext(proof, parsed.allianceKey);
+        await requireCredentialScope(database, tokenHash, parsed.playerId, parsed.allianceKey);
+        const result = parsed.action === "evolution_detail"
+          ? await evolutionDetail(database, parsed) : await currentStatus(database, parsed, tokenHash);
+        return { ...result, connection: { status: "ok", serverVersion: "6" }, membership_revision: proof.revision,
+          ...("client" in result ? { client: { ...result.client, minimumVersion: "3.0.0-rc.25" } } : {}) };
+      });
+      await recordClientActivity(database, request, parsed.playerId, "status", parsed.clientVersion);
+      return result;
+    }
     await requireCredentialScope(database, tokenHash, parsed.playerId, parsed.allianceKey);
-    return parsed.action === "evolution_detail"
-      ? await evolutionDetail(database, parsed)
-      : await currentStatus(database, parsed, tokenHash);
+    const result = parsed.action === "evolution_detail"
+      ? await evolutionDetail(database, parsed) : await currentStatus(database, parsed, tokenHash);
+    await recordClientActivity(database, request, parsed.playerId, "status", parsed.clientVersion);
+    return result;
   });
 }
