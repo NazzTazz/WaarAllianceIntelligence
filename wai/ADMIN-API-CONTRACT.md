@@ -79,11 +79,11 @@ de mine. `traffic` fournit par jour `total`, `in`, `out`, `errors` ;
 `total = in + out + errors`. `in` compte les écritures métier réussies et `out`
 les lectures ou calculs réussis. `errors` inclut les réponses HTTP 4xx/5xx,
 notamment les échecs d’authentification. Les sondes de santé et les requêtes
-`OPTIONS` sont exclues. `served` compte séparément les réponses réussies de
-simulation et les réponses Stats détaillées (`evolution_detail`) ; les statuts
+`OPTIONS` sont exclues. `served` compte séparément les estimations réussies,
+les simulations historiques et les réponses Stats détaillées (`evolution_detail`) ; les statuts
 automatiques ne sont pas des consultations Stats.
 
-La migration `0008_api_traffic.sql` conserve seulement cinq compteurs globaux
+La migration `0008_api_traffic.sql` crée cinq compteurs globaux
 quotidiens. Aucun chemin demandé, corps, jeton, IP ou identifiant d’appelant
 refusé n’y est stocké. Ces deux séries commencent au déploiement ; les
 ingestions peuvent être reconstituées depuis les événements antérieurs.
@@ -97,11 +97,15 @@ sur la requête refusée n’est conservé pour cet indicateur.
 La migration `0010_api_traffic_minute.sql` ajoute les agrégats API par minute,
 conservés 48 heures. `activity` contient 60 minutes consécutives, zéros inclus :
 `traffic` (Total, In, Out, Erreurs), `ingestions` (espionnage, combat,
-snapshots) et `served` (simulation, Stats). Les ingestions proviennent des
+snapshots) et `served` (estimation, simulation historique, Stats). Les ingestions proviennent des
 événements acceptés et de leur heure de réception. Les chiffres en tête des
 trois cartes portent sur ces mêmes 60 minutes. Les comptes API par minute
 commencent au déploiement de cette migration ; aucun historique quotidien
 n’est artificiellement réparti entre les minutes antérieures.
+
+La migration `0011_estimate_traffic.sql` ajoute la métrique `estimate` aux
+compteurs quotidiens et par minute. Les lignes `simulation` restent disponibles
+pour lire l'historique sans le réattribuer aux estimations.
 
 Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que les séries
 quotidiennes de la vue détaillée. Les totaux de rapports portent toujours sur

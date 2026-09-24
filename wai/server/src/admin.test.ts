@@ -80,10 +80,12 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     await admin.query(
       `insert into wai_internal.api_traffic_daily(day,metric,requests)
        values ((now() at time zone 'UTC')::date,'simulation',2),
+              ((now() at time zone 'UTC')::date,'estimate',4),
               ((now() at time zone 'UTC')::date,'stats',3)`);
     await admin.query(
       `insert into wai_internal.api_traffic_minute(minute,metric,requests)
        values (date_trunc('minute',now()),'simulation',2),
+              (date_trunc('minute',now()),'estimate',4),
               (date_trunc('minute',now()),'stats',3)`);
     const overview = await app.inject({method:"GET",url:analyticsUrl,headers:headers(0)});
     assert.equal(overview.statusCode,200,overview.body);
@@ -93,12 +95,14 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     assert.ok(overview.json().traffic.at(-1).errors>=2,"rejected requests are counted without an identity");
     assert.equal(overview.json().recentErrors10m,true);
     assert.equal(overview.json().served.at(-1).simulation,2);
+    assert.equal(overview.json().served.at(-1).estimate,4);
     assert.equal(overview.json().served.at(-1).stats,3);
     assert.equal(overview.json().activity.traffic.length,60);
     assert.equal(overview.json().activity.ingestions.length,60);
     assert.ok(overview.json().activity.traffic.reduce((sum:number,row:{errors:number})=>sum+row.errors,0)>=2);
     assert.equal(overview.json().activity.ingestions.reduce((sum:number,row:{combat:number})=>sum+row.combat,0),1);
     assert.equal(overview.json().activity.served.reduce((sum:number,row:{simulation:number})=>sum+row.simulation,0),2);
+    assert.equal(overview.json().activity.served.reduce((sum:number,row:{estimate:number})=>sum+row.estimate,0),4);
     await admin.query("update wai_internal.api_traffic_daily set last_error_at=now()-interval '11 minutes' where metric='error'");
     const quietOverview = await app.inject({method:"GET",url:analyticsUrl,headers:headers(0)});
     assert.equal(quietOverview.json().recentErrors10m,false);

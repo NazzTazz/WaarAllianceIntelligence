@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.7', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.8', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -158,8 +158,9 @@ const module = Object.freeze({
           {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
           {key:'combat',label:'Combat',color:'var(--rouge)',compactColor:'#c33b4b'},
           {key:'snapshots',label:'Snapshots',color:'var(--vert)',compactColor:'#2e8b57'}]},
-        {id:'served',title:'Trames servies',rows:data.served,compactRows:data.activity.served,description:'Comptes par jour · simulations et ouvertures des Stats détaillées réussies.',series:[
-          {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
+        {id:'served',title:'Trames servies',rows:data.served,compactRows:data.activity.served,description:'Comptes par jour · estimations, anciennes simulations et ouvertures des Stats détaillées réussies.',series:[
+          {key:'estimate',label:'Estimations',color:'var(--bleu, #4b85d1)',compactColor:'#2e73c7'},
+          {key:'simulation',label:'Simulations (historique)',color:'#8794a4',compactColor:'#8794a4'},
           {key:'stats',label:'Stats',color:'var(--vert)',compactColor:'#2e8b57'}]}
       ];
       if(state.chartDetail){

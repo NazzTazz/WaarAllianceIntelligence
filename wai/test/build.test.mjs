@@ -77,7 +77,7 @@ test('staging build isolates URLs, updates and local storage', () => {
   const meta = read('dist/staging/waar-wai-collector.meta.js');
   assert.match(meta, /@name\s+Waar Alliance Intelligence Staging/);
   assert.match(meta, /@namespace\s+community\.waar\.intelligence\.staging/);
-  assert.match(meta, /@version\s+3\.0\.0-rc\.31\.42/);
+  assert.match(meta, /@version\s+3\.0\.0-rc\.32\.42/);
   assert.match(meta, /@updateURL\s+https:\/\/staging\.waar-tools\.fr\/wai\//);
   assert.match(meta, /@connect\s+staging\.waar-tools\.fr/);
   assert.match(script, /waar-alliance-intel-staging:credential:v1/);
