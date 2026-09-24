@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createIngestBatch, normalizeEvent, observedPlayerName, rawArmyPower, validateIngestEnvelope } from "./ingest-contract.ts";
 
-test("ingest rejects observations beyond the allowed clock skew", () => {
+test("ingest accepts historical observations and rejects excessive future clock skew", () => {
   const now = Date.parse("2026-09-24T12:00:00Z");
   const event = (observed_at: string) => ({
     event_id: "army:clock-skew",
@@ -15,6 +15,10 @@ test("ingest rejects observations beyond the allowed clock skew", () => {
   assert.equal(
     normalizeEvent(event("2026-09-24T12:05:00Z"), 900001, now).observedAt,
     "2026-09-24T12:05:00.000Z"
+  );
+  assert.equal(
+    normalizeEvent(event("2020-01-01T00:00:00Z"), 900001, now).observedAt,
+    "2020-01-01T00:00:00.000Z"
   );
   assert.throws(
     () => normalizeEvent(event("2099-01-01T00:00:00Z"), 900001, now),
