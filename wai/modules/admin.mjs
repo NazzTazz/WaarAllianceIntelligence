@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.6', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.7', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -49,13 +49,12 @@ const module = Object.freeze({
       .wai-admin-row .wai-admin-restore{color:var(--vert);border-color:color-mix(in srgb,var(--vert) 45%,var(--border-color))}
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
-      .wai-admin-overview-card{min-width:0;overflow:hidden;border:1px solid var(--border-color);border-radius:7px 7px 0 0;background:var(--surface-muted);color:var(--text);box-shadow:0 10px 20px rgba(16,24,40,.10)}
+      .wai-admin-overview-card{min-width:0;color:var(--text)}
       .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:0;border:0;background:transparent}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
       .wai-admin-card-heading.wai-admin-recent-error strong{color:var(--rouge,#c03648)}
-      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-top:1px solid var(--border-color);border-radius:0;background:#fff;color:var(--text)}
-      .wai-admin-overview-card .wai-admin-chart-open:hover,.wai-admin-overview-card .wai-admin-chart-open:focus-visible{border-top-color:var(--principale)}
+      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-radius:0;background:#fff;color:var(--text)}
       .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem}
       .wai-admin-overview-card .wai-admin-chart-key span{color:var(--series-color)}
       .wai-admin-chart-key span::before{width:.8rem;height:2px;vertical-align:middle;background:var(--series-color)!important}
