@@ -79,6 +79,11 @@ dernière erreur API. Le total « Hits API » devient rouge lorsqu’une erreur
 4xx/5xx date de moins de dix minutes ; la vue admin se rafraîchit toutes les
 30 secondes lorsqu’elle est ouverte et sans interaction en cours.
 
+La migration `0010_api_traffic_minute.sql` ajoute les comptes API par minute,
+gardés 48 heures. Les mini-graphes montrent les 60 dernières minutes, zéros
+compris. Leur chiffre résume cette même heure ; les vues détaillées conservent
+des comptes par jour sur 7, 30 ou 90 jours.
+
 **Prérequis IP :** la production actuelle laisse
 `WAI_ACTIVATION_TRUST_PROXY_IPS` vide. Dans cet état, l’API ne stocke aucune IP
 pour éviter de présenter l’adresse de Caddy comme celle d’un joueur. Pour activer
