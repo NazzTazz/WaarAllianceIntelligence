@@ -42,9 +42,26 @@ export function registerApiTraffic(app: FastifyInstance, database: Database): vo
            last_error_at=greatest(api_traffic_daily.last_error_at,excluded.last_error_at)`,
         [metrics]
       );
+      await database.query(
+        `insert into wai_internal.api_traffic_minute(minute,metric,requests)
+         select date_trunc('minute',clock_timestamp()), metric, 1
+           from unnest($1::text[]) as metrics(metric)
+         on conflict(minute,metric) do update set
+           requests=api_traffic_minute.requests+1`,
+        [metrics]
+      );
     } catch (error) {
       request.log.warn({ error_type: error instanceof Error ? error.constructor.name : "UnknownError" },
         "API traffic recording failed");
     }
   });
+  const purge = () => void database.query(
+    "delete from wai_internal.api_traffic_minute where minute < clock_timestamp() - interval '48 hours'"
+  ).catch(error => {
+    app.log.warn({ error_type: error instanceof Error ? error.constructor.name : "UnknownError" },
+      "API minute traffic expiry failed");
+  });
+  const timer = setInterval(purge, 60 * 60 * 1000);
+  timer.unref();
+  app.addHook("onClose", async () => clearInterval(timer));
 }

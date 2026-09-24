@@ -6,6 +6,12 @@ interface DailyReportRow extends QueryResultRow { day: string; combat: string; s
 interface DailyTrafficRow extends QueryResultRow {
   day: string; incoming: string; outgoing: string; errors: string; simulation: string; stats: string
 }
+interface MinuteTrafficRow extends QueryResultRow {
+  at: Date; incoming: string; outgoing: string; errors: string; simulation: string; stats: string
+}
+interface MinuteIngestionRow extends QueryResultRow {
+  at: Date; combat: string; spy: string; snapshots: string
+}
 
 async function reports(database: Database, playerId: number | null, days: 7 | 30 | 90) {
   const where = playerId === null ? "" : "and source_player_id = $1";
@@ -41,6 +47,52 @@ async function reports(database: Database, playerId: number | null, days: 7 | 30
 
 export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) {
   const reportData = await reports(database, null, days);
+  const [minuteTraffic, minuteIngestions] = await Promise.all([
+    database.query<MinuteTrafficRow>(
+      `with minutes as (
+         select generate_series(date_trunc('minute',clock_timestamp()) - interval '59 minutes',
+                                date_trunc('minute',clock_timestamp()),interval '1 minute') as at
+       ), counts as (
+         select minute as at,
+                coalesce(sum(requests) filter (where metric='in'),0)::text as incoming,
+                coalesce(sum(requests) filter (where metric='out'),0)::text as outgoing,
+                coalesce(sum(requests) filter (where metric='error'),0)::text as errors,
+                coalesce(sum(requests) filter (where metric='simulation'),0)::text as simulation,
+                coalesce(sum(requests) filter (where metric='stats'),0)::text as stats
+           from wai_internal.api_traffic_minute
+          where minute >= date_trunc('minute',clock_timestamp()) - interval '59 minutes'
+          group by minute
+       )
+       select minutes.at,coalesce(counts.incoming,'0') as incoming,
+              coalesce(counts.outgoing,'0') as outgoing,coalesce(counts.errors,'0') as errors,
+              coalesce(counts.simulation,'0') as simulation,coalesce(counts.stats,'0') as stats
+         from minutes left join counts using(at) order by minutes.at`),
+    database.query<MinuteIngestionRow>(
+      `with minutes as (
+         select generate_series(date_trunc('minute',clock_timestamp()) - interval '59 minutes',
+                                date_trunc('minute',clock_timestamp()),interval '1 minute') as at
+       ), counts as (
+         select date_trunc('minute',created_at) as at,
+                count(*) filter (where kind='combat')::text as combat,
+                count(*) filter (where kind='spy')::text as spy,
+                count(*) filter (where kind in ('army','mine'))::text as snapshots
+           from public.raw_events_v2
+          where created_at >= date_trunc('minute',clock_timestamp()) - interval '59 minutes'
+            and kind in ('combat','spy','army','mine')
+          group by 1
+       )
+       select minutes.at,coalesce(counts.combat,'0') as combat,
+              coalesce(counts.spy,'0') as spy,coalesce(counts.snapshots,'0') as snapshots
+         from minutes left join counts using(at) order by minutes.at`)
+  ]);
+  const activityTraffic = minuteTraffic.rows.map(row => {
+    const incoming=Number(row.incoming),outgoing=Number(row.outgoing),errors=Number(row.errors);
+    return {at:row.at,total:incoming+outgoing+errors,in:incoming,out:outgoing,errors};
+  });
+  const activityServed = minuteTraffic.rows.map(row => ({at:row.at,
+    simulation:Number(row.simulation),stats:Number(row.stats)}));
+  const activityIngestions = minuteIngestions.rows.map(row => ({at:row.at,
+    combat:Number(row.combat),spy:Number(row.spy),snapshots:Number(row.snapshots)}));
   const traffic = await database.query<DailyTrafficRow>(
     `with days as (
        select generate_series((clock_timestamp() at time zone 'UTC')::date - ${days - 1},
@@ -77,6 +129,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
             (select coalesce(max(last_error_at) >= clock_timestamp() - interval '10 minutes',false)
                from wai_internal.api_traffic_daily where metric='error') as recent_errors`);
   return { ...reportData, days, traffic: trafficDaily, served: servedDaily,
+    activity: {minutes:60,traffic:activityTraffic,ingestions:activityIngestions,served:activityServed},
     recentErrors10m: usage.rows[0]?.recent_errors === true, users: {
     installed: Number(usage.rows[0]?.installed ?? 0),
     active30: Number(usage.rows[0]?.active ?? 0),

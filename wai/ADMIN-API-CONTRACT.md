@@ -94,11 +94,20 @@ si une réponse API 4xx/5xx a été observée durant les dix dernières minutes.
 La carte « Hits API » colore son total en rouge dans ce cas. Aucun détail
 sur la requête refusée n’est conservé pour cet indicateur.
 
-Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que la série
-quotidienne. Les totaux portent toujours sur toute la base. Les trois cartes
-de vue d’ensemble affichent des tendances compactes sans axes, avec une échelle
-indépendante par courbe ; leur ouverture montre les valeurs réelles, les axes
-et le choix de période.
+La migration `0010_api_traffic_minute.sql` ajoute les agrégats API par minute,
+conservés 48 heures. `activity` contient 60 minutes consécutives, zéros inclus :
+`traffic` (Total, In, Out, Erreurs), `ingestions` (espionnage, combat,
+snapshots) et `served` (simulation, Stats). Les ingestions proviennent des
+événements acceptés et de leur heure de réception. Les chiffres en tête des
+trois cartes portent sur ces mêmes 60 minutes. Les comptes API par minute
+commencent au déploiement de cette migration ; aucun historique quotidien
+n’est artificiellement réparti entre les minutes antérieures.
+
+Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que les séries
+quotidiennes de la vue détaillée. Les totaux de rapports portent toujours sur
+toute la base. Les trois cartes de vue d’ensemble affichent l’activité par
+minute sans axes, avec une échelle indépendante par courbe ; leur ouverture
+montre les comptes par jour, les axes et le choix de période.
 
 Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
 rapports, requêtes authentifiées par jour, versions du client déclarées via le

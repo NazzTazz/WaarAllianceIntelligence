@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.3', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.5.4', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -148,16 +148,16 @@ const module = Object.freeze({
       metrics.replaceChildren(metric(data.totals.combat,'Combats enregistrés'),metric(data.totals.spy,'Espionnages enregistrés'),metric(data.users.installed,'Joueurs associés'),metric(data.users.active30,'Actifs sur 30 jours'));
       content.replaceChildren();pager.replaceChildren();const box=el('div','wai-admin-dashboard');
       const definitions=[
-        {id:'traffic',title:'Hits API',rows:data.traffic,description:'Requêtes métier · les erreurs incluent les authentifications refusées.',series:[
+        {id:'traffic',title:'Hits API',rows:data.traffic,compactRows:data.activity.traffic,description:'Comptes par jour · les erreurs incluent les authentifications refusées.',series:[
           {key:'total',label:'Total',color:'#17212d',compactColor:'#dce9e2'},
           {key:'in',label:'In',color:'var(--vert)',compactColor:'#50dc85'},
           {key:'out',label:'Out',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
           {key:'errors',label:'Erreurs',color:'var(--rouge)',compactColor:'#ff737b'}]},
-        {id:'ingestions',title:'Ingestions',rows:data.daily,description:'Événements acceptés · snapshots d’armée et de mine réunis.',series:[
+        {id:'ingestions',title:'Ingestions',rows:data.daily,compactRows:data.activity.ingestions,description:'Comptes par jour · événements acceptés, snapshots d’armée et de mine réunis.',series:[
           {key:'spy',label:'Espio',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
           {key:'combat',label:'Combat',color:'var(--rouge)',compactColor:'#ff737b'},
           {key:'snapshots',label:'Snapshots',color:'var(--vert)',compactColor:'#50dc85'}]},
-        {id:'served',title:'Trames servies',rows:data.served,description:'Réponses réussies · simulations et ouvertures des Stats détaillées.',series:[
+        {id:'served',title:'Trames servies',rows:data.served,compactRows:data.activity.served,description:'Comptes par jour · simulations et ouvertures des Stats détaillées réussies.',series:[
           {key:'simulation',label:'Simulations',color:'var(--bleu, #4b85d1)',compactColor:'#69a9ff'},
           {key:'stats',label:'Stats',color:'var(--vert)',compactColor:'#50dc85'}]}
       ];
@@ -174,7 +174,7 @@ const module = Object.freeze({
         const cards=el('div','wai-admin-overview-cards');
         for(const definition of definitions){
           const card=el('section','wai-admin-overview-card'),heading=el('div','wai-admin-card-heading');
-          const count=definition.rows.reduce((sum,row)=>sum+(definition.id==='traffic'?Number(row.total||0):
+          const count=definition.compactRows.reduce((sum,row)=>sum+(definition.id==='traffic'?Number(row.total||0):
             definition.series.reduce((daily,item)=>daily+Number(row[item.key]||0),0)),0);
           const value=el('strong','',String(count));
           if(definition.id==='traffic'&&data.recentErrors10m){
@@ -183,10 +183,10 @@ const module = Object.freeze({
             value.title='Erreur API dans les dix dernières minutes';
           }
           heading.append(el('h3','',definition.title),value);
-          card.append(heading,chart(definition.rows,definition.series,definition.title,true,()=>{state.chartDetail=definition.id;state.days=30;void load();}));
+          card.append(heading,chart(definition.compactRows,definition.series,`${definition.title} par minute`,true,()=>{state.chartDetail=definition.id;state.days=30;void load();}));
           cards.append(card);
         }
-        box.append(cards,el('p','wai-admin-secondary','Tendances sur 30 jours · échelle indépendante par courbe. Cliquez sur une carte pour les valeurs et la période.'));
+        box.append(cards,el('p','wai-admin-secondary','Activité des 60 dernières minutes · un point par minute, échelle indépendante par courbe. Cliquez sur une carte pour les périodes longues.'));
       }
       content.append(box);
     }
