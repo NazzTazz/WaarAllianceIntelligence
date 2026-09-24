@@ -33,9 +33,13 @@ export function registerApiTraffic(app: FastifyInstance, database: Database): vo
     if (!metrics.length) return;
     try {
       await database.query(
-        `insert into wai_internal.api_traffic_daily(day,metric,requests)
-         select (clock_timestamp() at time zone 'UTC')::date, unnest($1::text[]), 1
-         on conflict(day,metric) do update set requests=api_traffic_daily.requests+1`,
+        `insert into wai_internal.api_traffic_daily(day,metric,requests,last_error_at)
+         select (clock_timestamp() at time zone 'UTC')::date, metric, 1,
+                case when metric='error' then clock_timestamp() end
+           from unnest($1::text[]) as metrics(metric)
+         on conflict(day,metric) do update set
+           requests=api_traffic_daily.requests+1,
+           last_error_at=greatest(api_traffic_daily.last_error_at,excluded.last_error_at)`,
         [metrics]
       );
     } catch (error) {

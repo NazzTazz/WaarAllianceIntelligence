@@ -74,6 +74,11 @@ montrent les hits API, les événements acceptés et les réponses de simulation
 ou de Stats détaillées. Seules les ingestions sont reconstituables avant le
 déploiement de cette collecte.
 
+La migration `0009_api_recent_error.sql` mémorise uniquement l’heure de la
+dernière erreur API. Le total « Hits API » devient rouge lorsqu’une erreur
+4xx/5xx date de moins de dix minutes ; la vue admin se rafraîchit toutes les
+30 secondes lorsqu’elle est ouverte et sans interaction en cours.
+
 **Prérequis IP :** la production actuelle laisse
 `WAI_ACTIVATION_TRUST_PROXY_IPS` vide. Dans cet état, l’API ne stocke aucune IP
 pour éviter de présenter l’adresse de Caddy comme celle d’un joueur. Pour activer

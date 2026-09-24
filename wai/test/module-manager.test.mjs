@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.5.2', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.5.3', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -90,13 +90,15 @@ test('admin dashboard charts reports and opens player activity', async () => {
       if (operation === 'state') return { ok: true, section: 'players', counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, items: [{ player_id: 900001, player_name: 'Fixture', blocked: false, version: '0' }], next_cursor: null };
       queries.push(options.query);
       return options.query.player_id ? { ok: true, scope: 'player', playerId: 900001, identity: { name: 'Fixture', alliance: 'Test', clientVersion: '3.0.0-test', lastSeenAt: '2026-09-24T12:00:00Z' }, totals: { combat: 5, spy: 5 }, daily, usage: [{ day: '2026-09-24', status: 2, ingest: 1 }], versions: [{ version: '3.0.0-test', requests: 2, firstSeenAt: '2026-09-23T12:00:00Z', lastSeenAt: '2026-09-24T12:00:00Z' }], ips: [{ ip: '203.0.113.10', requests: 2, firstSeenAt: '2026-09-23T12:00:00Z', lastSeenAt: '2026-09-24T12:00:00Z' }], ip_capture_enabled: true }
-        : { ok: true, scope: 'global', totals: { combat: 5, spy: 5 }, daily, traffic, served, users: { installed: 3, active30: 2, requests30: 9 }, ip_capture_enabled: true };
+        : { ok: true, scope: 'global', totals: { combat: 5, spy: 5 }, daily, traffic, served, recentErrors10m: true, users: { installed: 3, active30: 2, requests30: 9 }, ip_capture_enabled: true };
     }
   });
   try {
     root.querySelector('.wai-admin-poc-toggle').click();await tick();
     assert.equal(window.document.querySelectorAll('.wai-admin-overview-card').length, 3);
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /Hits API.*Ingestions.*Trames servies/s);
+    assert.equal(window.document.querySelectorAll('.wai-admin-recent-error').length, 1);
+    assert.match(window.document.querySelector('.wai-admin-recent-error strong').getAttribute('aria-label'), /erreur.*dix dernières minutes/);
     const lines = [...window.document.querySelectorAll('.wai-admin-chart path.wai-admin-chart-line')];
     assert.equal(lines.length, 9);
     assert.ok(lines.every(line => line.getAttribute('d').includes(' Q ')));
@@ -180,7 +182,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.5.2/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.5.3/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);

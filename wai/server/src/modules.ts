@@ -9,7 +9,7 @@ import { AppError } from "./errors.ts";
 export const MODULE_DISCOVERY_SCHEMA_VERSION = 2;
 export const MODULE_HOST_CONTRACT_VERSION = 2;
 export const ADMIN_MODULE_ID = "wai-admin";
-export const ADMIN_MODULE_VERSION = "0.5.2";
+export const ADMIN_MODULE_VERSION = "0.5.3";
 // The source is packaged beside the API, never in the common userscript.
 const ADMIN_MODULE_SOURCE = readFileSync(new URL("../../modules/admin.mjs", import.meta.url), "utf8");
 export const ADMIN_MODULE_SHA256 = createHash("sha256").update(ADMIN_MODULE_SOURCE).digest("hex");
