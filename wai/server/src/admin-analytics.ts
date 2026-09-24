@@ -1,0 +1,92 @@
+import type { Database } from "./database.ts";
+import type { QueryResultRow } from "pg";
+
+interface ReportCountRow extends QueryResultRow { combat: string; spy: string }
+interface DailyReportRow extends QueryResultRow { day: string; combat: string; spy: string }
+
+const DAYS = 30;
+
+async function reports(database: Database, playerId: number | null) {
+  const where = playerId === null ? "" : "and source_player_id = $1";
+  const values = playerId === null ? [] : [playerId];
+  const totals = await database.query<ReportCountRow>(
+    `select count(*) filter (where kind='combat')::text as combat,
+            count(*) filter (where kind='spy')::text as spy
+       from public.raw_events_v2 where kind in ('combat','spy') ${where}`, values);
+  const daily = await database.query<DailyReportRow>(
+    `with days as (
+       select generate_series((clock_timestamp() at time zone 'UTC')::date - ${DAYS - 1},
+                              (clock_timestamp() at time zone 'UTC')::date, interval '1 day')::date as day
+     ), counts as (
+       select (created_at at time zone 'UTC')::date as day,
+              count(*) filter (where kind='combat')::text as combat,
+              count(*) filter (where kind='spy')::text as spy
+         from public.raw_events_v2
+        where kind in ('combat','spy') and created_at >= now() - interval '${DAYS} days' ${where}
+        group by 1
+     )
+     select to_char(days.day,'YYYY-MM-DD') as day,
+            coalesce(counts.combat,'0') as combat, coalesce(counts.spy,'0') as spy
+       from days left join counts using(day) order by days.day`, values);
+  return {
+    totals: { combat: Number(totals.rows[0]?.combat ?? 0), spy: Number(totals.rows[0]?.spy ?? 0) },
+    daily: daily.rows.map(row => ({ day: row.day, combat: Number(row.combat), spy: Number(row.spy) }))
+  };
+}
+
+export async function adminOverview(database: Database) {
+  const reportData = await reports(database, null);
+  const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string }>(
+    `select (select count(distinct player_id) from wai_internal.installation_players)::text as installed,
+            (select count(distinct player_id) from wai_internal.client_usage_daily
+              where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as active,
+            (select coalesce(sum(requests),0) from wai_internal.client_usage_daily
+              where day >= (clock_timestamp() at time zone 'UTC')::date - 29)::text as requests`);
+  return { ...reportData, users: {
+    installed: Number(usage.rows[0]?.installed ?? 0),
+    active30: Number(usage.rows[0]?.active ?? 0),
+    requests30: Number(usage.rows[0]?.requests ?? 0)
+  } };
+}
+
+export async function adminPlayerActivity(database: Database, playerId: number) {
+  const reportData = await reports(database, playerId);
+  const [identity, usage, versions, ips] = await Promise.all([
+    database.query<QueryResultRow & { player_name: string | null; alliance_name: string | null; client_version: string | null; last_seen_at: Date | null }>(
+      `select player_name, alliance_name, client_version, last_seen_at
+         from public.player_knowledge_v2 where player_id=$1
+        order by last_seen_at desc limit 1`, [playerId]),
+    database.query<QueryResultRow & { day: string; status: string; ingest: string; accepted: string; first_seen_at: Date | null; last_seen_at: Date | null }>(
+      `select to_char(day,'YYYY-MM-DD') as day,
+              sum(requests) filter (where action='status')::text as status,
+              sum(requests) filter (where action='ingest')::text as ingest,
+              sum(accepted_events)::text as accepted,
+              min(first_seen_at) as first_seen_at, max(last_seen_at) as last_seen_at
+         from wai_internal.client_usage_daily where player_id=$1
+        group by day order by day desc limit 90`, [playerId]),
+    database.query<QueryResultRow & { client_version: string; first_seen_at: Date; last_seen_at: Date; requests: string }>(
+      `select client_version,min(first_seen_at) first_seen_at,max(last_seen_at) last_seen_at,
+              sum(requests)::text requests
+         from wai_internal.client_usage_daily
+        where player_id=$1 and client_version<>'inconnue'
+        group by client_version order by last_seen_at desc limit 20`, [playerId]),
+    database.query<QueryResultRow & { ip: string; first_seen_at: Date; last_seen_at: Date; requests: string }>(
+      `select host(ip) as ip,min(first_seen_at) first_seen_at,max(last_seen_at) last_seen_at,
+              sum(requests)::text requests
+         from wai_internal.client_ip_daily
+        where player_id=$1 and day >= (clock_timestamp() at time zone 'UTC')::date - 29
+        group by ip order by last_seen_at desc limit 20`, [playerId])
+  ]);
+  const row = identity.rows[0];
+  return { playerId, identity: row ? {
+    name: row.player_name, alliance: row.alliance_name,
+    clientVersion: row.client_version, lastSeenAt: row.last_seen_at
+  } : null, ...reportData,
+  usage: usage.rows.map(item => ({ day: item.day, status: Number(item.status ?? 0),
+    ingest: Number(item.ingest ?? 0), accepted: Number(item.accepted ?? 0),
+    firstSeenAt: item.first_seen_at, lastSeenAt: item.last_seen_at })),
+  versions: versions.rows.map(item => ({ version: item.client_version, firstSeenAt: item.first_seen_at,
+    lastSeenAt: item.last_seen_at, requests: Number(item.requests) })),
+  ips: ips.rows.map(item => ({ ip: item.ip, firstSeenAt: item.first_seen_at,
+    lastSeenAt: item.last_seen_at, requests: Number(item.requests) })) };
+}
