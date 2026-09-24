@@ -88,7 +88,7 @@
       if (signal.aborted) throw new DOMException('Module annulé', 'AbortError');
       const module = namespace.default;
       if (module?.id !== descriptor.id || module.version !== descriptor.version
-        || module.hostContractVersion !== MODULE_HOST_CONTRACT_VERSION || typeof module.mount !== 'function') {
+        || module.hostContractVersion !== descriptor.host_contract_version || typeof module.mount !== 'function') {
         throw new Error('Exports du module incompatibles');
       }
       return module;
@@ -192,9 +192,18 @@
   function startWaiModuleManager() {
     if (moduleRefreshTimer) return;
     void refreshAuthorizedModules();
-    moduleRefreshTimer = window.setInterval(() => void refreshAuthorizedModules(), MODULE_DISCOVERY_REFRESH_MS);
+    void refreshRemoteViewCatalog();
+    moduleRefreshTimer = window.setInterval(() => {
+      void refreshAuthorizedModules();
+      void refreshRemoteViewCatalog();
+      void revalidateStatsView();
+    }, MODULE_DISCOVERY_REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void refreshAuthorizedModules();
+      if (!document.hidden) {
+        void refreshAuthorizedModules();
+        void refreshRemoteViewCatalog();
+        void revalidateStatsView();
+      }
     });
-    window.addEventListener('pagehide', () => deactivateWaiModules(), { once: true });
+    window.addEventListener('pagehide', () => { deactivateWaiModules(); closeStatsView(); }, { once: true });
   }

@@ -12,14 +12,17 @@ ordre explicite :
 4. `storage-client.js` — file persistante et appels des API WAI ;
 5. `activation.js` — activation par MP, reprise et preuve ;
 6. `ui.js` — enrichissement des rapports, cibles et simulations ;
-7. `ui-stats.js` — graphiques, évolution et vue détaillée ;
+7. `ui-stats.js` — mini graphiques du panneau et composition de l'armée ;
 8. `ui-panel.js` — état de connexion et panneau WAI ;
 9. `ui-styles.js` — styles de l'interface injectée ;
-10. `module-manager.js` — découverte, téléchargement authentifié, import et cycle de vie ;
-11. `application.js` — orchestration, flush et cycle de collecte.
+10. `module-manager.js` — découverte administrative, transport vérifié et import ;
+11. `view-loader.js` — découverte des modules de menu et chargement à l'ouverture ;
+12. `application.js` — orchestration, flush et cycle de collecte.
 
 `../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
+`../modules/stats.mjs` contient la vue d'historique chargée à la demande. Son
+contrat et ses limites sont décrits dans [DYNAMIC-STATS.md](../DYNAMIC-STATS.md).
 
 `npm run build` assemble ces fragments avec `userscript.meta.js` dans
 `waar-wai-collector.user.js`. `npm run build:check` échoue si le livrable a été

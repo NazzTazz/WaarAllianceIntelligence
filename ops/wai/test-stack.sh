@@ -151,6 +151,21 @@ const proof = await fetch('http://127.0.0.1:3000/v1/modules/wai-admin/proof', {
 });
 assert.equal(proof.status, 200);
 assert.equal((await proof.json()).player_id, 910002);
+const catalog = await fetch('http://127.0.0.1:3000/v1/modules?schema=3', {
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
+});
+assert.equal(catalog.status, 200);
+const available = await catalog.json();
+assert.equal(available.schema_version, 3);
+assert.equal(available.modules[0].id, 'wai-admin');
+const stats = available.modules[1];
+assert.equal(stats.id, 'wai-stats');
+assert.equal(stats.surface, 'menu');
+const statsCode = await fetch('http://127.0.0.1:3000/v1/modules/wai-stats/' + stats.version + '/code', {
+  headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
+});
+assert.equal(statsCode.status, 200);
+assert.equal(createHash('sha256').update(await statsCode.text()).digest('hex'), stats.sha256);
 JS
 }
 sh "$script_dir/deploy.sh"

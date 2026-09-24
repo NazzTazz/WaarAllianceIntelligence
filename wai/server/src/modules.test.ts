@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
-import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,assertModuleConfiguration } from "./modules.ts";
+import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
 
 const TOKEN="a".repeat(64),config=parseConfig({DATABASE_URL:"postgresql://wai:test@postgres:5432/wai",WAI_ALLOWED_ORIGIN:"https://waar.me"});
 function result<Row extends QueryResultRow>(rows:Row[]):QueryResult<Row>{return{rows,rowCount:rows.length,command:"SELECT",oid:0,fields:[]};}
@@ -32,4 +32,38 @@ test("ordinary, blocked, ambiguous and revoked credentials receive no executable
   for(const fixture of [{players:[900099],active:true,role:null,blocked:false,status:403},{players:[900001],active:true,role:"maintainer" as const,blocked:true,status:403},{players:[900001,900002],active:true,role:"maintainer" as const,blocked:false,status:403},{players:[900001],active:false,role:"maintainer" as const,blocked:false,status:401}]){
     const app=await buildApp({config,database:database(fixture.players,fixture.active,fixture.role,fixture.blocked),logger:false});try{const headers={authorization:`Bearer ${TOKEN}`};const discovery=await app.inject({method:"GET",url:"/v1/modules",headers});if(fixture.active){assert.equal(discovery.statusCode,200);assert.deepEqual(discovery.json().modules,[]);}else assert.equal(discovery.statusCode,401);const code=await app.inject({method:"GET",url:`/v1/modules/${ADMIN_MODULE_ID}/${ADMIN_MODULE_VERSION}/code`,headers});assert.equal(code.statusCode,fixture.status);assert.doesNotMatch(code.body,/export default|Administration WAI/);}finally{await app.close();}
   }
+});
+
+test("new clients discover statistics on demand while schema 2 remains stable",async()=>{
+  for(const role of [null,"maintainer"] as const){
+    const app=await buildApp({config,database:database([900001],true,role),logger:false});
+    try{
+      const headers={authorization:`Bearer ${TOKEN}`,origin:"https://waar.me"};
+      const old=await app.inject({method:"GET",url:"/v1/modules",headers});
+      assert.equal(old.json().schema_version,2);
+      assert.equal(old.json().modules.length,role?1:0);
+      const discovery=await app.inject({method:"GET",url:"/v1/modules?schema=3",headers});
+      assert.equal(discovery.statusCode,200);
+      assert.equal(discovery.json().schema_version,3);
+      assert.equal(discovery.json().host_contract_version,STATS_HOST_CONTRACT_VERSION);
+      assert.deepEqual(discovery.json().modules.at(-1),{
+        id:STATS_MODULE_ID,version:STATS_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
+        sha256:STATS_MODULE_SHA256,role:"player",surface:"menu",label:"Stats"
+      });
+      const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers});
+      assert.equal(code.statusCode,200);
+      assert.equal(createHash("sha256").update(code.body).digest("hex"),STATS_MODULE_SHA256);
+      const exported=(await import(`data:text/javascript;base64,${Buffer.from(code.body).toString("base64")}`)).default;
+      assert.equal(exported.hostContractVersion,STATS_HOST_CONTRACT_VERSION);
+      assert.equal(typeof exported.mount,"function");
+    }finally{await app.close();}
+  }
+  const app=await buildApp({config,database:database([900001],false),logger:false});
+  try{
+    const discovery=await app.inject({method:"GET",url:"/v1/modules?schema=3",headers:{authorization:`Bearer ${TOKEN}`}});
+    assert.equal(discovery.statusCode,401);
+    const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers:{authorization:`Bearer ${TOKEN}`}});
+    assert.equal(code.statusCode,401);
+    assert.doesNotMatch(code.body,/export default/);
+  }finally{await app.close();}
 });
