@@ -1,8 +1,10 @@
 # Vue statistiques chargée à la demande
 
-Cette tranche de l'issue #137 déplace la vue d'historique détaillé dans
-`modules/stats.mjs`. Les mini graphiques du panneau, la composition de l'armée,
-l'activation MP, la collecte et la file persistante restent dans le userscript.
+La première tranche de l'issue #137 déplace la vue d'historique détaillé dans
+`modules/stats.mjs`. À cette étape, les mini graphiques du panneau, la
+composition de l'armée, l'activation MP, la collecte et la file persistante
+restaient dans le userscript. La collecte a ensuite été extraite dans la
+tranche décrite par [`DYNAMIC-COLLECTOR.md`](DYNAMIC-COLLECTOR.md).
 
 ## Cible des modules
 
@@ -15,9 +17,9 @@ userscript livré. Le cœur conserve l'identité, l'activation et l'association
 par MP, la gestion du credential et le transport contrôlé des modules. La
 répartition précise de la file persistante et de ses reprises doit préserver
 les lots déjà stockés lors d'un changement de version, de compte ou d'alliance.
-Le schéma 3 de cette tranche ne charge encore que les modules de menu : la
-prise en charge d'un module de fond et l'extraction du collecteur restent à
-implémenter et à vérifier avant de retirer `/v1/ingest` du cœur.
+Le schéma 3 de la première tranche ne chargeait encore que les modules de
+menu. La tranche suivante implémente le module de fond ; voir
+[`DYNAMIC-COLLECTOR.md`](DYNAMIC-COLLECTOR.md).
 
 Le retrait des chemins API du userscript livré limite leur exposition avant
 autorisation ; ce n'est pas une protection contre un joueur autorisé qui

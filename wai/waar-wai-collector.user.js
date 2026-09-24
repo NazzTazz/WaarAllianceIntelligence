@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.0.0-rc.30
+// @version      3.0.0-rc.31
 // @description  Mutualise les rapports de l'alliance et enrichit le Journal avec les statuts WAI et le simulateur.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -20,12 +20,11 @@
   'use strict';
 
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
-  const API_URL = 'https://api.waar-tools.fr/v1/ingest';
   const SIMULATE_API_URL = 'https://api.waar-tools.fr/v1/simulate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const SIMULATOR_URL = 'https://sim.waar-tools.fr/';
-  const CLIENT_VERSION = '3.0.0-rc.30';
+  const CLIENT_VERSION = '3.0.0-rc.31';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -33,13 +32,10 @@
   const QUEUE_KEY_PREFIX = 'waar-alliance-intel:queue:v3';
   const STATE_KEY_PREFIX = 'waar-alliance-intel:state:v3';
   const MAX_QUEUE = 4000;
-  const JOURNAL_PAGE_SIZE = 10;
-  const MAX_JOURNAL_PAGES = 100;
-  const REPORT_ACK_VERSION = 1;
   const PANEL_COLLAPSED_KEY = 'waar-alliance-intel:panel-collapsed:v1';
   const EVOLUTION_EXPANDED_KEY = 'waar-alliance-intel:evolution-expanded:v1';
   const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
-  let collecting = false;
+  let collectorRuntime = null;
   let decorating = false;
   let decoratingAttackRows = false;
   let decoratingCombatCards = false;
@@ -220,48 +216,6 @@
     return doc;
   }
 
-  async function fetchJournalFragment(rmOffset, rcOffset) {
-    const params = new URLSearchParams({
-      number: String(JOURNAL_PAGE_SIZE),
-      rmOffset: String(rmOffset),
-      rcOffset: String(rcOffset)
-    });
-    const path = `/journal_de_bord/plus_rm?${params}`;
-    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-    return new DOMParser().parseFromString(await response.text(), 'text/html');
-  }
-
-  function menuValues(doc) {
-    const gold = number(doc.querySelector('#player-gold')?.textContent);
-    const glwaareLink = doc.querySelector('#menu_joueur a[href*="/classement/glwaare/"]');
-    return { or_disponible: gold, glwaare: number(glwaareLink?.textContent) };
-  }
-
-  const WEATHER_IDS = new Map([
-    ['beau temps', 'clear'], ['froid mordant', 'cold'], ['blizzard', 'blizzard'],
-    ['canicule', 'heat'], ['ensoleillé', 'sunny'], ['nuageux', 'cloudy'],
-    ['tempête', 'storm'], ['vents violents', 'wind'],
-    ['pluies éparses', 'rain'], ['pluies diluviennes', 'downpour'],
-    ['orages', 'thunderstorm']
-  ]);
-
-  function weatherId(label) {
-    return WEATHER_IDS.get(norm(label).toLocaleLowerCase('fr-FR')) || null;
-  }
-
-  function parseWeather(doc) {
-    const candidates = [
-      ...doc.querySelectorAll('.cadre_waar blockquote, [data-weather], [data-meteo], [title], [aria-label], img[alt]')
-    ].flatMap(node => [
-      node.getAttribute?.('data-weather'), node.getAttribute?.('data-meteo'),
-      node.getAttribute?.('title'), node.getAttribute?.('aria-label'),
-      node.getAttribute?.('alt'), node.textContent
-    ]);
-    const current = candidates.map(weatherId).find(Boolean) || null;
-    return { current };
-  }
-
   function reportId(card) {
     const dismiss = card.querySelector('[waar-dismiss]')?.getAttribute('waar-dismiss') || '';
     return number(dismiss.match(/\/(\d+)\s*$/)?.[1]);
@@ -354,139 +308,6 @@
     };
   }
 
-  function parseJournal(doc, player) {
-    const events = [];
-    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
-      const event = parseCombat(card, player);
-      if (event) events.push(event);
-    }
-    for (const card of doc.querySelectorAll('.carte-jdb[waar-type="rm"]')) {
-      const event = parseSpy(card);
-      if (event) events.push(event);
-    }
-    return events;
-  }
-
-  async function collectJournal(knownIds, backfillComplete, player) {
-    const firstPage = await fetchDocument('/journal_de_bord', player.id);
-    const detected = accountFrom(firstPage);
-    if (detected?.name) player.name = detected.name;
-    const events = parseJournal(firstPage, player);
-    let rmOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
-    let rcOffset = firstPage.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
-    let exhausted = false;
-
-    // Une fois l'historique rattrapé, une première page entièrement connue
-    // signifie que tous les rapports plus anciens le sont aussi.
-    if (backfillComplete && events.length > 0 && events.every(event => knownIds.has(event.event_id))) {
-      return { events: [], backfillComplete: true };
-    }
-
-    for (let page = 0; page < MAX_JOURNAL_PAGES; page += 1) {
-      const fragment = await fetchJournalFragment(rmOffset, rcOffset);
-      const cardCount = fragment.querySelectorAll('.carte-jdb').length;
-      const pageEvents = parseJournal(fragment, player);
-      events.push(...pageEvents);
-
-      const knownReached = backfillComplete && pageEvents.some(event => knownIds.has(event.event_id));
-      rmOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rm"]').length;
-      rcOffset += fragment.querySelectorAll('.carte-jdb[waar-type="rc"]').length;
-
-      if (cardCount < JOURNAL_PAGE_SIZE) {
-        exhausted = true;
-        break;
-      }
-      if (knownReached) break;
-    }
-
-    const unique = new Map(events.map(event => [event.event_id, event]));
-    return {
-      events: [...unique.values()].filter(event => !knownIds.has(event.event_id)),
-      backfillComplete: backfillComplete || exhausted
-    };
-  }
-
-  function cardByHeading(doc, heading) {
-    return [...doc.querySelectorAll('.cadre_waar')].find(card =>
-      [...card.querySelectorAll('h2,h5')].some(h => norm(h.textContent).toLowerCase().startsWith(heading.toLowerCase()))
-    );
-  }
-
-  function parseArmyData(doc) {
-    const data = { ...menuValues(doc) };
-    for (const unit of UNITS) {
-      const input = doc.querySelector(`#nb_${unit}`);
-      data[unit] = number(input?.parentElement?.querySelector('h6')?.textContent);
-    }
-    const statCards = [...doc.querySelectorAll('.cadre_waar')];
-    const stat = label => {
-      const card = statCards.find(c => norm(c.querySelector('h5')?.textContent).toLowerCase() === label);
-      return number(card?.querySelector('p')?.textContent);
-    };
-    data.attaque = stat('attaque');
-    data.defense = stat('défense');
-    const moralBar = doc.querySelector('.progress-bar[role="progressbar"]');
-    const moralProgress = number(moralBar?.getAttribute('aria-valuenow'));
-    const moralMinimum = number(moralBar?.getAttribute('aria-valuemin'));
-    const moralRange = number(moralBar?.getAttribute('aria-valuemax'));
-    data.moral_progress = moralProgress;
-    data.moral = moralProgress !== null && moralMinimum !== null && moralRange !== null
-      ? moralMinimum + moralProgress * moralRange / 100
-      : null;
-    data.boosted = Boolean(doc.querySelector('.fond_boost'));
-    if (UNITS.some(unit => data[unit] === null)) throw new Error('Structure de la page Armée non reconnue');
-    return data;
-  }
-
-  function valuesAfterLabels(text, patterns) {
-    const out = {};
-    for (const [key, pattern] of Object.entries(patterns)) {
-      out[key] = number(text.match(pattern)?.[1]);
-    }
-    return out;
-  }
-
-  function parseMineData(doc) {
-    const data = { ...menuValues(doc) };
-    const current = cardByHeading(doc, 'niveau actuel');
-    const next = cardByHeading(doc, 'niveau suivant');
-    const prisoners = cardByHeading(doc, 'nombre de prisonniers');
-    const treatment = cardByHeading(doc, 'traitement des prisonniers');
-    const vault = cardByHeading(doc, 'coffre de protection');
-    const currentText = norm(current?.textContent);
-    const nextText = norm(next?.textContent);
-    const prisonerText = norm(prisoners?.textContent);
-    const treatmentText = norm(treatment?.textContent);
-    const vaultText = norm(vault?.textContent);
-    Object.assign(data,
-      valuesAfterLabels(currentText, {
-        niveau: /Niveau actuel\s*:\s*([\d\s]+)/i,
-        production_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i,
-        taxes: /Taxes\s*:\s*([\d\s]+)/i
-      }),
-      valuesAfterLabels(nextText, {
-        niveau_suivant: /Niveau suivant\s*:\s*([\d\s]+)/i,
-        cout_suivant: /Co(?:u|û)t\s*:\s*([\d\s]+)/i,
-        glwaare_requise: /Glwaare requise\s*:\s*([\d\s]+)/i,
-        production_suivante_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(prisonerText, {
-        prisonniers: /Nombre de prisonniers\s*:\s*([\d\s]+)/i,
-        production_prisonniers_h: /Production\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(treatmentText, {
-        pertes_prisonniers_h: /Perte de prisonniers\s*:\s*([\d\s]+).*?\/\s*h/i
-      }),
-      valuesAfterLabels(vaultText, {
-        coffre_contenu: /Contenu du coffre\s*:\s*([\d\s]+)/i,
-        coffre_protection_niveau: /Niveau de protection\s*:\s*([\d\s]+)/i,
-        coffre_or_protege: /(\d[\d\s]*)\s*à\s+l['’]abri/i
-      })
-    );
-    if (data.niveau === null) throw new Error('Structure de la page Mine non reconnue');
-    return data;
-  }
-
   let credentialPromise = null;
   const registrationPromises = new Map();
   const registeredScopes = new Set();
@@ -507,6 +328,7 @@
 
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
     if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
+    if (typeof deactivateCollectorModule === 'function') deactivateCollectorModule();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -823,22 +645,8 @@
   }
 
   async function send(payload) {
-    const token = await authorizedToken();
-    return new Promise((resolve, reject) => {
-      accessRequest({
-        method: 'POST',
-        url: API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        data: JSON.stringify(payload),
-        timeout: 15000,
-        onload: response => {
-          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
-          else reject(new Error(`API Waar: HTTP ${response.status}`));
-        },
-        onerror: () => reject(new Error('API Waar injoignable')),
-        ontimeout: () => reject(new Error('Délai dépassé pour l’API Waar'))
-      }, reject);
-    });
+    if (!collectorRuntime?.send) throw new Error('Module de collecte indisponible : lot conservé');
+    return collectorRuntime.send(payload);
   }
 
   async function requestSimulationBatch(requests, options = {}) {
@@ -2699,6 +2507,134 @@
   let pendingWaiModule = null;
   let moduleDiscoveryGeneration = 0;
   let moduleRefreshTimer = null;
+  let collectorModule = null;
+  let collectorLoadGeneration = 0;
+
+  function deactivateCollectorModule() {
+    collectorLoadGeneration++;
+    if (collectorModule) {
+      collectorModule.controller.abort();
+      try { collectorModule.cleanup?.(); } catch (_) { console.warn('[WAI collector] Nettoyage incomplet'); }
+      collectorModule = null;
+    }
+    collectorRuntime = null;
+  }
+
+  async function refreshCollectorModule() {
+    const player = accountFrom(document);
+    if (!player || player.id !== sourcePlayer?.id || accessPaused) { deactivateCollectorModule(); return; }
+    let generation = ++collectorLoadGeneration;
+    const controller = new AbortController();
+    const current = () => generation === collectorLoadGeneration && !controller.signal.aborted
+      && accountFrom(document)?.id === player.id && !accessPaused;
+    try {
+      const token = await credentialToken();
+      const catalog = await moduleRequest('?schema=3', token, controller.signal);
+      if (!current()) return;
+      if (catalog.status !== 200) {
+        if ([401, 403, 426].includes(catalog.status)) throw responseAccessError(catalog);
+        throw new Error('Catalogue indisponible');
+      }
+      const discovery = JSON.parse(catalog.responseText);
+      if (!discovery?.ok || discovery.schema_version !== 3 || !Array.isArray(discovery.modules)) {
+        throw new Error('Catalogue incompatible');
+      }
+      const descriptor = discovery.modules.find(item => item?.id === 'wai-collector');
+      if (!descriptor) {
+        deactivateCollectorModule();
+        waiStatus = { connection: { status: 'configuration_error', message: 'Collecte non autorisée pour ce compte.' } };
+        renderWaiPanel(waiStatus);
+        return;
+      }
+      if (descriptor.surface !== 'background' || descriptor.host_contract_version !== 4
+        || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
+        || !/^[a-f0-9]{64}$/.test(descriptor.sha256 ?? '') || descriptor.role !== 'collector') {
+        throw new Error('Descripteur de collecte incompatible');
+      }
+      if (collectorModule?.version === descriptor.version && collectorModule.sha256 === descriptor.sha256
+        && collectorModule.playerId === player.id) return;
+      const code = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+      if (!current()) return;
+      if (code.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(code.responseHeaders ?? '')) {
+        throw new Error('Code de collecte indisponible');
+      }
+      const loaded = await importWaiModule(code.responseText, descriptor, controller.signal);
+      if (!current()) return;
+      deactivateCollectorModule();
+      generation = collectorLoadGeneration;
+      const active = () => !controller.signal.aborted
+        && accountFrom(document)?.id === player.id;
+      const assertActive = () => { if (!active()) throw new DOMException('Collecte annulée', 'AbortError'); };
+      const host = Object.freeze({
+        playerId: player.id, playerName: player.name, signal: controller.signal, maxQueue: MAX_QUEUE,
+        current: active,
+        ready: async () => { if (accessPaused && !await resumeWaiAccess()) throw accessFailure || accessError(); await credentialToken(); },
+        generation: () => accessGeneration,
+        context: () => collectionContext ? { ...collectionContext } : null,
+        loadState: () => { assertActive(); return loadState(player.id); },
+        saveState: state => { assertActive(); return GM.setValue(storageKey(STATE_KEY_PREFIX, player.id), state); },
+        loadQueue: () => { assertActive(); return loadQueue(player.id); },
+        enqueue: (events, context) => { assertActive(); return enqueue(events, player.id, context); },
+        flush: (currentPlayer, alliance) => { assertActive(); return flush(currentPlayer, alliance); },
+        refreshStatus: () => { assertActive(); return refreshWaiStatus(); },
+        register: (currentPlayer, alliance) => { assertActive(); return ensureRegistered(currentPlayer, alliance); },
+        retryActivationCleanup: currentPlayer => { assertActive(); return retryActivationCleanup(currentPlayer); },
+        publish: values => {
+          if (!active()) return;
+          if (values.player) sourcePlayer = values.player;
+          if (values.alliance) sourceAlliance = values.alliance;
+          if ('army' in values) sourceArmy = values.army;
+          if ('weather' in values) sourceWeather = values.weather;
+          if ('barracks' in values) sourceBarracks = values.barracks;
+        },
+        allianceChanged: () => {
+          assertActive();
+          accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
+          lastSimulation = null; sourceArmy = null; closeStatsView();
+          document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+        },
+        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
+          void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },
+        onError: async error => {
+          if (await needsAutomaticActivation(error)) await startAutomaticActivation();
+          else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
+        },
+        bind: runtime => { if (active()) collectorRuntime = runtime; },
+        unbind: () => { collectorRuntime = null; },
+        request: async (operation, options) => {
+          if (!active() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation) || options?.method !== 'POST') throw accessError();
+          const authorized = await authorizedToken();
+          const response = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal, options);
+          if (!active()) throw accessError();
+          if ([401, 403, 409, 426].includes(response.status)) {
+            const error = responseAccessError(response);
+            if (error.serverCode === 'collection_context_stale') throw Object.assign(error, { code: 'stale_batch' });
+            pauseForAccessError(error);
+            throw error;
+          }
+          if (response.status < 200 || response.status >= 300) throw new Error(`API Waar : HTTP ${response.status}`);
+          return JSON.parse(response.responseText);
+        }
+      });
+      const cleanup = await loaded.mount(host);
+      if (!active()) { cleanup?.(); return; }
+      if (typeof cleanup !== 'function') throw new Error('Nettoyage de collecte manquant');
+      collectorModule = { ...descriptor, playerId: player.id, controller, cleanup };
+    } catch (error) {
+      controller.abort();
+      if (generation !== collectorLoadGeneration || error?.name === 'AbortError') return;
+      if (await needsAutomaticActivation(error)) { await startAutomaticActivation(); return; }
+      if (['auth', 'configuration', 'update'].includes(error?.code)) { pauseForAccessError(error); return; }
+      if (collectorModule) {
+        console.warn('[WAI collector] Revalidation indisponible ; module courant conservé');
+        return;
+      }
+      deactivateCollectorModule();
+      waiStatus = { connection: { status: 'configuration_error', message: 'Module de collecte indisponible. Contributions conservées.' } };
+      renderWaiPanel(waiStatus);
+      console.warn('[WAI collector] Chargement refusé ou indisponible');
+    }
+  }
 
   function deactivateWaiModules() {
     moduleDiscoveryGeneration++;
@@ -2890,19 +2826,22 @@
     if (moduleRefreshTimer) return;
     void refreshAuthorizedModules();
     void refreshRemoteViewCatalog();
+    void refreshCollectorModule();
     moduleRefreshTimer = window.setInterval(() => {
       void refreshAuthorizedModules();
       void refreshRemoteViewCatalog();
+      void refreshCollectorModule();
       void revalidateStatsView();
     }, MODULE_DISCOVERY_REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         void refreshAuthorizedModules();
         void refreshRemoteViewCatalog();
+        void refreshCollectorModule();
         void revalidateStatsView();
       }
     });
-    window.addEventListener('pagehide', () => { deactivateWaiModules(); closeStatsView(); }, { once: true });
+    window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); closeStatsView(); }, { once: true });
   }
 
   // Discovery advertises first-party menu modules; executable code stays lazy.
@@ -3180,135 +3119,21 @@
     });
   }
 
-  async function collect() {
-    if (collecting) return;
-    collecting = true;
-    try {
-      const current = accountFrom(document);
-      if (!current) return;
-      if (current.id !== sourcePlayer?.id) {
-        reloadWaiAccess('Compte changé : rechargement de WAI');
-        return;
-      }
-      if (accessPaused && !await resumeWaiAccess()) return;
-      if (!sessionIdentityValid()) return;
-      await credentialToken();
-      await resolvePlayerName(current);
-      const state = await loadState(current.id);
-      if (state.reportAckVersion !== REPORT_ACK_VERSION) {
-        state.reportAckVersion = REPORT_ACK_VERSION;
-        state.reportAcks = {};
-        state.seenReports = [];
-        state.journalBackfillComplete = false;
-      }
-      const allianceDoc = await fetchDocument('/alliance', current.id);
-      const previousAllianceKey = sourceAlliance?.key;
-      sourceAlliance = allianceFrom(allianceDoc, current);
-      sourceBarracks = allianceBarracksFrom(allianceDoc);
-      if (sourceAlliance.name) {
-        try {
-          const rankingDoc = await fetchDocument('/classement/alliances', current.id);
-          sourceAlliance = allianceFromRanking(rankingDoc, sourceAlliance);
-        } catch (error) {
-          const cached = state.lastAlliance;
-          if (cached?.id && norm(cached.name).toLocaleLowerCase('fr-FR') === norm(sourceAlliance.name).toLocaleLowerCase('fr-FR')) {
-            sourceAlliance = cached;
-          } else {
-            throw error;
-          }
-        }
-        if (!sourceAlliance.id) throw new Error(`Alliance « ${sourceAlliance.name} » absente du classement`);
-      }
-      if (!sourceBarracks && state.lastAlliance?.key === sourceAlliance.key && state.lastBarracks?.source === 'alliance') {
-        sourceBarracks = state.lastBarracks;
-      }
-      state.lastAlliance = sourceAlliance;
-      if (previousAllianceKey && previousAllianceKey !== sourceAlliance.key) {
-        accessGeneration++;
-        registeredScopes.clear();
-        registrationExpires.clear();
-        lastSimulation = null;
-        sourceArmy = null;
-        closeStatsView();
-        document.querySelectorAll('.wai-injected-report, .waar-sim-link, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
-      }
-      await ensureRegistered(current, sourceAlliance);
-      startWaiModuleManager();
-      await retryActivationCleanup(current);
-      const context = { ...collectionContext };
-      const generation = accessGeneration;
-      if ((await loadQueue(current.id)).length >= MAX_QUEUE) {
-        await flush(current, sourceAlliance);
-        await refreshWaiStatus();
-        return;
-      }
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      sourceArmy = state.lastArmyData;
-      const [journalResult, army, mine, weather] = await Promise.all([
-        collectJournal(new Set(state.seenReports), state.journalBackfillComplete, current),
-        fetchDocument('/armee', current.id),
-        fetchDocument('/mine', current.id),
-        fetchDocument('/meteo', current.id).catch(() => null)
-      ]);
-      if (!sessionIdentityValid()) return;
-      sourcePlayer = current;
-      const events = journalResult.events;
-      if (generation !== accessGeneration) return;
-      state.journalBackfillComplete = journalResult.backfillComplete;
-      const armyData = parseArmyData(army);
-      sourceArmy = armyData;
-      if (!sourceBarracks && !sourceAlliance.id) {
-        sourceBarracks = { level: null, multiplier: 1, percent: 0, source: 'solo' };
-      }
-      if (sourceBarracks) state.lastBarracks = sourceBarracks;
-      armyData.barracks_level = sourceBarracks?.level ?? null;
-      armyData.barracks_multiplier = sourceBarracks?.multiplier ?? 1;
-      const pageWeather = parseWeather(document);
-      const observedWeather = pageWeather.current ? pageWeather : weather ? parseWeather(weather) : null;
-      sourceWeather = observedWeather?.current ? observedWeather : state.lastWeather || null;
-      if (sourceWeather?.current) state.lastWeather = sourceWeather;
-      state.lastArmyData = armyData;
-      const armyFingerprint = simpleHash(armyData);
-      if (armyFingerprint !== state.lastArmy) {
-        events.push({ kind: 'army', event_id: `army:${Date.now()}:${armyFingerprint}`, observed_at: now(), data: armyData });
-        state.lastArmy = armyFingerprint;
-      }
-      const mineData = parseMineData(mine);
-      const mineFingerprint = simpleHash(mineData);
-      if (mineFingerprint !== state.lastMine) {
-        events.push({ kind: 'mine', event_id: `mine:${Date.now()}:${mineFingerprint}`, observed_at: now(), data: mineData });
-        state.lastMine = mineFingerprint;
-      }
-      await GM.setValue(storageKey(STATE_KEY_PREFIX, current.id), state);
-      await enqueue(events, current.id, context);
-      await flush(current, sourceAlliance);
-      await refreshWaiStatus();
-    } catch (error) {
-      if (await needsAutomaticActivation(error)) {
-        await startAutomaticActivation();
-      } else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[Waar Alliance Intelligence]', error);
-    } finally {
-      collecting = false;
-    }
-  }
-
   sourcePlayer = accountFrom(document);
   installSimulationStyles();
   installStatsNavigation();
   await installWaiPanel();
-  if (!await resumePendingActivation()) await collect();
-  if (sessionIdentityValid()) {
-    renderArmyComposition();
-    await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateAttackPage(true);
-    await decorateCombatCards(true);
-    await decorateProfilePage(true);
+  if (!await resumePendingActivation()) {
+    try { await credentialToken(); startWaiModuleManager(); }
+    catch (error) { if (await needsAutomaticActivation(error)) await startAutomaticActivation(); }
   }
   new MutationObserver(scheduleDecoration).observe(document.body, { childList: true, subtree: true });
   window.setInterval(async () => {
-    await collect();
+    if (accessPaused) {
+      if (await resumeWaiAccess()) void refreshCollectorModule();
+      return;
+    }
+    await collectorRuntime?.tick();
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();

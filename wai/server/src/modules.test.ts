@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
-import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
+import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
 
 const TOKEN="a".repeat(64),config=parseConfig({DATABASE_URL:"postgresql://wai:test@postgres:5432/wai",WAI_ALLOWED_ORIGIN:"https://waar.me"});
 function result<Row extends QueryResultRow>(rows:Row[]):QueryResult<Row>{return{rows,rowCount:rows.length,command:"SELECT",oid:0,fields:[]};}
@@ -46,7 +46,7 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
       assert.equal(discovery.statusCode,200);
       assert.equal(discovery.json().schema_version,3);
       assert.equal(discovery.json().host_contract_version,STATS_HOST_CONTRACT_VERSION);
-      assert.deepEqual(discovery.json().modules.at(-1),{
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===STATS_MODULE_ID),{
         id:STATS_MODULE_ID,version:STATS_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
         sha256:STATS_MODULE_SHA256,role:"player",surface:"menu",label:"Stats"
       });
@@ -56,6 +56,13 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
       const exported=(await import(`data:text/javascript;base64,${Buffer.from(code.body).toString("base64")}`)).default;
       assert.equal(exported.hostContractVersion,STATS_HOST_CONTRACT_VERSION);
       assert.equal(typeof exported.mount,"function");
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===COLLECTOR_MODULE_ID),{
+        id:COLLECTOR_MODULE_ID,version:COLLECTOR_MODULE_VERSION,host_contract_version:COLLECTOR_HOST_CONTRACT_VERSION,
+        sha256:COLLECTOR_MODULE_SHA256,role:"collector",surface:"background"
+      });
+      const collector=await app.inject({method:"GET",url:`/v1/modules/${COLLECTOR_MODULE_ID}/${COLLECTOR_MODULE_VERSION}/code`,headers});
+      assert.equal(collector.statusCode,200);
+      assert.equal(createHash("sha256").update(collector.body).digest("hex"),COLLECTOR_MODULE_SHA256);
     }finally{await app.close();}
   }
   const app=await buildApp({config,database:database([900001],false),logger:false});
@@ -65,5 +72,29 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
     const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers:{authorization:`Bearer ${TOKEN}`}});
     assert.equal(code.statusCode,401);
     assert.doesNotMatch(code.body,/export default/);
+  }finally{await app.close();}
+});
+
+test("collector ingestion alias keeps the existing scope check and old route",async()=>{
+  const scoped:Database={
+    async query<Row extends QueryResultRow>(sql:string,values?:unknown[]):Promise<QueryResult<Row>>{
+      if(sql.includes("from public.ingestion_credentials"))return result([{found:1}]) as unknown as QueryResult<Row>;
+      if(sql.includes("from public.ingestion_credential_scopes")){
+        assert.deepEqual(values,[hashBearerToken(TOKEN),900001,"solo:900001"]);
+        return result([{source_player_id:"900001",alliance_key:"solo:900001"}]) as unknown as QueryResult<Row>;
+      }
+      throw new Error(`unexpected query: ${sql}`);
+    },async end(){}
+  };
+  const app=await buildApp({config,database:scoped,logger:false});
+  try{
+    const body={schema_version:2,source_player:{id:900001,name:null},source_alliance:{id:null,name:null},events:[]};
+    for(const url of ["/v1/ingest","/v1/modules/wai-collector/api/ingest"]){
+      const response=await app.inject({method:"POST",url,headers:{authorization:`Bearer ${TOKEN}`},payload:body});
+      assert.equal(response.statusCode,200);
+      assert.deepEqual(response.json(),{ok:true,accepted:0,duplicates:0,conflicts:0,results:[]});
+    }
+    const refused=await app.inject({method:"POST",url:"/v1/modules/wai-collector/api/ingest",payload:body});
+    assert.equal(refused.statusCode,401);
   }finally{await app.close();}
 });

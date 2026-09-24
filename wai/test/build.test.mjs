@@ -21,12 +21,13 @@ test('le userscript distribué correspond aux sources modulaires', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-detail-summary|Combats enregistrés/);
   assert.match(read('modules/admin.mjs'), /export default module/);
   assert.match(read('modules/stats.mjs'), /export default module/);
+  assert.match(read('modules/collector.mjs'), /export default module/);
   assert.doesNotMatch(read('modules/stats.mjs'), /\bGM\.|\bfetch\s*\(|\bAuthorization\b/);
 });
 
 test('les responsabilités du runtime sont matérialisées et le secret reste hors Git', () => {
   const expectations = new Map([
-    ['config.js', 'const API_URL'],
+    ['config.js', 'const MODULE_DISCOVERY_API_URL'],
     ['domain.js', 'function accountFrom'],
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
@@ -36,7 +37,7 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['ui-panel.js', 'function renderWaiPanel'],
     ['ui-styles.js', 'function installSimulationStyles'],
     ['module-manager.js', 'function refreshAuthorizedModules'],
-    ['application.js', 'async function collect'],
+    ['application.js', 'async function flush'],
   ]);
   for (const [file, marker] of expectations) {
     const source = read('src/runtime/' + file);
@@ -54,7 +55,9 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   const config = read('src/runtime/config.js');
   const metadata = read('src/userscript.meta.js');
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/register/);
-  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/ingest/);
+  assert.doesNotMatch(config, /\/v1\/ingest/);
+  assert.doesNotMatch(read('waar-wai-collector.user.js'), /\/v1\/ingest/);
+  assert.match(read('src/modules/collector-runtime.js'), /async function collect/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
   assert.match(config, /https:\/\/sim\.waar-tools\.fr\//);

@@ -19,6 +19,7 @@ test('le serveur et PostgreSQL ne déclenchent la pile que lorsqu’elle peut ê
 test('un module distant vérifie son hôte, sa distribution serveur et son image', () => {
   assert.deepEqual(enabled('wai/modules/admin.mjs'), ['wai_server', 'wai_stack', 'wai_userscript']);
   assert.deepEqual(enabled('wai/test/module-manager.test.mjs'), ['wai_userscript']);
+  assert.deepEqual(enabled('wai/test/collector-loader.test.mjs'), ['wai_userscript']);
   assert.deepEqual(enabled('wai/tools/module-probe.mjs'), ['wai_server']);
 });
 
