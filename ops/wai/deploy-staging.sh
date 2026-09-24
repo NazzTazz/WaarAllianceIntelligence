@@ -14,7 +14,7 @@ previous_image=''
 
 "${compose[@]}" build --pull api
 "${compose[@]}" up -d postgres
-"${compose[@]}" run --rm migrate
+"${compose[@]}" run --interactive=false -T --rm migrate
 "${compose[@]}" up -d --no-deps --no-build api
 
 container=$("${compose[@]}" ps -q api)
