@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build-userscript.mjs",
+    "build:staging": "node tools/build-userscript.mjs --staging",
+    "check:staging": "node tools/build-userscript.mjs --staging --check && node --check dist/staging/waar-wai-collector.user.js",
     "build:check": "node tools/build-userscript.mjs --check",
     "deps:verify": "node tools/verify-dependencies.mjs",
     "test": "npm run test:all",

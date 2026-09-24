@@ -1,0 +1,103 @@
+name: wai-staging
+
+services:
+  postgres:
+    image: postgres:17.11-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wai
+      POSTGRES_USER: wai_migrator
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - wai-staging-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wai_migrator -d wai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [wai-data]
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 200
+    security_opt: [no-new-privileges:true]
+
+  migrate:
+    image: postgres:17.11-bookworm
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: wai
+      PGUSER: wai_migrator
+    secrets: [postgres_password, app_password]
+    volumes:
+      - ../../wai/postgres:/workspace/postgres:ro
+      - ./bootstrap-database.sh:/workspace/bootstrap-database.sh:ro
+    entrypoint: ["sh", "/workspace/bootstrap-database.sh"]
+    networks: [wai-data]
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 100
+    security_opt: [no-new-privileges:true]
+
+  api:
+    image: ${WAI_STAGING_API_IMAGE:?Set an immutable staging image tag}
+    build:
+      context: ../..
+      dockerfile: ops/wai/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      WAI_ALLOWED_ORIGIN: https://waar.me
+      WAI_ACTIVATION_ENABLED: "0"
+      WAI_MEMBERSHIP_ENABLED: "0"
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: info
+      PG_POOL_MAX: 5
+    secrets: [database_url]
+    read_only: true
+    tmpfs: [/tmp:size=32m,mode=1777]
+    networks:
+      wai-edge:
+        aliases: [wai-staging-api]
+      wai-data: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 150
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  postgres_password:
+    file: ${WAI_STAGING_SECRETS_DIR:-/opt/wai-staging/secrets}/postgres_password
+  app_password:
+    file: ${WAI_STAGING_SECRETS_DIR:-/opt/wai-staging/secrets}/app_password
+  database_url:
+    file: ${WAI_STAGING_SECRETS_DIR:-/opt/wai-staging/secrets}/database_url
+
+networks:
+  wai-edge:
+    external: true
+    name: wai-edge
+  wai-data:
+    internal: true
+
+volumes:
+  wai-staging-postgres-data:
+    name: wai-staging-postgres-data

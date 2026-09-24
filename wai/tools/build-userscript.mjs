@@ -2,11 +2,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
+const staging = process.argv.includes('--staging');
+const buildNumber = process.env.WAI_STAGING_BUILD_NUMBER || '0';
+if (staging && !/^\d+$/.test(buildNumber)) throw new Error('WAI_STAGING_BUILD_NUMBER must be numeric');
 const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'ui-stats.js', 'ui-panel.js', 'ui-styles.js', 'module-manager.js', 'view-loader.js', 'application.js'];
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').trimEnd();
 const metadataSource = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
-const metadata = `${metadataSource.trimEnd()}\n`;
-const body = fragments.map(file => read(`src/runtime/${file}`)).join('\n\n');
+const stagingTransform = content => content
+  .replaceAll('https://api.waar-tools.fr', 'https://staging.waar-tools.fr')
+  .replaceAll('https://static.waar-tools.fr', 'https://staging.waar-tools.fr')
+  .replaceAll('waar-alliance-intel:', 'waar-alliance-intel-staging:')
+  .replaceAll('wai-activation:', 'wai-staging-activation:')
+  .replaceAll('wai-queue:', 'wai-staging-queue:')
+  .replace('const AUTO_ACTIVATION_ENABLED = true;', 'const AUTO_ACTIVATION_ENABLED = false;');
+const stageMetadata = stagingTransform(metadataSource)
+  .replace('Waar Alliance Intelligence RC0', 'Waar Alliance Intelligence Staging')
+  .replace('community.waar.intelligence', 'community.waar.intelligence.staging')
+  .replace(/(\/\/ @version\s+)(\S+)/, (_, prefix, version) => `${prefix}${version}.${buildNumber}`)
+  .replace('@connect      api.waar-tools.fr', '@connect      staging.waar-tools.fr');
+const selectedMetadata = staging ? stageMetadata : metadataSource;
+const metadata = `${selectedMetadata.trimEnd()}\n`;
+const body = fragments.map(file => staging ? stagingTransform(read(`src/runtime/${file}`)) : read(`src/runtime/${file}`)).join('\n\n');
 const output = `${metadata}\n(async function () {\n  'use strict';\n\n${body}\n})();\n`;
 const collectorBody = ['src/modules/collector-domain.js', 'src/modules/collector-parsers.js', 'src/modules/collector-runtime.js']
   .map(file => read(file)).join('\n\n');
@@ -17,11 +33,15 @@ const collector = `// Generated from src/modules/collector-domain.js, collector-
   `  let sourcePlayer = { id: host.playerId, name: host.playerName || null };\n` +
   `  let sourceAlliance = null, sourceArmy = null, sourceWeather = null, sourceBarracks = null;\n` +
   `${collectorBody}\n  return startCollector();\n} };\nexport default module;\n`;
+const destination = staging ? path.join(root, 'dist/staging') : root;
 const artifacts = new Map([
-  [path.join(root, 'waar-wai-collector.meta.js'), metadataSource],
-  [path.join(root, 'waar-wai-collector.user.js'), output],
-  [path.join(root, 'modules/collector.mjs'), collector],
+  [path.join(destination, 'waar-wai-collector.meta.js'), selectedMetadata],
+  [path.join(destination, 'waar-wai-collector.user.js'), output],
+  ...staging ? [] : [[path.join(root, 'modules/collector.mjs'), collector]],
 ]);
+if (staging && (!body.includes('https://staging.waar-tools.fr/v1/') || !body.includes('const AUTO_ACTIVATION_ENABLED = false;') || body.includes('https://api.waar-tools.fr') || body.includes('waar-alliance-intel:') || selectedMetadata.includes('api.waar-tools.fr'))) {
+  throw new Error('Staging userscript is not isolated from production');
+}
 
 if (process.argv.includes('--check')) {
   for (const [destination, expected] of artifacts) {
@@ -31,5 +51,6 @@ if (process.argv.includes('--check')) {
     }
   }
 } else {
+  fs.mkdirSync(destination, { recursive: true });
   for (const [destination, content] of artifacts) fs.writeFileSync(destination, content);
 }

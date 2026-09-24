@@ -66,3 +66,26 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   assert.match(metadata, /@connect\s+api\.waar-tools\.fr/);
   assert.doesNotMatch(metadata, /@connect\s+.*supabase\.co/);
 });
+
+test('staging build isolates URLs, updates and local storage', () => {
+  const env = { ...process.env, WAI_STAGING_BUILD_NUMBER: '42' };
+  const build = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--staging'], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  const check = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--staging', '--check'], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stderr);
+  const script = read('dist/staging/waar-wai-collector.user.js');
+  const meta = read('dist/staging/waar-wai-collector.meta.js');
+  assert.match(meta, /@name\s+Waar Alliance Intelligence Staging/);
+  assert.match(meta, /@namespace\s+community\.waar\.intelligence\.staging/);
+  assert.match(meta, /@version\s+3\.0\.0-rc\.31\.42/);
+  assert.match(meta, /@updateURL\s+https:\/\/staging\.waar-tools\.fr\/wai\//);
+  assert.match(meta, /@connect\s+staging\.waar-tools\.fr/);
+  assert.match(script, /waar-alliance-intel-staging:credential:v1/);
+  assert.match(script, /wai-staging-activation:/);
+  assert.match(script, /wai-staging-queue:/);
+  assert.match(script, /const AUTO_ACTIVATION_ENABLED = false;/);
+  assert.match(script, /https:\/\/staging\.waar-tools\.fr\/v1\/modules/);
+  assert.doesNotMatch(script, /https:\/\/api\.waar-tools\.fr|waar-alliance-intel:/);
+  assert.doesNotMatch(script, /\/v1\/ingest/);
+  assert.match(read('waar-wai-collector.user.js'), /https:\/\/api\.waar-tools\.fr\/v1\/register/);
+});

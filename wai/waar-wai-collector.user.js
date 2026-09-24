@@ -714,6 +714,7 @@
   }
 
   const ACTIVATION_API_URL = 'https://api.waar-tools.fr/v1/activation';
+  const AUTO_ACTIVATION_ENABLED = true;
   const ACTIVATION_KEY_PREFIX = 'waar-alliance-intel:activation:v1';
   let activationRunning = false;
   let automaticActivationAttempted = false;
@@ -766,6 +767,7 @@
   }
 
   async function startAutomaticActivation() {
+    if (!AUTO_ACTIVATION_ENABLED) return;
     if (automaticActivationAttempted || activationRunning) return;
     automaticActivationAttempted = true;
     const player = accountFrom(document);
@@ -786,6 +788,7 @@
   }
 
   async function needsAutomaticActivation(error) {
+    if (!AUTO_ACTIVATION_ENABLED) return false;
     if (error?.code !== 'auth') return false;
     if (!await credentialPromise) return true;
     // Only migrate the old shared storage slot automatically. An individually
@@ -2232,6 +2235,7 @@
         <span><span class="wai-client-version">${CLIENT_VERSION}</span> · <span class="wai-api-version">API —</span></span>
       </div>`;
     document.body.append(panel);
+    panel.querySelector('.wai-resume-activation').hidden = typeof AUTO_ACTIVATION_ENABLED !== 'undefined' && !AUTO_ACTIVATION_ENABLED;
     panel.querySelector('.wai-resume-activation').addEventListener('click', () => activateWai());
     panel.querySelector('.wai-import-credential').addEventListener('click', configureWaiAccess);
     const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));
