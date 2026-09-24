@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { QueryResultRow } from "pg";
 // The shared inference uses combat losses, without running the combat engine.
 // @ts-expect-error The canonical JavaScript module intentionally has no TypeScript declaration.
-import { inferComposition } from "../../shared/simulation.js";
+import { inferComposition, targetLosses } from "../../shared/simulation.js";
 import { resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError, ForbiddenScopeError } from "./errors.ts";
@@ -41,6 +41,39 @@ function combatMatchesTarget(row: CombatRow, targetId: number, targetName: strin
   const sideMatches = (id: string | number | null, sideName: unknown) =>
     id !== null && id !== undefined ? Number(id) === targetId : name !== "" && normalizedIdentity(sideName) === name;
   return sideMatches(row.attaquant_id, row.attaquant) || sideMatches(row.defenseur_id, row.defenseur);
+}
+
+const UNITS = ["soldats", "lanciers", "archers", "chevaliers"] as const;
+
+function lossIntervals(population: number, rows: CombatRow[], targetId: number, targetName: string,
+  composition: Record<string, number>) {
+  const totals = Object.fromEntries(UNITS.map(unit => [unit, 0])) as Record<typeof UNITS[number], number>;
+  for (const row of rows) {
+    const losses = targetLosses(row, targetId, targetName);
+    if (!losses) continue;
+    for (const unit of UNITS) totals[unit] += losses[unit];
+  }
+  const sample = UNITS.reduce((sum, unit) => sum + totals[unit], 0);
+  if (!sample) return null;
+  const z = 1.959963984540054;
+  const bounds = Object.fromEntries(UNITS.map(unit => {
+    const share = totals[unit] / sample;
+    const denominator = 1 + z * z / sample;
+    const center = (share + z * z / (2 * sample)) / denominator;
+    const radius = z * Math.sqrt(share * (1 - share) / sample + z * z / (4 * sample * sample)) / denominator;
+    const estimate = composition[unit] ?? 0;
+    return [unit, {
+      minimum: Math.max(0, Math.min(estimate, Math.floor(population * Math.max(0, center - radius)))),
+      maximum: Math.min(population, Math.max(estimate, Math.ceil(population * Math.min(1, center + radius))))
+    }];
+  }));
+  return { level: 0.95, method: "wilson_losses", bounds };
+}
+
+function oldestObservation(spy: SpyRow, combats: CombatRow[]): Date | string | null {
+  if (!combats.length) return null;
+  return [spy.observed_at, ...combats.map(row => row.observed_at)]
+    .reduce((oldest, next) => new Date(next).getTime() < new Date(oldest).getTime() ? next : oldest);
 }
 
 async function uniqueScope(database: Database, tokenHash: string, playerId: number): Promise<string> {
@@ -107,7 +140,8 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
         ? inferComposition(population, targetCombats, targetId, 5, spy.cible)
         : null;
       const reportIds = new Set<number>((inference?.evidence.report_ids ?? []).map((id: number) => Number(id)));
-      const latestEvidence = targetCombats.find(row => reportIds.has(Number(row.report_id))) ?? null;
+      const evidenceRows = targetCombats.filter(row => reportIds.has(Number(row.report_id)));
+      const validAt = oldestObservation(spy, evidenceRows);
       const newer = viewedReportId && Number(spy.report_id) > viewedReportId ? {
         origin: Number(spy.source_player_id) === playerId ? "personal" : "community",
         report_id: Number(spy.report_id), occurred_at: spy.occurred_at, observed_at: spy.observed_at,
@@ -120,12 +154,16 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
         reason: !usablePopulation ? "Population espionnée indisponible" : inference?.composition ? null : "Aucune perte exploitable dans les combats accessibles",
         estimate: inference?.composition ? {
           composition: inference.composition, confidence: inference.confidence,
-          valid_at: latestEvidence?.occurred_at || latestEvidence?.observed_at || null,
-          origin: "combat_reports", evidence: inference.evidence
+          valid_at: validAt, origin: "combat_reports",
+          confidence_interval: lossIntervals(population, evidenceRows, targetId, spy.cible, inference.composition),
+          evidence: { ...inference.evidence,
+            spy_observed_at: spy.observed_at, spy_occurred_at: spy.occurred_at,
+            combats_detail: evidenceRows.map(row => ({ report_id: Number(row.report_id),
+              observed_at: row.observed_at, occurred_at: row.occurred_at })) }
         } : null,
         intelligence: { newer, composition: inference?.composition ? {
           kind: "inferred", origin: "combat_reports",
-          valid_at: latestEvidence?.occurred_at || latestEvidence?.observed_at || null,
+          valid_at: validAt,
           confidence: inference.confidence
         } : null }
       };

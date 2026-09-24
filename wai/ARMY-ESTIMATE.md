@@ -6,16 +6,22 @@ WAI transforme les rapports d'espionnage et les pertes des combats accessibles a
 joueur en une estimation des quatre quantités adverses. Une population issue d'un
 espionnage donne l'échelle ; les pertes des combats donnent les proportions.
 Sans espionnage ou sans pertes exploitables, la composition reste inconnue.
-L'interface affiche la date de la preuve, le nombre de combats et le niveau de
-confiance. Elle ne confirme jamais une composition inférée comme un fait observé.
+L'interface affiche séparément la date d'observation de l'espionnage et celles
+des combats utilisés, le nombre de combats, le niveau de confiance et une borne
+indicative à 95 % pour chaque quantité. Cette borne de Wilson porte sur les
+pertes observées : elle suppose la population espionnée exacte et ne couvre pas
+les biais propres aux combats. Elle ne confirme jamais une composition inférée
+comme un fait observé.
 
 Le module `wai-estimate` est découvert après authentification et téléchargé à
 l'ouverture. Son opération nommée `calculate` reçoit le joueur autorisé et la
 cible ; le serveur recalcule le scope, isole les observations personnelles et
 d'alliance, puis renvoie seulement l'estimation et sa provenance. Il ne lit pas
-l'armée du demandeur et ne calcule pas d'issue de combat. Le cœur conserve les
-actions « Calculer l'armée » dans le Journal, les rapports de combat, les profils
-et la page Attaquer. Les indicateurs de renseignements du Journal restent actifs.
+l'armée du demandeur et ne calcule pas d'issue de combat. Une icône cible sur
+les rapports du Journal, les profils et la page Attaquer ouvre cette vue dans le
+conteneur du jeu. La décoration du Journal n'appelle pas l'API d'estimation :
+seul le clic demande le calcul. Les accusés de réception des rapports restent
+visibles ; les indicateurs dérivés d'une estimation automatique sont retirés.
 
 Le lien vers `https://sim.waar-tools.fr/` ne contient aucun paramètre. Le joueur
 recopie chaque quantité s'il choisit de simuler. WAI ne copie ni n'envoie ces

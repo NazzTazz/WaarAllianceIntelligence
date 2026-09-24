@@ -59,7 +59,7 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /\/v1\/ingest/);
   assert.match(read('src/modules/collector-runtime.js'), /async function collect/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
-  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/modules\/wai-estimate\/api\/calculate/);
+  assert.doesNotMatch(config, /wai-estimate\/api\/calculate/);
   assert.doesNotMatch(config, /\/v1\/simulate|sim\.waar-tools\.fr/);
   assert.doesNotMatch(config, /waar-sim\.vercel\.app/);
   assert.doesNotMatch(config, /supabase\.co/);

@@ -84,16 +84,17 @@ pertes des combats accessibles ; sans preuve exploitable, elle reste inconnue.
 
 ## Interface Waar enrichie
 
-Les rapports et cibles reçoivent des indicateurs intégrés au style de Waar :
+Les rapports et cibles reçoivent des éléments intégrés au style de Waar :
 
 - prise en compte confirmée par l'ingest ;
-- renseignement personnel ou communautaire plus récent ;
-- composition connue ou inférée ;
-- action « Calculer l'armée » sur les rapports d'espionnage et de combat, les
+- icône cible « Calculer l'armée » sur les rapports d'espionnage et de combat, les
   profils joueur et la page « Attaquer ».
 
-Cette action ouvre le module distant « Estimer l'armée adverse ». Celui-ci affiche
-les quatre quantités inférées, la date et la confiance, puis un lien nu vers
+Cette action ouvre dans le conteneur Waar le module distant « Estimer l'armée
+adverse ». L'estimation est calculée seulement au clic ; le Journal n'envoie pas
+de requête par rapport affiché. La vue affiche les quatre quantités inférées,
+leurs bornes indicatives à 95 %, les dates d'observation de l'espionnage et des
+combats, puis un lien nu vers
 `sim.waar-tools.fr`. Le joueur reporte les quantités à la main s'il souhaite
 simuler un combat. Aucun lien WAI ne préremplit le simulateur. Voir
 [`ARMY-ESTIMATE.md`](ARMY-ESTIMATE.md) pour le contrat et l'ordre de publication.

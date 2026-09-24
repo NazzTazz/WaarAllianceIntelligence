@@ -80,43 +80,6 @@
     );
   }
 
-  function renderSpyIntelligence(card, intelligence) {
-    const container = card.querySelector('.wai-report-status');
-    const newer = intelligence?.newer;
-    if (newer) {
-      const community = newer.origin === 'community';
-      const origin = community ? 'renseignement communautaire plus récent' : 'renseignement personnel plus récent';
-      statusIcon(
-        reportStatusContainer(card),
-        'newer',
-        `fas fa-history ${community ? 'wai-newer-community' : 'wai-newer-personal'}`,
-        `WAI possède un ${origin} — ${intelligenceDate(newer.occurred_at || newer.observed_at)}`
-      );
-    } else {
-      removeStatusIcon(container, 'newer');
-    }
-
-    const composition = intelligence?.composition;
-    if (composition?.kind === 'known') {
-      statusIcon(
-        reportStatusContainer(card),
-        'composition',
-        'fas fa-helmet-battle wai-army-known',
-        `Composition militaire connue directement — validité ${intelligenceDate(composition.valid_at)}`
-      );
-    } else if (composition?.kind === 'inferred') {
-      const confidence = composition.confidence ? ` — confiance ${composition.confidence}` : '';
-      statusIcon(
-        reportStatusContainer(card),
-        'composition',
-        'fal fa-helmet-battle wai-army-inferred',
-        `Composition militaire inférée par WAI à partir des combats — validité ${intelligenceDate(composition.valid_at)}${confidence}`
-      );
-    } else {
-      removeStatusIcon(container, 'composition');
-    }
-  }
-
   async function decorateReportAcks() {
     if (!sourcePlayer) return;
     const state = await loadState(sourcePlayer.id);
@@ -125,107 +88,6 @@
     }
   }
 
-
-  function renderNewerSpyCard(card, result) {
-    const newer = result?.intelligence?.newer;
-    const viewedReportId = parseSpy(card)?.data?.report_id;
-    if (!newer?.report_id || newer.origin !== 'community' || Number(newer.report_id) === Number(viewedReportId)) return;
-    const parent = card.parentElement;
-    if (!parent || parent.querySelector('[data-wai-newer-for="' + newer.report_id + '"]')) return;
-    const target = newer.target || result.target || {};
-    const reportDate = intelligenceDateParts(newer.occurred_at || newer.observed_at);
-    const side = card.classList.contains('jdb-left') ? 'jdb-left' : 'jdb-right';
-    const moral = String(target.moral || 'inconnu').trim().replace(/[.!]+$/, '');
-    const article = document.createElement('article');
-    article.className = `carte-jdb ${side} wai-injected-report`;
-    article.dataset.waiNewerFor = String(newer.report_id);
-    article.setAttribute('waar-type', 'rm');
-
-    const toast = document.createElement('div');
-    toast.className = 'toast fade show';
-    toast.setAttribute('role', 'alert');
-    toast.setAttribute('aria-live', 'assertive');
-    toast.setAttribute('aria-atomic', 'true');
-    toast.dataset.autohide = 'false';
-
-    const header = document.createElement('div');
-    header.className = 'toast-header';
-    const image = document.createElement('img');
-    image.alt = "Rapport d'espionnage";
-    image.className = 'rounded mr-2 height-50 violet';
-    image.src = '/img/journal/espionnage.png';
-    const title = document.createElement('strong');
-    title.className = 'mr-auto';
-    title.append("Rapport d'espionnage de ");
-    if (target.id !== null && target.id !== undefined) {
-      const profile = document.createElement('a');
-      profile.href = `/profil/${target.id}`;
-      profile.textContent = target.name || 'Cible inconnue';
-      title.append(profile);
-    } else {
-      title.append(target.name || 'Cible inconnue');
-    }
-    const status = document.createElement('span');
-    status.className = 'wai-report-status';
-    const waiIcon = document.createElement('i');
-    waiIcon.className = 'fas fa-project-diagram wai-collaborative-report-icon';
-    waiIcon.title = 'Rapport collaboratif WAI';
-    waiIcon.setAttribute('aria-label', 'Rapport collaboratif WAI');
-    status.append(waiIcon);
-    title.append(status);
-    const date = document.createElement('small');
-    date.className = 'jdb-date';
-    date.dataset.toggle = 'tooltip';
-    date.dataset.placement = 'bottom';
-    date.dataset.originalTitle = reportDate.absolute;
-    date.textContent = reportDate.relative;
-    header.append(image, title, date);
-
-    const body = document.createElement('div');
-    body.className = 'toast-body text-center';
-    body.append(`${compactNumber(target.gold)} or, ${compactNumber(target.population)} pop, ${compactNumber(target.glwaare)} Glwaare, Le moral de ses troupes est ${moral} !`);
-    const note = document.createElement('div');
-    note.className = 'wai-collaborative-report-note text-muted';
-    note.textContent = 'Rapport collaboratif';
-    body.append(note);
-    toast.append(header, body);
-    article.append(toast);
-    const keepVisible = () => {
-      if (!article.isConnected) return;
-      if (!toast.classList.contains('show')) toast.classList.add('show');
-      if (toast.style.display === 'none') toast.style.removeProperty('display');
-    };
-    const visibilityObserver = new MutationObserver(() => {
-      if (!article.isConnected) {
-        visibilityObserver.disconnect();
-        return;
-      }
-      keepVisible();
-    });
-    visibilityObserver.observe(toast, { attributes: true, attributeFilter: ['class', 'style'] });
-    card.insertAdjacentElement('beforebegin', article);
-    keepVisible();
-    collapseObsoleteReport(card);
-  }
-
-  function collapseObsoleteReport(card) {
-    if (card.dataset.waiObsolete === '1') return;
-    const body = card.querySelector('.toast-body');
-    const title = card.querySelector('.toast-header strong');
-    if (!body || !title) return;
-    body.hidden = true;
-    card.dataset.waiObsolete = '1';
-    title.textContent = '(Rapport obsolète)';
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'wai-obsolete-toggle';
-    toggle.textContent = 'afficher';
-    toggle.addEventListener('click', () => {
-      body.hidden = !body.hidden;
-      toggle.textContent = body.hidden ? 'afficher' : 'masquer';
-    });
-    title.append(' · ', toggle);
-  }
 
   function attackRowTarget(row) {
     const attackLink = row.querySelector('a[href*="/attaquer/"]');
@@ -273,36 +135,27 @@
       button = document.createElement('button');
       button.type = 'button';
       button.className = 'wai-army-estimate-action ' + className;
+      const icon = document.createElement('i');
+      icon.className = 'fas fa-bullseye';
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(icon);
+      button.setAttribute('aria-label', 'Calculer l’armée adverse');
+      button.title = 'Calculer l’armée adverse';
       container.append(button);
     }
-    button.textContent = 'Calculer l’armée';
-    button.title = 'Estimer la composition adverse à partir des rapports WAI';
     button.onclick = () => { void openRemoteView('wai-estimate', targetId); };
   }
 
   async function decorateSpyCards(force = false) {
-    if (decorating || !sourcePlayer) return;
+    if (!sourcePlayer) return;
     const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
       .filter(card => force || !card.dataset.waiEstimateDone)
       .map(card => ({ card, spy: parseSpy(card) }))
       .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
-    if (!entries.length) return;
-    decorating = true;
-    const playerId = sourcePlayer.id;
-    try {
-      await Promise.all(entries.map(async ({ card, spy }) => {
-        estimateAction(card.querySelector('.toast-header') || card, 'wai-report-estimate-action', spy.data.cible_id);
-        card.dataset.waiEstimateDone = '1';
-        try {
-          const result = await requestArmyEstimate(spy.data.cible_id, spy.data.report_id);
-          if (sourcePlayer?.id !== playerId || !card.isConnected) return;
-          renderNewerSpyCard(card, result);
-          renderSpyIntelligence(card, result.intelligence);
-        } catch (error) {
-          if (error?.code !== 'auth') console.warn('[WAI estimation]', error);
-        }
-      }));
-    } finally { decorating = false; }
+    for (const { card, spy } of entries) {
+      estimateAction(card.querySelector('.toast-header') || card, 'wai-report-estimate-action', spy.data.cible_id);
+      card.dataset.waiEstimateDone = '1';
+    }
   }
 
   async function decorateAttackPage() {

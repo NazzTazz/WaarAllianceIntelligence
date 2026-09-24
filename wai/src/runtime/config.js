@@ -1,5 +1,4 @@
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
-  const ESTIMATE_API_URL = 'https://api.waar-tools.fr/v1/modules/wai-estimate/api/calculate';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
   const CLIENT_VERSION = '3.0.0-rc.32';
@@ -14,7 +13,6 @@
   const EVOLUTION_EXPANDED_KEY = 'waar-alliance-intel:evolution-expanded:v1';
   const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];
   let collectorRuntime = null;
-  let decorating = false;
   let decoratingAttackRows = false;
   let decoratingCombatCards = false;
   let decoratingProfile = false;

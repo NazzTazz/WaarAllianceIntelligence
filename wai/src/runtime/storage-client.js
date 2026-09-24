@@ -337,26 +337,6 @@
     return collectorRuntime.send(payload);
   }
 
-  async function requestArmyEstimate(targetId, viewedReportId = null) {
-    const token = await authorizedToken();
-    return new Promise((resolve, reject) => {
-      accessRequest({
-        method: 'POST',
-        url: ESTIMATE_API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        data: JSON.stringify({ source_player_id: sourcePlayer.id, target_id: targetId,
-          ...(viewedReportId ? { viewed_report_id: viewedReportId } : {}) }),
-        timeout: 15000,
-        onload: response => {
-          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
-          else reject(new Error(`Estimation indisponible : HTTP ${response.status}`));
-        },
-        onerror: () => reject(new Error('API d’estimation injoignable')),
-        ontimeout: () => reject(new Error('Délai dépassé pour l’estimation'))
-      }, reject);
-    });
-  }
-
   async function requestWaiStatus(observation) {
     const token = await authorizedToken();
     return new Promise((resolve, reject) => {

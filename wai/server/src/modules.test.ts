@@ -143,6 +143,14 @@ test("army estimation returns evidence and quantities without combat prediction 
     assert.equal(estimate.statusCode,200,estimate.body);
     assert.deepEqual(estimate.json().estimate.composition,{soldats:100,lanciers:0,archers:0,chevaliers:0});
     assert.deepEqual(estimate.json().estimate.evidence.report_ids,[101]);
+    assert.equal(estimate.json().estimate.valid_at,"2026-09-25T00:00:00Z");
+    assert.deepEqual(estimate.json().estimate.evidence.combats_detail,[{
+      report_id:101,occurred_at:"2026-09-25T00:01:00Z",observed_at:"2026-09-25T00:01:00Z"
+    }]);
+    assert.equal(estimate.json().estimate.evidence.spy_observed_at,"2026-09-25T00:00:00Z");
+    assert.equal(estimate.json().estimate.confidence_interval.level,0.95);
+    assert.ok(estimate.json().estimate.confidence_interval.bounds.soldats.minimum < 100);
+    assert.equal(estimate.json().estimate.confidence_interval.bounds.soldats.maximum,100);
     assert.equal(estimate.json().simulation,undefined);
     assert.equal(estimate.json().attacker,undefined);
     spyPopulation = 0;

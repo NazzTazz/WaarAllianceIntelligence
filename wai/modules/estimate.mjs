@@ -31,6 +31,13 @@ const module = {
     body.append(explanation, form, output, manual, simulator);
     shell.append(header, body); root.replaceChildren(shell);
     let generation = 0;
+    const formatNumber = value => new Intl.NumberFormat('fr-FR').format(Number(value) || 0);
+    const formatDate = value => {
+      const date = value ? new Date(value) : null;
+      return date && !Number.isNaN(date.getTime())
+        ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(date)
+        : 'date inconnue';
+    };
     const render = result => {
       output.replaceChildren();
       if (!result.estimate) {
@@ -38,14 +45,30 @@ const module = {
         return;
       }
       output.append(el('h3', '', result.target?.name || `Joueur ${result.target_id}`));
-      const list = el('dl', 'wai-estimate-units');
+      const table = el('table', 'wai-estimate-units');
+      const head = el('thead');
+      const headings = el('tr');
+      for (const label of ['Unité', 'Estimation', 'Intervalle indicatif à 95 %']) headings.append(el('th', '', label));
+      head.append(headings); table.append(head);
+      const rows = el('tbody');
       for (const [key, name] of Object.entries({ soldats: 'Soldats', lanciers: 'Lanciers', archers: 'Archers', chevaliers: 'Chevaliers' })) {
-        list.append(el('dt', '', name), el('dd', '', new Intl.NumberFormat('fr-FR').format(Number(result.estimate.composition[key]) || 0)));
+        const range = result.estimate.confidence_interval?.bounds?.[key];
+        const row = el('tr');
+        row.append(el('th', '', name), el('td', '', formatNumber(result.estimate.composition[key])),
+          el('td', '', range ? `${formatNumber(range.minimum)} – ${formatNumber(range.maximum)}` : 'inconnu'));
+        rows.append(row);
       }
-      output.append(list);
+      table.append(rows); output.append(table);
       output.append(el('p', '', `Confiance : ${result.estimate.confidence || 'non déterminée'} · ${result.estimate.evidence?.combats || 0} combats exploités.`));
-      output.append(el('p', '', `Dernière preuve : ${result.estimate.valid_at || 'date inconnue'} · Espionnage n°${result.source_spy_report_id}.`));
-      output.append(el('p', '', 'Ces quantités sont une inférence des pertes observées, pas une composition confirmée.'));
+      output.append(el('p', '', `Population : espionnage n°${result.source_spy_report_id}, observé le ${formatDate(result.estimate.evidence?.spy_observed_at)}.`));
+      const combats = result.estimate.evidence?.combats_detail || [];
+      if (combats.length) {
+        output.append(el('p', '', 'Combats utilisés (dates d’observation) :'));
+        const list = el('ul', 'wai-estimate-evidence');
+        for (const combat of combats) list.append(el('li', '', `Rapport n°${combat.report_id} · ${formatDate(combat.observed_at)}`));
+        output.append(list);
+      }
+      output.append(el('p', '', 'L’intervalle à 95 % est calculé sur les pertes observées. Il suppose la population espionnée exacte et ne mesure pas les biais propres aux combats. Ces quantités restent une inférence.'));
     };
     const calculate = async targetId => {
       const current = ++generation;

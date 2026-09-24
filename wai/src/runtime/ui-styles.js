@@ -76,8 +76,11 @@
       .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
       .wai-action-slot:not(:empty) { padding-top:.62rem; }
       .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
-      .wai-army-estimate-action { margin-left:.35rem; padding:.2rem .4rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface); color:var(--text); font:inherit; font-size:.68rem; cursor:pointer; }
+      .wai-army-estimate-action { margin-left:.35rem; padding:.2rem .4rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface); color:var(--text); font:inherit; font-size:.8rem; cursor:pointer; }
       .wai-army-estimate-action:hover { border-color:var(--principale); color:var(--principale); }
+      .wai-estimate-units { width:100%; margin:.75rem 0; border-collapse:collapse; }
+      .wai-estimate-units th,.wai-estimate-units td { padding:.35rem .5rem; border-bottom:1px solid var(--border-color); text-align:left; }
+      .wai-estimate-evidence { margin:.25rem 0 .75rem; padding-left:1.25rem; }
       .wai-collaborative-report-icon { margin-left:.35rem; color:var(--principale); }
       .wai-collaborative-report-note { margin-top:.35rem; font-size:.68rem; }
       .wai-obsolete-toggle { padding:0; border:0; color:var(--text-muted); background:transparent; font:inherit; font-size:.65rem; cursor:pointer; }

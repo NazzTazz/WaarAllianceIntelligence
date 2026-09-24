@@ -135,7 +135,7 @@ const waitFor = async (predicate, timeout = 2000) => {
   }
 };
 
-test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
+test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
   installModuleLoader(window);
@@ -265,7 +265,10 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
         source_spy_report_id: latestReportId,
         status: 'estimated',
         estimate: { composition: { soldats: 2759, lanciers: 1379, archers: 0, chevaliers: 460 },
-          confidence: 'haute', valid_at: '08/08/2026 20:00:00', evidence: { combats: 2 } },
+          confidence: 'haute', valid_at: '2026-08-08T20:00:00Z',
+          confidence_interval: { level: 0.95, bounds: { soldats: { minimum: 2600, maximum: 2900 } } },
+          evidence: { combats: 2, spy_observed_at: '2026-08-08T19:00:00Z',
+            combats_detail: [{ report_id: 2003, observed_at: '2026-08-08T20:00:00Z' }] } },
         intelligence: {
           newer: { origin: known ? 'personal' : 'community', report_id: latestReportId,
             occurred_at: '08/08/2026 21:30:00', target: { id: payload.target_id,
@@ -289,8 +292,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   };
 
   window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
-  await waitFor(() => window.document.querySelector('.wai-army-inferred')
-    && window.document.querySelector('.wai-army-known')
+  await waitFor(() => window.document.querySelector('.wai-report-estimate-action')
     && window.document.querySelector('.wai-connection-ok'));
 
   let panel = window.document.querySelector('#wai-panel');
@@ -305,8 +307,6 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.equal(nativeJournalToast.style.display, 'none');
   assert.equal(panel.matches('.toast'), false);
   assert.notEqual(panel.style.display, 'none');
-  await waitFor(() => [...window.document.querySelectorAll('.wai-injected-report > .toast')]
-    .every(toast => toast.classList.contains('show') && toast.style.display !== 'none'));
   nativeJournalToast.remove();
   assert.match(store.get('waar-alliance-intel:credential:v1'), /^[0-9a-f]{64}$/);
   assert.equal(registeredAllianceId, 900002);
@@ -390,51 +390,28 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   const spy = window.document.querySelector('.carte-jdb[waar-type="rm"]:not(.wai-injected-report)');
   assert.equal(spy.querySelectorAll('.wai-ingested').length, 1);
   assert.ok(spy.querySelector('.wai-ingested').classList.contains('fa-check-circle'));
-  assert.ok(window.document.querySelector('.wai-newer-personal').classList.contains('fa-history'));
-  assert.ok(window.document.querySelector('.wai-newer-community').classList.contains('fa-history'));
-  assert.ok(window.document.querySelector('.wai-army-known').classList.contains('fas'));
-  assert.ok(window.document.querySelector('.wai-army-inferred').classList.contains('fal'));
-  assert.match(window.document.querySelector('.wai-newer-community').title, /communautaire plus récent/i);
-  assert.match(window.document.querySelector('.wai-army-inferred').title, /confiance haute/i);
-
   const estimateButtons = [...window.document.querySelectorAll('.wai-report-estimate-action')];
   assert.ok(estimateButtons.length > 0);
-  assert.ok(estimateButtons.every(button => button.textContent === 'Calculer l’armée'));
+  assert.ok(estimateButtons.every(button => button.querySelector('.fa-bullseye')
+    && button.getAttribute('aria-label') === 'Calculer l’armée adverse'));
   assert.ok(window.document.querySelectorAll('.wai-combat-estimate-action').length > 0);
   assert.equal(window.document.querySelectorAll('[href*="sim.waar-tools.fr?"]').length, 0);
-  assert.ok(estimatePayloads.every(payload => payload.source_player_id === 900001));
-
-  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 1);
-  assert.equal(window.document.querySelector('[data-wai-newer-for="999998"]'), null);
-  assert.deepEqual(
-    [...window.document.querySelectorAll('.wai-injected-report')].map(card => Number(card.dataset.waiNewerFor)),
-    [999999]
-  );
-  const collaborativeReport = window.document.querySelector('.wai-injected-report');
-  assert.ok(collaborativeReport.classList.contains('jdb-right'));
-  assert.ok(collaborativeReport.querySelector(':scope > .toast.fade.show'));
-  assert.equal(collaborativeReport.querySelector('.toast-header img').getAttribute('src'), '/img/journal/espionnage.png');
-  assert.equal(collaborativeReport.querySelector('.toast-header img').getAttribute('alt'), "Rapport d'espionnage");
-  assert.match(collaborativeReport.querySelector('.toast-header strong').textContent, /Rapport d'espionnage de Ville/);
-  assert.match(collaborativeReport.querySelector('.toast-header strong a').getAttribute('href'), /\/profil\/\d+$/);
-  assert.ok(collaborativeReport.querySelector('.wai-collaborative-report-icon.fa-project-diagram'));
-  assert.doesNotMatch(collaborativeReport.querySelector('.toast-header').textContent, /Rapport WAI plus récent|communautaire|personnel/i);
-  assert.match(collaborativeReport.querySelector('.jdb-date').textContent, /^il y a \d+ j$/);
-  assert.match(collaborativeReport.querySelector('.jdb-date').dataset.originalTitle, /^08\/08\/2026 21:30:00$/);
-  assert.match(collaborativeReport.querySelector('.toast-body').textContent, /7[\s\u202f]123 or, 4[\s\u202f]598 pop, 121 Glwaare, Le moral de ses troupes est haut !/);
-  assert.equal(collaborativeReport.querySelector('.wai-collaborative-report-note').textContent, 'Rapport collaboratif');
-  assert.ok(collaborativeReport.querySelector('.wai-collaborative-report-note').classList.contains('text-muted'));
+  assert.equal(estimatePayloads.length, 0, 'ouvrir le Journal ne calcule aucune armée');
+  assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 0);
   const personalReport = window.document.querySelector('.carte-jdb[waar-type="rm"] [waar-dismiss$="/2001"]')?.closest('.carte-jdb');
   assert.equal(personalReport.dataset.waiObsolete, undefined);
   assert.equal(personalReport.querySelector('.toast-body').hidden, false);
   const obsolete = window.document.querySelector('.carte-jdb[waar-type="rm"] [waar-dismiss$="/2002"]')?.closest('.carte-jdb');
-  assert.equal(obsolete.dataset.waiObsolete, '1');
-  assert.match(obsolete.querySelector('.toast-header strong').textContent, /Rapport obsolète/);
-  assert.equal(obsolete.querySelector('.toast-body').hidden, true);
+  assert.equal(obsolete.dataset.waiObsolete, undefined);
+  assert.equal(obsolete.querySelector('.toast-body').hidden, false);
 
   estimateButtons[0].click();
-  await waitFor(() => window.document.querySelector('.wai-estimate-result dl'));
+  await waitFor(() => window.document.querySelector('.wai-estimate-result table'));
+  assert.equal(estimatePayloads.length, 1);
+  assert.equal(estimatePayloads[0].source_player_id, 900001);
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Soldats\s*2[\s\u202f]*759/);
+  assert.match(window.document.querySelector('.wai-estimate-result').textContent, /2[\s\u202f]*600\s*–\s*2[\s\u202f]*900/);
+  assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Rapport n°2003/);
   const simulator = window.document.querySelector('.wai-estimate a[href*="sim.waar-tools.fr"]');
   assert.equal(simulator.search, '');
   assert.equal(window.document.querySelector('.wai-combat-card'), null);
@@ -442,8 +419,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
 
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(spy.querySelectorAll('[data-wai-indicator="ingested"]').length, 1);
-  assert.equal(spy.querySelectorAll('[data-wai-indicator="newer"]').length, 1);
-  assert.equal(spy.querySelectorAll('[data-wai-indicator="composition"]').length, 1);
+  assert.equal(spy.querySelectorAll('[data-wai-indicator="newer"]').length, 0);
+  assert.equal(spy.querySelectorAll('[data-wai-indicator="composition"]').length, 0);
   const conflictCard = window.document.querySelector(`.carte-jdb[waar-type="rc"] [waar-dismiss$="/${conflictedReportId}"]`)?.closest('.carte-jdb');
   assert.ok(conflictCard);
   assert.equal(conflictCard.querySelector('.wai-ingested'), null);
@@ -655,8 +632,8 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   await waitFor(() => window.document.querySelector('.wai-attack-estimate-action'));
   assert.ok(plusRequests >= 1);
   const row = window.document.querySelector('#target-row');
-  assert.equal(row.querySelector('.wai-attack-estimate-action').textContent, 'Calculer l’armée');
-  assert.equal(window.document.querySelector('#unknown-target-row .wai-attack-estimate-action').textContent, 'Calculer l’armée');
+  assert.ok(row.querySelector('.wai-attack-estimate-action .fa-bullseye'));
+  assert.ok(window.document.querySelector('#unknown-target-row .wai-attack-estimate-action .fa-bullseye'));
   await waitFor(() => row.querySelector('.wai-profile-estimate-action'));
   await poll();
   assert.equal(window.document.querySelectorAll('.wai-attack-estimate-action').length, 2);
