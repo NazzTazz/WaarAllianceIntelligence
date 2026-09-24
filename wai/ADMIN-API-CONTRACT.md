@@ -68,11 +68,16 @@ avant/après, date et identifiant de requête. Les messages sont du texte brut.
 ### Statistiques d’usage
 
 `GET /v1/modules/wai-admin/api/analytics` renvoie les totaux de combats et
-d’espionnages enregistrés, leurs séries quotidiennes sur 30 jours, le nombre de
+d’espionnages enregistrés, leurs séries quotidiennes sur 30 jours par défaut, le nombre de
 joueurs associés et celui des joueurs actifs sur 30 jours. Les jours représentent
 la **réception par WAI** : un ancien rapport importé aujourd’hui est compté
 aujourd’hui. Les compteurs proviennent des événements acceptés, sans compter les
 doublons ni les conflits.
+
+Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que la série
+quotidienne. Les totaux portent toujours sur toute la base. La vue d’ensemble
+affiche une tendance compacte sans axes ; son ouverture montre les valeurs,
+les axes et le choix de période.
 
 Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
 rapports, requêtes authentifiées par jour, versions du client déclarées via le

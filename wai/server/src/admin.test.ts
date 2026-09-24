@@ -63,6 +63,7 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     const analyticsUrl = `/v1/modules/${ADMIN_MODULE_ID}/api/analytics`;
     assert.equal((await app.inject({method:"GET",url:analyticsUrl,headers:headers(2)})).statusCode,403);
     assert.equal((await app.inject({method:"GET",url:`${analyticsUrl}?player_id=bad`,headers:headers(0)})).statusCode,400);
+    assert.equal((await app.inject({method:"GET",url:`${analyticsUrl}?days=365`,headers:headers(0)})).statusCode,400);
     const status = await app.inject({method:"POST",url:"/v1/status",headers:headers(0),payload:{
       schema_version:1,source_player:{id:players[0],name:"Test Maintainer"},
       source_alliance:{id:alliance,name:"Fixture"},client:{version:"3.0.0-test"}
@@ -80,6 +81,10 @@ test("PostgreSQL administration is authorized, idempotent, audited and concurren
     assert.equal(overview.statusCode,200,overview.body);
     assert.deepEqual(overview.json().totals,{combat:1,spy:1});
     assert.equal(overview.json().daily.at(-1).combat,1);
+    const weekly = await app.inject({method:"GET",url:`${analyticsUrl}?days=7`,headers:headers(0)});
+    assert.equal(weekly.statusCode,200,weekly.body);
+    assert.equal(weekly.json().days,7);
+    assert.equal(weekly.json().daily.length,7);
     assert.equal(overview.json().users.active30,1);
     const activity = await app.inject({method:"GET",url:`${analyticsUrl}?player_id=${players[0]}`,headers:headers(0)});
     assert.equal(activity.statusCode,200,activity.body);

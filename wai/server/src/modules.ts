@@ -16,7 +16,7 @@ export const COLLECTOR_MODULE_ID = "wai-collector";
 export const COLLECTOR_MODULE_VERSION = "0.1.0";
 export const COLLECTOR_HOST_CONTRACT_VERSION = 4;
 export const ADMIN_MODULE_ID = "wai-admin";
-export const ADMIN_MODULE_VERSION = "0.3.1";
+export const ADMIN_MODULE_VERSION = "0.4.0";
 // The source is packaged beside the API, never in the common userscript.
 const ADMIN_MODULE_SOURCE = readFileSync(new URL("../../modules/admin.mjs", import.meta.url), "utf8");
 export const ADMIN_MODULE_SHA256 = createHash("sha256").update(ADMIN_MODULE_SOURCE).digest("hex");
