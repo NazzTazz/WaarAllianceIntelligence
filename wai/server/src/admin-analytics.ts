@@ -4,10 +4,10 @@ import type { QueryResultRow } from "pg";
 interface ReportCountRow extends QueryResultRow { combat: string; spy: string }
 interface DailyReportRow extends QueryResultRow { day: string; combat: string; spy: string; snapshots: string }
 interface DailyTrafficRow extends QueryResultRow {
-  day: string; incoming: string; outgoing: string; errors: string; simulation: string; stats: string
+  day: string; incoming: string; outgoing: string; errors: string; simulation: string; estimate: string; stats: string
 }
 interface MinuteTrafficRow extends QueryResultRow {
-  at: Date; incoming: string; outgoing: string; errors: string; simulation: string; stats: string
+  at: Date; incoming: string; outgoing: string; errors: string; simulation: string; estimate: string; stats: string
 }
 interface MinuteIngestionRow extends QueryResultRow {
   at: Date; combat: string; spy: string; snapshots: string
@@ -58,6 +58,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
                 coalesce(sum(requests) filter (where metric='out'),0)::text as outgoing,
                 coalesce(sum(requests) filter (where metric='error'),0)::text as errors,
                 coalesce(sum(requests) filter (where metric='simulation'),0)::text as simulation,
+                coalesce(sum(requests) filter (where metric='estimate'),0)::text as estimate,
                 coalesce(sum(requests) filter (where metric='stats'),0)::text as stats
            from wai_internal.api_traffic_minute
           where minute >= date_trunc('minute',clock_timestamp()) - interval '59 minutes'
@@ -65,7 +66,8 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
        )
        select minutes.at,coalesce(counts.incoming,'0') as incoming,
               coalesce(counts.outgoing,'0') as outgoing,coalesce(counts.errors,'0') as errors,
-              coalesce(counts.simulation,'0') as simulation,coalesce(counts.stats,'0') as stats
+              coalesce(counts.simulation,'0') as simulation,coalesce(counts.estimate,'0') as estimate,
+              coalesce(counts.stats,'0') as stats
          from minutes left join counts using(at) order by minutes.at`),
     database.query<MinuteIngestionRow>(
       `with minutes as (
@@ -90,7 +92,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
     return {at:row.at,total:incoming+outgoing+errors,in:incoming,out:outgoing,errors};
   });
   const activityServed = minuteTraffic.rows.map(row => ({at:row.at,
-    simulation:Number(row.simulation),stats:Number(row.stats)}));
+    simulation:Number(row.simulation),estimate:Number(row.estimate),stats:Number(row.stats)}));
   const activityIngestions = minuteIngestions.rows.map(row => ({at:row.at,
     combat:Number(row.combat),spy:Number(row.spy),snapshots:Number(row.snapshots)}));
   const traffic = await database.query<DailyTrafficRow>(
@@ -103,6 +105,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
               coalesce(sum(requests) filter (where metric='out'),0)::text as outgoing,
               coalesce(sum(requests) filter (where metric='error'),0)::text as errors,
               coalesce(sum(requests) filter (where metric='simulation'),0)::text as simulation,
+              coalesce(sum(requests) filter (where metric='estimate'),0)::text as estimate,
               coalesce(sum(requests) filter (where metric='stats'),0)::text as stats
          from wai_internal.api_traffic_daily
         where day >= (clock_timestamp() at time zone 'UTC')::date - ${days - 1}
@@ -111,6 +114,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
      select to_char(days.day,'YYYY-MM-DD') as day,
             coalesce(counts.incoming,'0') as incoming, coalesce(counts.outgoing,'0') as outgoing,
             coalesce(counts.errors,'0') as errors, coalesce(counts.simulation,'0') as simulation,
+            coalesce(counts.estimate,'0') as estimate,
             coalesce(counts.stats,'0') as stats
        from days left join counts using(day) order by days.day`);
   const trafficDaily = traffic.rows.map(row => {
@@ -119,7 +123,7 @@ export async function adminOverview(database: Database, days: 7 | 30 | 90 = 30) 
       in: incoming, out: outgoing, errors };
   });
   const servedDaily = traffic.rows.map(row => ({ day: row.day,
-    simulation: Number(row.simulation), stats: Number(row.stats) }));
+    simulation: Number(row.simulation), estimate: Number(row.estimate), stats: Number(row.stats) }));
   const usage = await database.query<QueryResultRow & { installed: string; active: string; requests: string; recent_errors: boolean }>(
     `select (select count(distinct player_id) from wai_internal.installation_players)::text as installed,
             (select count(distinct player_id) from wai_internal.client_usage_daily

@@ -26,11 +26,11 @@ function client({ stored = oldToken, candidate = newToken, status = 200, sharedS
     REGISTER_API_URL: 'https://example.invalid/v1/register',
     API_URL: 'https://example.invalid/v1/ingest',
     STATUS_API_URL: 'https://example.invalid/v1/status',
-    SIMULATE_API_URL: 'https://example.invalid/v1/simulate',
+    ESTIMATE_API_URL: 'https://example.invalid/v1/modules/wai-estimate/api/calculate',
     CLIENT_VERSION: 'fixture', CREDENTIAL_KEY: key,
     sourcePlayer: { id: playerId }, sourceAlliance: { id: 900002 },
     renderWaiPanel: () => {}, closeStatsView: () => {}, waiLastSuccessAt: null,
-    lastSimulation: null, waiStatus: null, sourceArmy: null
+    waiStatus: null, sourceArmy: null
   });
   vm.runInContext(`${source}\nglobalThis.api = { credentialToken, ensureRegistered, configureWaiAccess, requestWaiStatus };`, context);
   const respond = (options, responseStatus = status) => options.onload({
@@ -182,12 +182,11 @@ for (const status of [401, 403]) {
 
 test('refus : retrait des rapports, liens et détails avec restauration de la page native', async () => {
   const c = client();
-  const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><a class="waar-sim-link">Simulation</a><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
+  const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><button data-wai-module-control>Contrôle module</button><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
   c.context.document = dom.window.document;
   const ui = fs.readFileSync(new URL('../src/runtime/view-loader.js', import.meta.url), 'utf8');
   vm.runInContext(ui.slice(0, ui.indexOf('  function statsDescriptor(')), c.context);
   vm.runInContext("statsHiddenSiblings = [{ element: document.querySelector('main'), hidden: false }]", c.context);
-  c.context.lastSimulation = { sensitive: true };
   c.context.sourceArmy = { sensitive: true };
   const reading = c.api.requestWaiStatus({});
   c.respond(await pendingCall(c));
@@ -195,9 +194,8 @@ test('refus : retrait des rapports, liens et détails avec restauration de la pa
   const rejected = assert.rejects(reading);
   c.respond(request, 403);
   await rejected;
-  assert.equal(dom.window.document.querySelector('.wai-injected-report, .waar-sim-link, .wai-report-status, #wai-stats-view'), null);
+  assert.equal(dom.window.document.querySelector('.wai-injected-report, [data-wai-module-control], .wai-report-status, #wai-stats-view'), null);
   assert.equal(dom.window.document.querySelector('main').hidden, false);
-  assert.equal(c.context.lastSimulation, null);
   assert.equal(c.context.sourceArmy, null);
   dom.window.close();
 });

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Database } from "./database.ts";
 
-type TrafficMetric = "in" | "out" | "error" | "simulation" | "stats";
+type TrafficMetric = "in" | "out" | "error" | "estimate" | "stats";
 
 const WRITE_ROUTES = new Set([
   "/v1/ingest",
@@ -19,7 +19,7 @@ export function trafficMetrics(request: Pick<FastifyRequest, "url" | "method" | 
   if (statusCode < 200 || statusCode >= 300) return [];
 
   const direction: TrafficMetric = WRITE_ROUTES.has(path) ? "in" : "out";
-  if (path === "/v1/simulate") return [direction, "simulation"];
+  if (path === "/v1/modules/wai-estimate/api/calculate") return [direction, "estimate"];
   if (path === "/v1/status" && request.body && typeof request.body === "object"
     && "action" in request.body && request.body.action === "evolution_detail") {
     return [direction, "stats"];

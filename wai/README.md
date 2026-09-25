@@ -6,7 +6,8 @@ Son schéma, son runner et sa pile locale sont documentés dans
 
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
-enrichit le Journal, les profils joueur et la page « Attaquer » avec le simulateur.
+enrichit les rapports d'espionnage et de combat du Journal avec une action
+contextuelle d'estimation de l'armée adverse.
 
 Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 
@@ -17,7 +18,7 @@ Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 | `src/userscript.meta.js` | métadonnées Tampermonkey et dépendances verrouillées |
 | `src/runtime/` | sources modulaires du collecteur, du client, de l'UI et de l'orchestration |
 | `waar-wai-collector.user.js` | artefact assaini généré par `npm run build` |
-| `shared/simulation.js` | moteur de simulation commun au serveur actif et à la compatibilité historique |
+| `shared/simulation.js` | inférence des compositions et moteur historique conservé pour le simulateur public |
 | `postgres/` et `compose.local.yaml` | schéma PostgreSQL actif et reconstruction locale |
 | `server/` | API active Node.js 24, TypeScript et Fastify |
 | `supabase/` | implémentation historique conservée pour migration et compatibilité |
@@ -73,11 +74,9 @@ Les copies d'un combat vues par les deux camps sont conservées, puis regroupée
 `report_id` au moment de l'inférence. Une divergence pour la même copie source est
 mise en quarantaine au lieu d'écraser silencieusement la première observation.
 
-L'API de simulation retrouve le dernier état de l'attaquant et utilise uniquement
-les observations accessibles dans son périmètre. La composition brute alliée n'est
-pas renvoyée au navigateur. Le lien du joueur connecté utilise sa copie locale et
-transmet les seuls modificateurs réellement connus : météo actuelle, moral, boost
-et bonus exact de Caserne.
+L'API d'estimation utilise uniquement les observations accessibles dans le
+périmètre du joueur. Elle ne lit pas son armée et ne renvoie ni score de combat,
+ni verdict, ni pertes prévues. L'ancien endpoint `/v1/simulate` répond `410`.
 
 Le camp adverse reste une cible : WAI n'invente ni Caserne, ni boost, ni moral
 privé, ni composition militaire. Celle-ci est inférée uniquement depuis les
@@ -85,19 +84,23 @@ pertes des combats accessibles ; sans preuve exploitable, elle reste inconnue.
 
 ## Interface Waar enrichie
 
-Les rapports et cibles reçoivent des indicateurs intégrés au style de Waar :
+Les rapports et cibles reçoivent des éléments intégrés au style de Waar :
 
 - prise en compte confirmée par l'ingest ;
-- renseignement personnel ou communautaire plus récent ;
-- composition connue ou inférée ;
-- action compacte de simulation sur les rapports d'espionnage et de combat, les
-  profils joueur et la page « Attaquer ».
+- icône cible « Calculer l'armée » sur les rapports d'espionnage et de combat du Journal.
 
-Les actions de simulation sont affichées comme des icônes Font Awesome de la même
-échelle que les indicateurs de rapport, avec un intitulé accessible et une infobulle.
-Les rapports de combat et les profils utilisent l'intelligence WAI courante de la
-cible ; l'identifiant d'un combat n'est pas traité comme un identifiant de rapport
-d'espionnage.
+Cette action ouvre un bloc « Calcul d’armée » dans la barre latérale WAI sans
+masquer le Journal. L'estimation est calculée seulement au clic ; le Journal n'envoie pas
+de requête par rapport affiché. La vue affiche les quatre quantités inférées,
+leurs bornes indicatives à 95 %, les dates d'observation de l'espionnage et des
+combats dans une section repliée par défaut, puis un lien nu vers
+`sim.waar-tools.fr`. Le joueur reporte les quantités à la main s'il souhaite
+simuler un combat. Aucun lien WAI ne préremplit le simulateur. Voir
+[`ARMY-ESTIMATE.md`](ARMY-ESTIMATE.md) pour le contrat et l'ordre de publication.
+
+Le module distant d'estimation installe lui-même les icônes des rapports, le bloc
+latéral et ses styles. Le userscript fournit seulement le chargement authentifié
+et une surface générique aux modules contextuels.
 
 Le panneau global affiche l'état de synchronisation, le joueur, l'alliance, la
 fraîcheur des données, les volumes d'observations et les versions client/API. Les

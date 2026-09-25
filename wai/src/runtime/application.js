@@ -57,7 +57,7 @@
   }
 
   sourcePlayer = accountFrom(document);
-  installSimulationStyles();
+  installWaiStyles();
   installStatsNavigation();
   await installWaiPanel();
   if (!await resumePendingActivation()) {
@@ -77,8 +77,4 @@
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateAttackPage(true);
-    await decorateCombatCards(true);
-    await decorateProfilePage(true);
   }, POLL_MS);

@@ -139,7 +139,8 @@ export -f openssl
       assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity })).statusCode, 401);
       assert.equal((await operatorCall("/v1/ingest", { schema_version: 2, ...identity, events: [] })).statusCode, 401);
       assert.equal((await operatorCall("/v1/status", { schema_version: 1, action: "status", ...identity })).statusCode, 401);
-      assert.equal((await operatorCall("/v1/simulate", { requests: [{ attacker_id: 900080, target_id: 900081 }] })).statusCode, 401);
+      assert.equal((await operatorCall("/v1/simulate", {})).statusCode, 410);
+      assert.equal((await operatorCall("/v1/modules/wai-estimate/api/calculate", { source_player_id: 900080, target_id: 900081 })).statusCode, 401);
       assert.equal((await operatorCall("/v1/register", { schema_version: 1, ...identity }, secondToken)).statusCode, 200);
       const thirdToken = await provision();
       const documentation = await readFile(new URL("../../../ops/wai/CREDENTIALS.md", import.meta.url), "utf8");
@@ -347,27 +348,20 @@ export -f openssl
     assert.match(detail.json().detail.combats[0].bucket, /^\d{4}-\d{2}-\d{2}T\d{2}:00$/);
     assert.equal(detail.json().detail.combatEvents[0].losses, 3);
 
-    const simulation = await app.inject({
+    const estimation = await app.inject({
       method: "POST",
-      url: "/v1/simulate",
+      url: "/v1/modules/wai-estimate/api/calculate",
       headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
-      payload: {
-        mode: "summary",
-        weather: "clear",
-        requests: [{ attacker_id: playerId, target_id: 900010, viewed_report_id: 9910000 }]
-      }
+      payload: { source_player_id: playerId, target_id: 900010, viewed_report_id: 9910000 }
     });
-    assert.equal(simulation.statusCode, 200, simulation.body);
-    const simulationResult = simulation.json().results[`${playerId}:900010:9910000`];
-    assert.equal(simulationResult.source_spy_report_id, 9910002);
-    assert.equal(simulationResult.attacker.name, "Joueur Fixture");
-    assert.equal(simulationResult.intelligence.newer.origin, "personal");
-    assert.equal(simulationResult.intelligence.composition.origin, "combat_reports");
-    assert.equal(simulationResult.simulation.attacker_attack, 1279);
-    assert.equal(simulationResult.attacker.moral, 110);
-    assert.equal(simulationResult.attacker.boosted, true);
-    assert.equal(simulationResult.attacker.barracks_level, 4);
-    assert.equal(simulationResult.attacker.barracks_multiplier, 1.05);
+    assert.equal(estimation.statusCode, 200, estimation.body);
+    const estimationResult = estimation.json();
+    assert.equal(estimationResult.source_spy_report_id, 9910002);
+    assert.equal(estimationResult.intelligence.newer.origin, "personal");
+    assert.equal(estimationResult.intelligence.composition.origin, "combat_reports");
+    assert.equal(estimationResult.estimate.origin, "combat_reports");
+    assert.equal(estimationResult.simulation, undefined);
+    assert.equal(estimationResult.attacker, undefined);
 
     const boskanReports = await call(envelope([
       {
@@ -406,30 +400,23 @@ export -f openssl
       }
     ]));
     assert.equal(boskanReports.statusCode, 200, boskanReports.body);
-    const boskanSimulation = await app.inject({
+    const boskanEstimate = await app.inject({
       method: "POST",
-      url: "/v1/simulate",
+      url: "/v1/modules/wai-estimate/api/calculate",
       headers: { authorization: `Bearer ${token}`, origin: "https://waar.me" },
-      payload: {
-        requests: [{
-          attacker_id: playerId,
-          target_id: 900050,
-          defender_mode: "npc",
-          defender_population: 12000
-        }]
-      }
+      payload: { source_player_id: playerId, target_id: 900050 }
     });
-    assert.equal(boskanSimulation.statusCode, 200, boskanSimulation.body);
-    const boskanResult = boskanSimulation.json().results[`${playerId}:900050:npc:12000`];
-    assert.deepEqual(boskanResult.inference.composition, {
+    assert.equal(boskanEstimate.statusCode, 200, boskanEstimate.body);
+    const boskanResult = boskanEstimate.json();
+    assert.deepEqual(boskanResult.estimate.composition, {
       soldats: 12000,
       lanciers: 0,
       archers: 0,
       chevaliers: 0
     });
-    assert.equal(boskanResult.inference.kind, "inferred");
-    assert.equal(boskanResult.inference.confidence, "haute");
-    assert.notEqual(boskanResult.inference.confidence, "exacte");
+    assert.equal(boskanResult.status, "estimated");
+    assert.equal(boskanResult.estimate.confidence, "haute");
+    assert.notEqual(boskanResult.estimate.confidence, "exacte");
 
     const nextAllianceId = allianceId + 1;
     const switchRequest = {
@@ -488,15 +475,15 @@ export -f openssl
     assert.equal(switchedDetail.json().detail.army.at(-1).offense, 554);
     assert.equal(switchedDetail.json().detail.combatEvents[0].reportId, 9910001);
 
-    const simulate = async (bearer: string, attackerId: number, targetId: number) => await app.inject({
+    const estimate = async (bearer: string, player: number, targetId: number) => await app.inject({
       method: "POST",
-      url: "/v1/simulate",
+      url: "/v1/modules/wai-estimate/api/calculate",
       headers: { authorization: `Bearer ${bearer}` },
-      payload: { requests: [{ attacker_id: attackerId, target_id: targetId }] }
+      payload: { source_player_id: player, target_id: targetId }
     });
-    const personalAfterSwitch = await simulate(token, playerId, 900010);
+    const personalAfterSwitch = await estimate(token, playerId, 900010);
     assert.equal(personalAfterSwitch.statusCode, 200, personalAfterSwitch.body);
-    assert.equal(personalAfterSwitch.json().results[`${playerId}:900010`].source_spy_report_id, 9910002);
+    assert.equal(personalAfterSwitch.json().source_spy_report_id, 9910002);
 
     await admin.query(
       `insert into public.spy_reports_v2 (
@@ -505,9 +492,9 @@ export -f openssl
        ) values ($1, 9910005, 'foreign:spy:9910005', 'id:900300', now(), 'Cible', 900010, 999)`,
       [playerId + 20]
     );
-    const foreignSpyExcluded = await simulate(token, playerId, 900010);
+    const foreignSpyExcluded = await estimate(token, playerId, 900010);
     assert.equal(foreignSpyExcluded.statusCode, 200, foreignSpyExcluded.body);
-    assert.equal(foreignSpyExcluded.json().results[`${playerId}:900010`].source_spy_report_id, 9910002);
+    assert.equal(foreignSpyExcluded.json().source_spy_report_id, 9910002);
 
     const allyToken = "fixture-new-alliance-member-token";
     const allyPlayerId = playerId + 2;
@@ -539,10 +526,10 @@ export -f openssl
        ) values ('ally:army', $1, $2, now(), 10, 0, 0, 0, 60, 60)`,
       [allyPlayerId, `id:${nextAllianceId}`]
     );
-    const noRetroactiveSharing = await simulate(allyToken, allyPlayerId, 900010);
+    const noRetroactiveSharing = await estimate(allyToken, allyPlayerId, 900010);
     assert.equal(noRetroactiveSharing.statusCode, 200, noRetroactiveSharing.body);
-    assert.equal(noRetroactiveSharing.json().results[`${allyPlayerId}:900010`].source_spy_report_id, undefined);
-    assert.equal(noRetroactiveSharing.json().results[`${allyPlayerId}:900010`].label, "Aucun espionnage accessible");
+    assert.equal(noRetroactiveSharing.json().source_spy_report_id, undefined);
+    assert.equal(noRetroactiveSharing.json().reason, "Aucun espionnage accessible");
 
     await admin.query(
       `insert into public.combat_reports_v2 (
@@ -553,9 +540,9 @@ export -f openssl
          ($3, 9910011, 'foreign:combat:unrelated', 'id:900300', now(), 900030, 900010, 20)`,
       [900010, playerId, playerId + 20]
     );
-    const involvedCombat = await simulate(token, playerId, 900010);
+    const involvedCombat = await estimate(token, playerId, 900010);
     assert.equal(involvedCombat.statusCode, 200, involvedCombat.body);
-    const evidenceReports = involvedCombat.json().results[`${playerId}:900010`].inference.evidence.report_ids;
+    const evidenceReports = involvedCombat.json().estimate.evidence.report_ids;
     assert.ok(evidenceReports.includes(9910010));
     assert.equal(evidenceReports.includes(9910011), false);
 
@@ -575,36 +562,30 @@ export -f openssl
        ) values ($1, 9910005, 'alliance:combat:9910005', $2, now(), $1, 900010, 10)`,
       [allyPlayerId, `id:${nextAllianceId}`]
     );
-    const allianceShared = await simulate(token, playerId, 900010);
+    const allianceShared = await estimate(token, playerId, 900010);
     assert.equal(allianceShared.statusCode, 200, allianceShared.body);
-    assert.equal(allianceShared.json().results[`${playerId}:900010`].source_spy_report_id, 9910004);
+    assert.equal(allianceShared.json().source_spy_report_id, 9910004);
 
-    const unknownModifiers = await simulate(allyToken, allyPlayerId, 900010);
-    assert.equal(unknownModifiers.statusCode, 200, unknownModifiers.body);
-    const unknownModifierResult = unknownModifiers.json().results[`${allyPlayerId}:900010`];
-    assert.equal(unknownModifierResult.simulation.attacker_attack, 60);
-    assert.equal(unknownModifierResult.attacker.moral, null);
-    assert.equal(unknownModifierResult.attacker.boosted, false);
-    assert.equal(unknownModifierResult.attacker.barracks_level, null);
-    assert.equal(unknownModifierResult.attacker.barracks_multiplier, 1);
-    const involvedSpy = await simulate(token, playerId, playerId);
-    assert.equal(involvedSpy.statusCode, 200, involvedSpy.body);
-    assert.equal(involvedSpy.json().results[`${playerId}:${playerId}`].source_spy_report_id, 9910020);
+    const allyEstimate = await estimate(allyToken, allyPlayerId, 900010);
+    assert.equal(allyEstimate.statusCode, 200, allyEstimate.body);
+    assert.equal(allyEstimate.json().simulation, undefined);
+    assert.equal(allyEstimate.json().attacker, undefined);
+    assert.equal((await estimate(token, playerId, playerId)).statusCode, 400);
 
     const foreignAttacker = await app.inject({
       method: "POST",
-      url: "/v1/simulate",
+      url: "/v1/modules/wai-estimate/api/calculate",
       headers: { authorization: `Bearer ${token}` },
-      payload: { requests: [{ attacker_id: playerId + 1, target_id: 900010 }] }
+      payload: { source_player_id: playerId + 1, target_id: 900010 }
     });
     assert.equal(foreignAttacker.statusCode, 403, foreignAttacker.body);
     const mixedAttackers = await app.inject({
       method: "POST",
-      url: "/v1/simulate",
+      url: "/v1/modules/wai-estimate/api/calculate",
       headers: { authorization: `Bearer ${token}` },
       payload: { requests: [
-        { attacker_id: playerId, target_id: 900010 },
-        { attacker_id: playerId + 1, target_id: 900010 }
+        { source_player_id: playerId, target_id: 900010 },
+        { source_player_id: playerId + 1, target_id: 900010 }
       ] }
     });
     assert.equal(mixedAttackers.statusCode, 400, mixedAttackers.body);

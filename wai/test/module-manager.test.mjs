@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.5.7', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.5.8', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -81,12 +81,12 @@ test('admin dashboard charts reports and opens player activity', async () => {
   const module = window.eval(source.replace('export default module;', 'module;'));
   const daily = [{ day: '2026-09-22', combat: 1, spy: 2, snapshots: 2 }, { day: '2026-09-23', combat: 2, spy: 1, snapshots: 3 }, { day: '2026-09-24', combat: 3, spy: 4, snapshots: 1 }];
   const traffic = [{ day: '2026-09-22', total: 8, in: 2, out: 5, errors: 1 }, { day: '2026-09-23', total: 10, in: 3, out: 6, errors: 1 }, { day: '2026-09-24', total: 14, in: 4, out: 8, errors: 2 }];
-  const served = [{ day: '2026-09-22', simulation: 1, stats: 2 }, { day: '2026-09-23', simulation: 2, stats: 1 }, { day: '2026-09-24', simulation: 3, stats: 2 }];
+  const served = [{ day: '2026-09-22', estimate: 0, simulation: 1, stats: 2 }, { day: '2026-09-23', estimate: 1, simulation: 2, stats: 1 }, { day: '2026-09-24', estimate: 2, simulation: 3, stats: 2 }];
   const minutes = Array.from({ length: 60 }, (_, index) => ({ at: new Date(Date.UTC(2026, 8, 24, 12, index)).toISOString() }));
   const activity = { minutes: 60,
     traffic: minutes.map((row, index) => ({ ...row, total: index === 59 ? 6 : 0, in: index === 59 ? 2 : 0, out: index === 59 ? 3 : 0, errors: index === 59 ? 1 : 0 })),
     ingestions: minutes.map((row, index) => ({ ...row, combat: index === 59 ? 2 : 0, spy: index === 59 ? 1 : 0, snapshots: index === 59 ? 1 : 0 })),
-    served: minutes.map((row, index) => ({ ...row, simulation: index === 59 ? 2 : 0, stats: index === 59 ? 1 : 0 })) };
+    served: minutes.map((row, index) => ({ ...row, estimate: index === 59 ? 1 : 0, simulation: index === 59 ? 2 : 0, stats: index === 59 ? 1 : 0 })) };
   const queries = [];
   const cleanup = await module.mount({
     contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
@@ -102,12 +102,13 @@ test('admin dashboard charts reports and opens player activity', async () => {
     root.querySelector('.wai-admin-poc-toggle').click();await tick();
     assert.equal(window.document.querySelectorAll('.wai-admin-overview-card').length, 3);
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /Hits API.*Ingestions.*Trames servies/s);
-    assert.deepEqual([...window.document.querySelectorAll('.wai-admin-card-heading strong')].map(node => node.textContent), ['6','4','3']);
+    assert.deepEqual([...window.document.querySelectorAll('.wai-admin-card-heading strong')].map(node => node.textContent), ['6','4','4']);
     assert.match(window.document.querySelector('.wai-admin-dashboard').textContent, /60 derni/);
     assert.equal(window.document.querySelectorAll('.wai-admin-recent-error').length, 1);
     assert.match(window.document.querySelector('.wai-admin-recent-error strong').getAttribute('aria-label'), /erreur.*dix dernières minutes/);
     const lines = [...window.document.querySelectorAll('.wai-admin-chart path.wai-admin-chart-line')];
-    assert.equal(lines.length, 9);
+    assert.equal(lines.length, 10);
+    assert.match(window.document.querySelector('.wai-admin-dashboard').textContent, /Estimations/);
     assert.ok(lines.every(line => line.getAttribute('d').includes(' Q ')));
     assert.equal(window.document.querySelectorAll('.wai-admin-chart-grid').length, 0);
     assert.equal(window.document.querySelectorAll('.wai-admin-chart circle,.wai-admin-chart text,.wai-admin-chart line').length, 0);
@@ -196,7 +197,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.5.7/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.5.8/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);

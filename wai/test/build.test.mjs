@@ -20,6 +20,7 @@ test('le userscript distribué correspond aux sources modulaires', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-admin|wai-admin-poc|WAI_ADMIN_MODULE|Admin WAI|Module d’administration/);
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-detail-summary|Combats enregistrés/);
   assert.match(read('modules/admin.mjs'), /export default module/);
+  assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-estimate|wai-army-estimate-action|fa-crosshairs/);
   assert.match(read('modules/stats.mjs'), /export default module/);
   assert.match(read('modules/collector.mjs'), /export default module/);
   assert.doesNotMatch(read('modules/stats.mjs'), /\bGM\.|\bfetch\s*\(|\bAuthorization\b/);
@@ -31,11 +32,11 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['domain.js', 'function accountFrom'],
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
-    ['ui.js', 'function simulationLink'],
+    ['ui.js', 'function reportStatusContainer'],
     ['ui-stats.js', 'function installStatsNavigation'],
     ['view-loader.js', 'function openStatsView'],
     ['ui-panel.js', 'function renderWaiPanel'],
-    ['ui-styles.js', 'function installSimulationStyles'],
+    ['ui-styles.js', 'function installWaiStyles'],
     ['module-manager.js', 'function refreshAuthorizedModules'],
     ['application.js', 'async function flush'],
   ]);
@@ -59,8 +60,8 @@ test('la release de bascule utilise exclusivement l’API VPS publique', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /\/v1\/ingest/);
   assert.match(read('src/modules/collector-runtime.js'), /async function collect/);
   assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/status/);
-  assert.match(config, /https:\/\/api\.waar-tools\.fr\/v1\/simulate/);
-  assert.match(config, /https:\/\/sim\.waar-tools\.fr\//);
+  assert.doesNotMatch(config, /wai-estimate\/api\/calculate/);
+  assert.doesNotMatch(config, /\/v1\/simulate|sim\.waar-tools\.fr/);
   assert.doesNotMatch(config, /waar-sim\.vercel\.app/);
   assert.doesNotMatch(config, /supabase\.co/);
   assert.match(metadata, /@connect\s+api\.waar-tools\.fr/);
@@ -77,7 +78,8 @@ test('staging build isolates URLs, updates and local storage', () => {
   const meta = read('dist/staging/waar-wai-collector.meta.js');
   assert.match(meta, /@name\s+Waar Alliance Intelligence Staging/);
   assert.match(meta, /@namespace\s+community\.waar\.intelligence\.staging/);
-  assert.match(meta, /@version\s+3\.0\.0-rc\.31\.42/);
+  assert.match(meta, /@version\s+3\.1\.0-rc\.1\.42/);
+  assert.match(script, /const CLIENT_VERSION = '3\.1\.0-rc\.1\.42';/);
   assert.match(meta, /@updateURL\s+https:\/\/staging\.waar-tools\.fr\/wai\//);
   assert.match(meta, /@connect\s+staging\.waar-tools\.fr/);
   assert.match(script, /waar-alliance-intel-staging:credential:v1/);

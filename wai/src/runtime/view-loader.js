@@ -1,10 +1,20 @@
-  // Discovery advertises first-party menu modules; executable code stays lazy.
+  // Discovery advertises first-party views; executable code stays lazy.
   let statsViewController = null;
   let statsViewCleanup = null;
   let statsViewDescriptor = null;
   let statsViewGeneration = 0;
   let statsHiddenSiblings = [];
   let remoteCatalogGeneration = 0;
+  const contextualModules = new Map();
+
+  function clearContextualModules() {
+    for (const active of contextualModules.values()) {
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove();
+    }
+    contextualModules.clear();
+  }
 
   function closeStatsView() {
     statsViewGeneration++;
@@ -44,7 +54,7 @@
       || new Set(discovery.modules.map(item => item?.id)).size !== discovery.modules.length) {
       throw new Error('Catalogue de modules incompatible');
     }
-    const views = discovery.modules.filter(item => item?.surface === 'menu');
+    const views = discovery.modules.filter(item => ['menu', 'contextual'].includes(item?.surface));
     for (const descriptor of views) {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor.id ?? '')
         || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
@@ -63,11 +73,68 @@
     return viewDescriptors(JSON.parse(response.responseText));
   }
 
+  async function syncContextualModules(descriptors, token, generation) {
+    const offered = descriptors.filter(item => item.surface === 'contextual');
+    for (const [id, active] of contextualModules) {
+      const replacement = offered.find(item => item.id === id);
+      if (replacement?.version === active.version && replacement.sha256 === active.sha256 && active.root.isConnected) continue;
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove(); contextualModules.delete(id);
+    }
+    for (const descriptor of offered) {
+      if (contextualModules.has(descriptor.id)) continue;
+      const controller = new AbortController();
+      const current = () => !controller.signal.aborted
+        && accountFrom(document)?.id === sourcePlayer?.id;
+      let root;
+      try {
+        const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        if (response.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(response.responseHeaders ?? '')) {
+          throw new Error('Module contextuel indisponible');
+        }
+        const loaded = await importWaiModule(response.responseText, descriptor, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        const panelBody = document.querySelector('#wai-panel .wai-panel-body');
+        if (!panelBody) throw new Error('Panneau WAI indisponible');
+        root = document.createElement('section');
+        root.className = 'wai-contextual-module'; root.hidden = true;
+        root.dataset.waiModule = descriptor.id;
+        const stats = panelBody.querySelector('.wai-stats');
+        if (stats) stats.before(root); else panelBody.append(root);
+        const cleanup = await loaded.mount(Object.freeze({
+          contractVersion: 3, root, signal: controller.signal, playerId: sourcePlayer.id,
+          request: async (operation, options = {}) => {
+            if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
+              || !['GET', 'POST'].includes(options.method ?? 'GET')) throw new Error('Requête de module invalide');
+            const authorized = await credentialToken();
+            const reply = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal,
+              { method: options.method ?? 'GET', body: options.body });
+            if (!current()) throw new DOMException('Module annulé', 'AbortError');
+            let payload;
+            try { payload = JSON.parse(reply.responseText); } catch { throw new Error('Réponse de module invalide'); }
+            if (reply.status < 200 || reply.status >= 300 || !payload?.ok) {
+              throw new Error(payload?.error?.message || `Module indisponible : HTTP ${reply.status}`);
+            }
+            return payload;
+          }
+        }));
+        if (generation !== remoteCatalogGeneration || !current()) { cleanup?.(); root.remove(); return; }
+        if (typeof cleanup !== 'function') throw new Error('Nettoyage de module manquant');
+        contextualModules.set(descriptor.id, { ...descriptor, root, controller, cleanup });
+      } catch (_) {
+        controller.abort(); root?.remove();
+        if (generation === remoteCatalogGeneration) console.warn('[WAI modules] Chargement contextuel indisponible');
+      }
+    }
+  }
+
   function showRemoteViewNavigation(descriptors) {
     const menu = document.querySelector('#menu_principal');
     if (!menu) return;
     menu.querySelectorAll('.wai-dynamic-nav-item').forEach(item => item.remove());
-    for (const descriptor of descriptors) {
+    for (const descriptor of descriptors.filter(item => item.surface === 'menu')) {
       if (descriptor.id === 'wai-stats') continue; // The original Stats entry also opens from panel charts.
       const item = document.createElement('li');
       item.className = 'nav-item dropdown wai-dynamic-nav-item';
@@ -83,7 +150,7 @@
   }
 
   async function refreshRemoteViewCatalog() {
-    if (!sessionIdentityValid()) return;
+    if (!sessionIdentityValid()) { clearContextualModules(); return; }
     const generation = ++remoteCatalogGeneration;
     const controller = new AbortController();
     try {
@@ -91,10 +158,11 @@
       const descriptors = await requestViewDescriptors(token, controller.signal);
       if (generation === remoteCatalogGeneration && accountFrom(document)?.id === sourcePlayer?.id) {
         showRemoteViewNavigation(descriptors);
+        await syncContextualModules(descriptors, token, generation);
       }
     } catch (_) {
       // Optional navigation cannot interrupt collection or activation.
-      if (generation === remoteCatalogGeneration) showRemoteViewNavigation([]);
+      if (generation === remoteCatalogGeneration) { showRemoteViewNavigation([]); clearContextualModules(); }
     }
   }
 
@@ -128,7 +196,7 @@
     if (existing) closeStatsView();
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
-    if (!content || !menu || !sessionIdentityValid()) return;
+    if (!menu || !content || !sessionIdentityValid()) return;
     document.dispatchEvent(new Event('wai:content-view-opening'));
     const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
     nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
@@ -136,7 +204,8 @@
       : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
     link?.classList.add('active');
     const root = document.createElement('section');
-    root.id = 'wai-stats-view'; root.className = 'col-12 wai-stats-view';
+    root.id = 'wai-stats-view';
+    root.className = 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
     root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
@@ -155,7 +224,7 @@
       const token = await credentialToken();
       if (!current()) return;
       const descriptor = (await requestViewDescriptors(token, signal)).find(item => item.id === moduleId);
-      if (!descriptor) throw new Error('Module non autorisé ou indisponible');
+      if (!descriptor || descriptor.surface !== 'menu') throw new Error('Module non autorisé ou indisponible');
       if (!current()) return;
       const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
       if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
@@ -166,6 +235,7 @@
       if (!current()) return;
       const host = {
         contractVersion: 3, root, signal, playerName: sourcePlayer?.name || '',
+        playerId: sourcePlayer?.id,
         close: closeStatsView,
         request: async (operation, options = {}) => {
           if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
