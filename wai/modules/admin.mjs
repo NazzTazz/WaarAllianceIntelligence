@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.5.9', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.6.0', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -22,7 +22,7 @@ const module = Object.freeze({
     style.textContent=`.wai-admin{display:grid;gap:.45rem}.wai-admin-poc-toggle{width:100%}.wai-admin-view{display:grid;gap:.55rem;padding:.5rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--surface)}.wai-admin-view[hidden]{display:none}.wai-admin-heading{display:flex;align-items:center;justify-content:space-between}.wai-admin-role,.wai-admin-feedback,.wai-admin-secondary{color:var(--text-muted);font-size:.68rem}.wai-admin-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem}.wai-admin-metric{padding:.35rem;border-radius:var(--radius-sm);background:var(--surface-muted);text-align:center}.wai-admin-metric strong{display:block;font-size:.9rem}.wai-admin-metric span{color:var(--text-muted);font-size:.56rem}.wai-admin-tabs{display:flex;gap:.2rem;overflow:auto;border-bottom:1px solid var(--border-color)}.wai-admin-tabs button{padding:.3rem .38rem;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--text-muted);font-size:.62rem}.wai-admin-tabs button[aria-current=true]{border-color:var(--principale);color:var(--principale)}.wai-admin-toolbar{display:flex;gap:.3rem}.wai-admin-toolbar input{min-width:0;flex:1}.wai-admin-toolbar input,.wai-admin-toolbar select,.wai-admin-toolbar button,.wai-admin-row button,.wai-admin-row select,.wai-admin-message button{padding:.3rem .4rem;font-size:.64rem}.wai-admin-feedback{min-height:1em;margin:0;white-space:pre-wrap}.wai-admin-feedback[data-kind=error]{color:var(--rouge)}.wai-admin-feedback[data-kind=success]{color:var(--vert)}.wai-admin-content{display:grid;gap:.3rem;max-height:45vh;overflow:auto}.wai-admin-row,.wai-admin-message,.wai-admin-history{display:grid;gap:.25rem;padding:.45rem;border:1px solid var(--border-color);border-radius:var(--radius-sm)}.wai-admin-row{grid-template-columns:minmax(0,1fr) auto;align-items:center}.wai-admin-row strong{overflow-wrap:anywhere}.wai-admin-badge{display:inline-block;margin-left:.3rem;padding:.08rem .25rem;border-radius:999px;background:var(--surface-muted);color:var(--text-muted);font-size:.55rem}.wai-admin-badge.blocked{color:var(--rouge)}.wai-admin-message textarea{min-height:78px;resize:vertical;white-space:pre-wrap}.wai-admin-history pre{margin:0;overflow:auto;color:var(--text-muted);font-size:.56rem;white-space:pre-wrap}.wai-admin-pager{display:flex;justify-content:flex-end;gap:.3rem}.wai-admin-empty{padding:1rem;color:var(--text-muted);text-align:center}@media(max-width:575px){.wai-admin-metrics{grid-template-columns:1fr}.wai-admin-toolbar{flex-wrap:wrap}.wai-admin-row{grid-template-columns:1fr}}`;
     style.textContent += `.wai-admin-toolbar[hidden]{display:none}.wai-admin-content:has(.wai-admin-dashboard){max-height:none}.wai-admin-view .wai-admin-metrics{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.wai-admin-row>div:last-child{display:flex;gap:.25rem}.wai-admin-dashboard{display:grid;gap:.7rem}.wai-admin-chart{width:100%;height:auto;min-height:140px;background:var(--surface-muted);border-radius:var(--radius-sm)}.wai-admin-chart-key{display:flex;gap:.8rem;font-size:.65rem;color:var(--text-muted)}.wai-admin-chart-key span::before{content:'';display:inline-block;width:.65rem;height:.65rem;margin-right:.25rem;border-radius:2px;background:var(--principale)}.wai-admin-chart-key span+span::before{background:var(--vert)}.wai-admin-dashboard h3{font-size:.82rem;margin:0}.wai-admin-data-list{display:grid;gap:.25rem}.wai-admin-data-list article{padding:.4rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);font-size:.68rem}.wai-admin-data-list small{display:block;color:var(--text-muted)}.wai-admin-daily-table{width:100%;font-size:.65rem}.wai-admin-daily-table td,.wai-admin-daily-table th{padding:.2rem;text-align:right}.wai-admin-daily-table td:first-child,.wai-admin-daily-table th:first-child{text-align:left}`;
     style.textContent += `.wai-admin-chart-line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.wai-admin-chart-axis{stroke:var(--border-color);stroke-width:1}`;
-    style.textContent += `.wai-admin-chart-open{display:block;width:100%;padding:.35rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--surface-muted);color:var(--text);text-align:left;cursor:pointer}.wai-admin-chart-open:hover,.wai-admin-chart-open:focus-visible{border-color:var(--principale);outline:none}.wai-admin-chart-open .wai-admin-chart{min-height:0;height:68px;background:transparent}.wai-admin-chart-detail{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}.wai-admin-chart-periods{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.2rem;margin-left:auto}.wai-admin-chart-periods button{padding:.2rem .48rem;border:1px solid var(--border-color);border-radius:999px;background:var(--surface);color:var(--text-muted);font:inherit;font-size:.68rem;font-weight:600;cursor:pointer}.wai-admin-chart-periods button[aria-pressed=true],.wai-admin-chart-periods button:hover{border-color:var(--principale);background:var(--principale);color:#fff}.wai-admin-chart-periods button:focus-visible{outline:2px solid var(--principale);outline-offset:2px}.wai-admin-chart-tick{fill:var(--text-muted);font-size:11px}.wai-admin-chart-hit{fill:transparent;stroke:none;pointer-events:all}`;
+    style.textContent += `.wai-admin-chart-open{display:block;width:100%;padding:.35rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--surface-muted);color:var(--text);text-align:left;cursor:pointer}.wai-admin-chart-open:hover,.wai-admin-chart-open:focus-visible{border-color:var(--principale);outline:none}.wai-admin-chart-open .wai-admin-chart{min-height:0;height:68px;background:transparent}.wai-admin-chart-detail{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.65rem .7rem;border:1px solid var(--border-color);border-radius:9px;background:var(--surface-muted)}.wai-admin-chart-detail-copy{display:grid;gap:.12rem;min-width:180px;flex:1}.wai-admin-chart-detail-copy h3,.wai-admin-chart-detail-copy p{margin:0}.wai-admin-chart-back{min-height:32px;padding:.35rem .55rem;border:1px solid var(--border-color);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:.72rem;font-weight:600;cursor:pointer}.wai-admin-chart-back:hover{border-color:var(--principale);color:var(--principale)}.wai-admin-chart-periods{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.2rem}.wai-admin-chart-periods button{padding:.2rem .48rem;border:1px solid var(--border-color);border-radius:999px;background:var(--surface);color:var(--text-muted);font:inherit;font-size:.68rem;font-weight:600;cursor:pointer}.wai-admin-chart-periods button[aria-current=true],.wai-admin-chart-periods button:hover{border-color:var(--principale);background:var(--principale);color:#fff}.wai-admin-chart-periods button:focus-visible,.wai-admin-chart-back:focus-visible{outline:2px solid var(--principale);outline-offset:2px}.wai-admin-chart-tick{fill:var(--text-muted);font-size:11px}.wai-admin-chart-panel{position:relative;padding:.55rem;border:1px solid var(--border-color);border-radius:9px;background:var(--surface)}.wai-admin-chart-marker{stroke:var(--text-muted);stroke-width:1;stroke-dasharray:3 3;pointer-events:none}.wai-admin-chart-tooltip[hidden]{display:none}.wai-admin-chart-tooltip{position:absolute;z-index:2;pointer-events:none;min-width:120px;max-width:220px;padding:.4rem .55rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text);font-size:.7rem;line-height:1.4}.wai-admin-chart-tooltip strong,.wai-admin-chart-tooltip span{display:block;white-space:nowrap}.wai-admin-chart-tooltip span::before{content:'●';margin-right:.35rem;color:var(--series-color)}`;
     style.textContent += `
       .wai-admin-view{padding:1rem;gap:.9rem;border-radius:12px;box-shadow:0 12px 34px rgba(15,23,42,.08)}
       .wai-admin-heading{padding-bottom:.55rem;border-bottom:1px solid var(--border-color)}
@@ -49,12 +49,12 @@ const module = Object.freeze({
       .wai-admin-row .wai-admin-restore{color:var(--vert);border-color:color-mix(in srgb,var(--vert) 45%,var(--border-color))}
       .wai-admin-badge{font-size:.63rem;padding:.17rem .42rem;vertical-align:middle}
       .wai-admin-overview-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
-      .wai-admin-overview-card{min-width:0;color:var(--text)}
+      .wai-admin-overview-card{min-width:0;padding:.65rem;border:1px solid var(--border-color);border-radius:9px;background:var(--surface);color:var(--text);transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}
+      .wai-admin-overview-card:hover,.wai-admin-overview-card:focus-visible{border-color:var(--principale);box-shadow:0 5px 16px rgba(15,23,42,.08);transform:translateY(-1px)}
       .wai-admin-card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;padding:0;border:0;background:transparent}
       .wai-admin-card-heading h3{color:inherit;font-size:.82rem}
       .wai-admin-card-heading strong{font-size:1rem;font-variant-numeric:tabular-nums}
       .wai-admin-card-heading.wai-admin-recent-error strong{color:var(--rouge,#c03648)}
-      .wai-admin-overview-card .wai-admin-chart-open{padding:0;border:0;border-radius:0;background:#fff;color:var(--text)}
       .wai-admin-overview-card .wai-admin-chart-key{flex-wrap:wrap;gap:.18rem .55rem;min-height:1.55rem;padding:.22rem .55rem .05rem}
       .wai-admin-overview-card .wai-admin-chart-key span{color:var(--series-color)}
       .wai-admin-chart-key span::before{width:.8rem;height:2px;vertical-align:middle;background:var(--series-color)!important}
@@ -62,11 +62,12 @@ const module = Object.freeze({
       .wai-admin-chart-error-area{fill:#c33b4b;fill-opacity:.16;stroke:none;pointer-events:none}
       .wai-admin-content{max-height:none;overflow:visible}
       .wai-admin-dashboard{min-width:0}
-      .wai-admin-chart-detail{padding:.3rem 0 .5rem}
+      .wai-admin-chart-detail-copy h3{font-size:.9rem}
+      .wai-admin-chart-detail-copy p{font-size:.69rem}
       .wai-admin-daily-table{width:100%;font-size:.73rem}
       .wai-admin-daily-table td,.wai-admin-daily-table th{padding:.35rem .45rem;border-bottom:1px solid var(--border-color)}
       .wai-admin-daily-table th{color:var(--text-muted)}
-      @media(max-width:700px){.wai-admin-overview-cards{grid-template-columns:1fr}.wai-admin-toolbar{flex-wrap:wrap}.wai-admin-search{flex-basis:100%}.wai-admin-row{grid-template-columns:1fr}}
+      @media(max-width:700px){.wai-admin-overview-cards{grid-template-columns:1fr}.wai-admin-toolbar{flex-wrap:wrap}.wai-admin-search{flex-basis:100%}.wai-admin-row{grid-template-columns:1fr}.wai-admin-chart-detail-copy{order:3;flex-basis:100%}.wai-admin-chart-periods{margin-left:auto}}
     `;
     host.root.replaceChildren(style,section);
     const state={section:'dashboard',q:'',status:'all',cursor:null,cursors:[],data:null,playerId:null,chartDetail:null,days:30};const labels={dashboard:'Vue d’ensemble',players:'Joueurs',alliances:'Alliances',messages:'Messages',roles:'Responsabilités',history:'Historique'};
@@ -75,11 +76,10 @@ const module = Object.freeze({
     const mutate=async body=>{message('Enregistrement…');try{await host.request('mutate',{method:'POST',body:{request_id:uuid(),...body}});message('Modification enregistrée.','success');await load(true);}catch(error){message(error?.code==='version_conflict'?'Cette donnée a changé. Rechargez avant de réessayer.':error?.message??'Modification refusée.','error');}};
     const metric=(value,label)=>{const node=el('div','wai-admin-metric');node.append(el('strong','',String(value)),el('span','',label));return node;};
     const dateTime=value=>value?new Date(value).toLocaleString('fr-FR'):'Aucune activité connue';
-    function chart(rows,series,label,compact=false,onOpen=null){
-      const box=el('div','wai-admin-dashboard'),surface=compact?el('button','wai-admin-chart-open'):box;
+    function chart(rows,series,label,compact=false){
+      const box=el('div',compact?'wai-admin-dashboard':'wai-admin-dashboard wai-admin-chart-panel'),surface=compact?el('div'):box;
       const key=el('div','wai-admin-chart-key');
       for(const item of series){const legend=el('span','',item.label);legend.style.setProperty('--series-color',compact?(item.compactColor??item.color):item.color);key.append(legend);}
-      if(compact){surface.type='button';surface.setAttribute('aria-label',`${label} : ouvrir les statistiques détaillées`);surface.onclick=onOpen;}
       surface.append(key);
       if(!rows.length){surface.append(el('p','wai-admin-secondary','Aucune donnée pour cette période.'));if(compact)box.append(surface);return box;}
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -131,18 +131,35 @@ const module = Object.freeze({
           line.setAttribute('d',compactPath(points));
         }else line.setAttribute('points',points.map(point=>point.map(value=>value.toFixed(1)).join(',')).join(' '));
         svg.append(line);
-        if(!compact)for(const [index,row] of rows.entries()){
-          const hit=document.createElementNS('http://www.w3.org/2000/svg','circle');
-          hit.setAttribute('class','wai-admin-chart-hit');hit.setAttribute('cx',String(x(index)));
-          hit.setAttribute('cy',String(y(row[item.key],maximum)));hit.setAttribute('r','6');
-          const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=`${row.day} · ${item.label} : ${Number(row[item.key])||0}`;
-          hit.append(title);svg.append(hit);
-        }
       }
       if(!compact)for(const index of [...new Set([0,Math.floor((rows.length-1)/2),rows.length-1])]){
         const tick=document.createElementNS('http://www.w3.org/2000/svg','text');tick.setAttribute('class','wai-admin-chart-tick');tick.setAttribute('x',String(x(index)));tick.setAttribute('y','162');tick.setAttribute('text-anchor',index===0?'start':index===rows.length-1?'end':'middle');tick.textContent=String(rows[index].day).slice(5);svg.append(tick);
       }
-      surface.append(svg);if(compact)box.append(surface);return box;
+      surface.append(svg);
+      if(compact){box.append(surface);return box;}
+      const marker=document.createElementNS('http://www.w3.org/2000/svg','line');
+      marker.setAttribute('class','wai-admin-chart-marker');marker.setAttribute('y1','23');marker.setAttribute('y2','138');marker.style.display='none';svg.append(marker);
+      const hitArea=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      for(const [name,value] of Object.entries({x:40,y:23,width:536,height:115,fill:'transparent','pointer-events':'all'}))hitArea.setAttribute(name,String(value));
+      svg.append(hitArea);
+      const tooltip=el('div','wai-admin-chart-tooltip');tooltip.hidden=true;tooltip.setAttribute('aria-hidden','true');box.append(tooltip);
+      let shownIndex=-1;
+      svg.addEventListener('pointermove',event=>{
+        const bounds=svg.getBoundingClientRect();if(!bounds.width)return;
+        const position=(event.clientX-bounds.left)/bounds.width*600;
+        const index=Math.max(0,Math.min(rows.length-1,Math.round((position-40)/536*Math.max(1,rows.length-1))));
+        if(index!==shownIndex){
+          const heading=el('strong','',String(rows[index].day));
+          const lines=series.map(item=>{const line=el('span','',`${item.label} : ${Number(rows[index][item.key])||0}`);line.style.setProperty('--series-color',item.color);return line;});
+          tooltip.replaceChildren(heading,...lines);shownIndex=index;
+        }
+        marker.setAttribute('x1',String(x(index)));marker.setAttribute('x2',String(x(index)));marker.style.display='';tooltip.hidden=false;
+        const parent=box.getBoundingClientRect(),nearX=event.clientX-parent.left+12,nearY=event.clientY-parent.top+12;
+        tooltip.style.left=`${Math.max(4,Math.min(nearX,parent.width-tooltip.offsetWidth-4))}px`;
+        tooltip.style.top=`${Math.max(4,Math.min(nearY,parent.height-tooltip.offsetHeight-4))}px`;
+      });
+      svg.addEventListener('pointerleave',()=>{tooltip.hidden=true;marker.style.display='none';shownIndex=-1;});
+      return box;
     }
     function dailyTable(rows,columns){const details=el('details'),summary=el('summary','','Voir les chiffres jour par jour'),table=el('table','wai-admin-daily-table'),head=el('tr');for(const column of ['Jour',...columns.map(item=>item.label)])head.append(el('th','',column));table.append(head);for(const row of rows){const tr=el('tr');tr.append(el('td','',row.day));for(const column of columns)tr.append(el('td','',String(row[column.key]??0)));table.append(tr);}details.append(summary,table);return details;}
     function dashboard(data){
@@ -165,21 +182,23 @@ const module = Object.freeze({
       ];
       if(state.chartDetail){
         const selected=definitions.find(item=>item.id===state.chartDetail)??definitions[0];
-        const header=el('div','wai-admin-chart-detail'),back=el('button','btn btn-sm btn-secondary','← Vue d’ensemble'),periods=el('div','wai-admin-chart-periods');
+        const header=el('div','wai-admin-chart-detail'),back=el('button','wai-admin-chart-back','← Vue d’ensemble'),copy=el('div','wai-admin-chart-detail-copy'),periods=el('div','wai-admin-chart-periods');
         back.type='button';back.onclick=()=>{state.chartDetail=null;state.days=30;void load();};
+        copy.append(el('h3','',selected.title),el('p','wai-admin-secondary',selected.description));
         periods.setAttribute('role','group');periods.setAttribute('aria-label','Période des statistiques');
         for(const days of [7,30,90]){
           const button=el('button','',`${days} j`);button.type='button';button.dataset.days=String(days);
-          button.setAttribute('aria-label',`${days} jours`);button.setAttribute('aria-pressed',String(days===state.days));
+          button.setAttribute('aria-label',`${days} jours`);if(days===state.days)button.setAttribute('aria-current','true');
           button.onclick=()=>{if(state.days===days)return;state.days=days;void load();};periods.append(button);
         }
-        header.append(back,periods);
-        box.append(header,el('h3','',`${selected.title} · ${state.days} jours`),el('p','wai-admin-secondary',selected.description),
-          chart(selected.rows,selected.series,selected.title),dailyTable(selected.rows,selected.series));
+        header.append(back,copy,periods);
+        box.append(header,chart(selected.rows,selected.series,`${selected.title} · ${state.days} jours`),dailyTable(selected.rows,selected.series));
       }else{
         const cards=el('div','wai-admin-overview-cards');
         for(const definition of definitions){
-          const card=el('section','wai-admin-overview-card'),heading=el('div','wai-admin-card-heading');
+          const card=el('button','wai-admin-overview-card wai-admin-chart-open'),heading=el('div','wai-admin-card-heading');
+          card.type='button';card.setAttribute('aria-label',`${definition.title} : ouvrir les statistiques détaillées`);
+          card.onclick=()=>{state.chartDetail=definition.id;state.days=30;void load();};
           const count=definition.compactRows.reduce((sum,row)=>sum+(definition.id==='traffic'?Number(row.total||0):
             definition.series.reduce((daily,item)=>daily+Number(row[item.key]||0),0)),0);
           const value=el('strong','',String(count));
@@ -189,7 +208,7 @@ const module = Object.freeze({
             value.title='Erreur API dans les dix dernières minutes';
           }
           heading.append(el('h3','',definition.title),value);
-          card.append(heading,chart(definition.compactRows,definition.series,`${definition.title} par minute`,true,()=>{state.chartDetail=definition.id;state.days=30;void load();}));
+          card.append(heading,chart(definition.compactRows,definition.series,`${definition.title} par minute`,true));
           cards.append(card);
         }
         box.append(cards,el('p','wai-admin-secondary','Activité des 60 dernières minutes · un point par minute, échelle indépendante par courbe. Cliquez sur une carte pour les périodes longues.'));

@@ -114,6 +114,9 @@ minute sans axes, avec une échelle indépendante par courbe ; leur ouverture
 montre les comptes par jour, les axes et le choix de période.
 Ce choix se présente comme trois boutons `7 j`, `30 j`, `90 j`, avec la période
 active visible comme dans les statistiques du joueur.
+Le module admin 0.6.0 réunit le retour, le contexte du graphe et ces périodes
+dans une barre unique. Les cartes de synthèse sont entièrement ouvrables et le
+survol des graphes détaillés affiche le jour et toutes les séries du point.
 
 Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
 rapports, requêtes authentifiées par jour, versions du client déclarées via le
