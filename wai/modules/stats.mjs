@@ -2,7 +2,7 @@
 // credential and the status request; this module receives only their result.
 const module = {
   id: 'wai-stats',
-  version: '0.1.0',
+  version: '0.1.1',
   hostContractVersion: 3,
   async mount(host) {
     if (host?.contractVersion !== 3 || !host.root || !host.signal || typeof host.requestDetail !== 'function') {
@@ -80,8 +80,70 @@ const module = {
         return { at: date.toISOString(), wins: Number(row.wins || 0), losses: Number(row.losses || 0) };
       });
     };
+    const svgNode = (name, attributes = {}, title = '') => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+      if (title && name !== 'title') node.append(svgNode('title', {}, title));
+      if (name === 'title') node.textContent = title;
+      return node;
+    };
+    const svgChart = (selector, title, rows, series, label, bars = false) => {
+      const canvas = root.querySelector(selector);
+      canvas.hidden = true;
+      const width = 600, height = bars ? 240 : 210, left = 42, right = 12, top = 28, bottom = 30;
+      const plotWidth = width - left - right, plotHeight = height - top - bottom;
+      const values = rows.flatMap(row => series.map(item => Number(row[item.key]) || 0));
+      const min = bars ? -Math.max(1, ...values) : Math.min(0, ...values);
+      const max = bars ? -min : Math.max(1, ...values);
+      const x = index => left + (index / Math.max(1, rows.length - 1)) * plotWidth;
+      const y = value => top + ((max - value) / (max - min)) * plotHeight;
+      const svg = svgNode('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': title });
+      svg.style.cssText = `display:block;width:100%;height:${height}px`;
+      svg.append(svgNode('text', { x: left, y: 17, fill: color('--text', '#222'), 'font-size': 12, 'font-weight': 600 }));
+      svg.lastChild.textContent = title;
+      for (const value of [min, 0, max]) {
+        const position = y(value);
+        svg.append(svgNode('line', { x1: left, x2: width - right, y1: position, y2: position,
+          stroke: color('--border-color', '#ddd'), 'stroke-width': 1 }));
+        const tick = svgNode('text', { x: left - 5, y: position + 4, 'text-anchor': 'end',
+          fill: color('--text-muted', '#777'), 'font-size': 10 });
+        tick.textContent = number(value);
+        svg.append(tick);
+      }
+      if (rows.length) {
+        for (const [seriesIndex, item] of series.entries()) {
+          const stroke = item.borderColor || item.backgroundColor;
+          if (bars) {
+            const barWidth = Math.min(10, plotWidth / Math.max(1, rows.length) / series.length * .8);
+            rows.forEach((row, index) => {
+              const value = (item.key === 'losses' ? -1 : 1) * (Number(row[item.key]) || 0);
+              if (!value) return;
+              const middle = x(index) + (seriesIndex - (series.length - 1) / 2) * barWidth;
+              svg.append(svgNode('rect', { x: middle - barWidth / 2, y: Math.min(y(0), y(value)), width: barWidth,
+                height: Math.abs(y(value) - y(0)), fill: stroke }, `${label(row)} · ${item.label} : ${number(Math.abs(value))}`));
+            });
+          } else {
+            const points = rows.map((row, index) => `${x(index).toFixed(1)},${y(Number(row[item.key]) || 0).toFixed(1)}`).join(' ');
+            svg.append(svgNode('polyline', { points, fill: 'none', stroke, 'stroke-width': 2 }));
+            rows.forEach((row, index) => svg.append(svgNode('circle', { cx: x(index), cy: y(Number(row[item.key]) || 0),
+              r: 3, fill: stroke }, `${label(row)} · ${item.label} : ${number(row[item.key])}`)));
+          }
+        }
+        for (const index of [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])]) {
+          const tick = svgNode('text', { x: x(index), y: height - 7, 'text-anchor': index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle',
+            fill: color('--text-muted', '#777'), 'font-size': 10 });
+          tick.textContent = label(rows[index]); svg.append(tick);
+        }
+      } else {
+        const empty = svgNode('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: color('--text-muted', '#777') });
+        empty.textContent = 'Pas encore assez de données'; svg.append(empty);
+      }
+      canvas.parentElement.append(svg);
+    };
     const render = detail => {
       clearCharts();
+      root.querySelectorAll('.wai-detail-chart svg').forEach(svg => svg.remove());
+      root.querySelectorAll('.wai-detail-chart canvas').forEach(canvas => { canvas.hidden = false; });
       const period = detail.period || { key: '14d', bucketCount: 14, granularity: 'day' };
       const army = detail.army || [], mining = detail.mining || [];
       const combats = combatBuckets(detail.combats || [], period);
@@ -103,13 +165,23 @@ const module = {
       }
       root.querySelector('.wai-detail-count').textContent = `${number(events.length)} combats détaillés sur la période · données observées par WAI`;
       loading.hidden = true; content.hidden = false;
-      if (typeof window.Chart !== 'function') {
-        root.querySelectorAll('canvas').forEach(canvas => { canvas.parentElement.hidden = true; });
-        return;
-      }
       const label = row => new Date(row.at).toLocaleString('fr-FR', period.granularity === 'hour'
         ? { weekday: period.key === '7d' ? 'short' : undefined, hour: '2-digit', minute: '2-digit' }
         : { day: '2-digit', month: 'short' });
+      if (typeof window.Chart !== 'function') {
+        svgChart('.wai-detail-army', 'Armée brute', army, [
+          { key: 'offense', label: 'Offensive', borderColor: color('--principale', '#4c8bc9') },
+          { key: 'defense', label: 'Défensive', borderColor: color('--bleu', '#6688b8') },
+        ], label);
+        svgChart('.wai-detail-mining', 'Production minière nette / h', mining, [
+          { key: 'net', label: 'Production nette', borderColor: color('--vert', '#85b27f') },
+        ], label);
+        svgChart('.wai-detail-combats', `Combats par ${period.granularity === 'hour' ? 'heure' : 'jour'}`, combats, [
+          { key: 'wins', label: 'Gagnés', backgroundColor: color('--vert', '#85b27f') },
+          { key: 'losses', label: 'Perdus', backgroundColor: color('--rouge', '#c66') },
+        ], label, true);
+        return;
+      }
       const line = (selector, title, rows, datasets) => {
         charts.push(new window.Chart(root.querySelector(selector), {
           type: 'line',

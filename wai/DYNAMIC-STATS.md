@@ -52,6 +52,10 @@ statistiques reçoit en plus `requestDetail(period)`, qui accepte six périodes
 connues et appelle l'API de statut par le cœur. Le credential reste dans le cœur ;
 le module ne reçoit ni Bearer ni URL de requête arbitraire. Chaque endpoint reste
 responsable de son autorisation, même si le code du module a déjà été téléchargé.
+Chart.js chargé par Tampermonkey peut vivre dans un contexte différent du
+module ES téléchargé. Depuis `wai-stats` 0.1.1, le module dessine lui-même ses
+trois graphiques en SVG lorsque Chart.js n'est pas visible. Cette correction
+ne demande pas de nouvelle version du userscript.
 
 Le contrat hôte du module admin reste 2. Celui de la vue statistiques est 3 ;
 son identifiant, sa version et son empreinte sont immuables pour une release.
