@@ -1,0 +1,93 @@
+name: Deploy WAI staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wai-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: wai-candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Build and test WAI
+        working-directory: wai
+        env:
+          WAI_STAGING_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          npm ci
+          npm run build
+          npm run check
+          npm test
+          npm run build:staging
+          npm run check:staging
+
+      - name: Validate staging Compose
+        env:
+          WAI_STAGING_API_IMAGE: wai-staging-api:${{ github.sha }}
+        run: docker compose -f ops/wai/compose.staging.yaml config --quiet
+
+      - name: Smoke test isolated staging stack
+        env:
+          WAI_STAGING_API_IMAGE: wai-staging-api:${{ github.sha }}
+          WAI_STAGING_SECRETS_DIR: ${{ runner.temp }}/wai-staging-secrets
+        run: |
+          docker network create wai-edge
+          WAI_SECRETS_DIR="$WAI_STAGING_SECRETS_DIR" bash ops/wai/initialize-secrets.sh
+          docker compose -f ops/wai/compose.staging.yaml up -d --build api
+          for attempt in $(seq 1 60); do
+            container=$(docker compose -f ops/wai/compose.staging.yaml ps -q api)
+            if [ -n "$container" ] && [ "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container")" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f ops/wai/compose.staging.yaml logs api postgres migrate
+          exit 1
+
+      - name: Prepare pinned SSH identity
+        env:
+          WAI_VPS_SSH_PRIVATE_KEY: ${{ secrets.WAI_VPS_SSH_PRIVATE_KEY }}
+          WAI_VPS_KNOWN_HOSTS: ${{ secrets.WAI_VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$WAI_VPS_SSH_PRIVATE_KEY"
+          test -n "$WAI_VPS_KNOWN_HOSTS"
+          install -d -m 0700 "$RUNNER_TEMP/wai-ssh"
+          printf '%s\n' "$WAI_VPS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/wai-ssh/id_ed25519"
+          printf '%s\n' "$WAI_VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/wai-ssh/known_hosts"
+          chmod 0600 "$RUNNER_TEMP/wai-ssh/id_ed25519" "$RUNNER_TEMP/wai-ssh/known_hosts"
+
+      - name: Archive exact source revision
+        run: git archive --format=tar --output="$RUNNER_TEMP/wai-staging-$GITHUB_SHA.tar" "$GITHUB_SHA"
+
+      - name: Publish staging release
+        env:
+          WAI_RELEASE_SHA: ${{ github.sha }}
+          WAI_STAGING_BUILD_NUMBER: ${{ github.run_number }}
+          WAI_RELEASE_ARCHIVE: ${{ runner.temp }}/wai-staging-${{ github.sha }}.tar
+          WAI_STAGING_USER_SCRIPT: ${{ github.workspace }}/wai/dist/staging/waar-wai-collector.user.js
+          WAI_STAGING_META_SCRIPT: ${{ github.workspace }}/wai/dist/staging/waar-wai-collector.meta.js
+          WAI_VPS_HOST: ${{ secrets.WAI_VPS_HOST }}
+          WAI_VPS_USER: ${{ secrets.WAI_VPS_USER }}
+          WAI_SSH_KEY_FILE: ${{ runner.temp }}/wai-ssh/id_ed25519
+          WAI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/wai-ssh/known_hosts
+        run: bash ops/wai/publish-staging-release.sh
+
+      - name: Verify public staging endpoints
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 https://staging.waar-tools.fr/ready
+          curl --fail --silent --show-error -o "$RUNNER_TEMP/staging.meta.js" https://staging.waar-tools.fr/wai/waar-wai-collector.meta.js
+          curl --fail --silent --show-error -o "$RUNNER_TEMP/staging.user.js" https://staging.waar-tools.fr/wai/waar-wai-collector.user.js
+          grep -Fq '@connect      staging.waar-tools.fr' "$RUNNER_TEMP/staging.meta.js"
+          grep -Fq 'https://staging.waar-tools.fr/v1/' "$RUNNER_TEMP/staging.user.js"
