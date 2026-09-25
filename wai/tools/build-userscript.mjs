@@ -9,6 +9,7 @@ const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').trimEnd();
 const metadataSource = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
 const stagingTransform = content => content
+  .replace(/(const CLIENT_VERSION = ')([^']+)(';)/, (_, prefix, version, suffix) => `${prefix}${version}.${buildNumber}${suffix}`)
   .replaceAll('https://api.waar-tools.fr', 'https://staging.waar-tools.fr')
   .replaceAll('https://static.waar-tools.fr', 'https://staging.waar-tools.fr')
   .replaceAll('waar-alliance-intel:', 'waar-alliance-intel-staging:')

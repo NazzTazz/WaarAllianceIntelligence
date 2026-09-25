@@ -151,6 +151,18 @@ test('a contextual estimate has no navigation link and requires a report target'
   } finally { env.close(); }
 });
 
+test('a missing contextual estimate gives an update instruction', async () => {
+  const env = harness();
+  try {
+    const panel = env.window.document.createElement('aside');
+    panel.id = 'wai-panel';
+    panel.innerHTML = '<section class="wai-estimate-slot" hidden></section>';
+    env.window.document.body.append(panel);
+    await env.hooks.openRemoteView('wai-estimate', 42);
+    assert.match(panel.querySelector('[role="alert"]').textContent, /Mettez à jour le userscript WAI staging/);
+  } finally { env.close(); }
+});
+
 test('a stale catalog response cannot remove a newer authorized menu', async () => {
   const env = harness();
   try {

@@ -174,7 +174,9 @@
       const token = await credentialToken();
       if (!current()) return;
       const descriptor = (await requestViewDescriptors(token, signal)).find(item => item.id === moduleId);
-      if (!descriptor) throw new Error('Module non autorisé ou indisponible');
+      if (!descriptor) throw new Error(moduleId === 'wai-estimate'
+        ? 'Calcul indisponible. Mettez à jour le userscript WAI staging dans Tampermonkey, puis rechargez Waar.'
+        : 'Module non autorisé ou indisponible');
       if (!current()) return;
       const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
       if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
