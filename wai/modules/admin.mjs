@@ -1,5 +1,5 @@
 const module = Object.freeze({
-  id: 'wai-admin', version: '0.6.0', hostContractVersion: 2,
+  id: 'wai-admin', version: '0.6.1', hostContractVersion: 2,
   async mount(host) {
     if (host.contractVersion !== 2 || !(host.root instanceof HTMLElement)
       || !(host.signal instanceof AbortSignal) || typeof host.getProof !== 'function'
@@ -62,7 +62,7 @@ const module = Object.freeze({
       .wai-admin-chart-error-area{fill:#c33b4b;fill-opacity:.16;stroke:none;pointer-events:none}
       .wai-admin-content{max-height:none;overflow:visible}
       .wai-admin-dashboard{min-width:0}
-      .wai-admin-chart-detail-copy h3{font-size:.9rem}
+      .wai-admin-chart-detail-copy h3{font-size:.9rem;text-align:left}
       .wai-admin-chart-detail-copy p{font-size:.69rem}
       .wai-admin-daily-table{width:100%;font-size:.73rem}
       .wai-admin-daily-table td,.wai-admin-daily-table th{padding:.35rem .45rem;border-bottom:1px solid var(--border-color)}
