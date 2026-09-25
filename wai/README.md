@@ -6,8 +6,8 @@ Son schéma, son runner et sa pile locale sont documentés dans
 
 WAI est un userscript Tampermonkey communautaire qui collecte les renseignements
 visibles dans Waar, les mutualise dans le périmètre autorisé de l'alliance et
-enrichit le Journal, les profils joueur et la page « Attaquer » avec une action
-d'estimation de l'armée adverse.
+enrichit les rapports d'espionnage et de combat du Journal avec une action
+contextuelle d'estimation de l'armée adverse.
 
 Il n'automatise aucune attaque, aucun espionnage et aucune écriture dans Waar.
 
@@ -87,14 +87,13 @@ pertes des combats accessibles ; sans preuve exploitable, elle reste inconnue.
 Les rapports et cibles reçoivent des éléments intégrés au style de Waar :
 
 - prise en compte confirmée par l'ingest ;
-- icône cible « Calculer l'armée » sur les rapports d'espionnage et de combat, les
-  profils joueur et la page « Attaquer ».
+- icône cible « Calculer l'armée » sur les rapports d'espionnage et de combat du Journal.
 
 Cette action ouvre un bloc « Calcul d’armée » dans la barre latérale WAI sans
 masquer le Journal. L'estimation est calculée seulement au clic ; le Journal n'envoie pas
 de requête par rapport affiché. La vue affiche les quatre quantités inférées,
 leurs bornes indicatives à 95 %, les dates d'observation de l'espionnage et des
-combats, puis un lien nu vers
+combats dans une section repliée par défaut, puis un lien nu vers
 `sim.waar-tools.fr`. Le joueur reporte les quantités à la main s'il souhaite
 simuler un combat. Aucun lien WAI ne préremplit le simulateur. Voir
 [`ARMY-ESTIMATE.md`](ARMY-ESTIMATE.md) pour le contrat et l'ordre de publication.

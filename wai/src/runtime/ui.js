@@ -89,17 +89,6 @@
   }
 
 
-  function attackRowTarget(row) {
-    const attackLink = row.querySelector('a[href*="/attaquer/"]');
-    const targetId = number((attackLink?.getAttribute('href') || '').match(/\/attaquer\/(\d+)(?:[/?#]|$)/)?.[1]);
-    const profileLink = targetId ? row.querySelector(`a[href*="/profil/${targetId}"]`) : null;
-    return {
-      attackLink,
-      targetId,
-      targetName: norm(profileLink?.textContent)
-    };
-  }
-
   function combatCardTarget(card) {
     if (!sourcePlayer) return null;
     const data = parseCombat(card, sourcePlayer)?.data;
@@ -114,19 +103,6 @@
       targetName: attackerId === sourceId ? data.defenseur : data.attaquant
     };
   }
-
-  function profileEstimateTarget() {
-    const targetId = profileId(location.pathname);
-    if (!targetId || !sourcePlayer || Number(targetId) === Number(sourcePlayer.id)) return null;
-    const profileLink = document.querySelector(`a[href*="/profil/${targetId}"]`);
-    const heading = document.querySelector('#contenu_connecte h1, #contenu_connecte h2, main h1, main h2, .cadre_waar h1, .cadre_waar h2');
-    const headingName = norm(heading?.textContent).replace(/^profil(?:\s+de)?\s*/i, '');
-    const targetName = norm(profileLink?.textContent) || headingName || `Joueur ${targetId}`;
-    const attackLink = document.querySelector(`a[href*="/attaquer/${targetId}"]`);
-    const container = attackLink?.parentElement || heading;
-    return container ? { targetId, targetName, container } : null;
-  }
-
 
   function estimateAction(container, className, targetId) {
     if (!container || !Number.isSafeInteger(targetId) || targetId <= 0) return;
@@ -158,25 +134,11 @@
     }
   }
 
-  async function decorateAttackPage() {
-    for (const row of document.querySelectorAll('tr')) {
-      const { attackLink, targetId } = attackRowTarget(row);
-      if (attackLink && targetId && targetId !== sourcePlayer?.id) {
-        estimateAction(attackLink.parentElement || row, 'wai-attack-estimate-action', targetId);
-      }
-    }
-  }
-
   async function decorateCombatCards() {
     for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
       const target = combatCardTarget(card);
       if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
     }
-  }
-
-  async function decorateProfilePage() {
-    const target = profileEstimateTarget();
-    if (target) estimateAction(target.container, 'wai-profile-estimate-action', target.targetId);
   }
 
   function scheduleDecoration() {
@@ -188,9 +150,7 @@
       await installWaiPanel();
       await decorateReportAcks();
       await decorateSpyCards(false);
-      await decorateAttackPage();
       await decorateCombatCards();
-      await decorateProfilePage();
       renderArmyComposition();
     }, 120);
   }

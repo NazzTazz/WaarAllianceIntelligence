@@ -52,7 +52,7 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
       });
       assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===ESTIMATE_MODULE_ID),{
         id:ESTIMATE_MODULE_ID,version:ESTIMATE_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
-        sha256:ESTIMATE_MODULE_SHA256,role:"player",surface:"menu",label:"Estimer l'armée adverse"
+        sha256:ESTIMATE_MODULE_SHA256,role:"player",surface:"contextual",label:"Calcul d'armée adverse"
       });
       const estimate=await app.inject({method:"GET",url:`/v1/modules/${ESTIMATE_MODULE_ID}/${ESTIMATE_MODULE_VERSION}/code`,headers});
       assert.equal(estimate.statusCode,200);

@@ -1042,17 +1042,6 @@
   }
 
 
-  function attackRowTarget(row) {
-    const attackLink = row.querySelector('a[href*="/attaquer/"]');
-    const targetId = number((attackLink?.getAttribute('href') || '').match(/\/attaquer\/(\d+)(?:[/?#]|$)/)?.[1]);
-    const profileLink = targetId ? row.querySelector(`a[href*="/profil/${targetId}"]`) : null;
-    return {
-      attackLink,
-      targetId,
-      targetName: norm(profileLink?.textContent)
-    };
-  }
-
   function combatCardTarget(card) {
     if (!sourcePlayer) return null;
     const data = parseCombat(card, sourcePlayer)?.data;
@@ -1067,19 +1056,6 @@
       targetName: attackerId === sourceId ? data.defenseur : data.attaquant
     };
   }
-
-  function profileEstimateTarget() {
-    const targetId = profileId(location.pathname);
-    if (!targetId || !sourcePlayer || Number(targetId) === Number(sourcePlayer.id)) return null;
-    const profileLink = document.querySelector(`a[href*="/profil/${targetId}"]`);
-    const heading = document.querySelector('#contenu_connecte h1, #contenu_connecte h2, main h1, main h2, .cadre_waar h1, .cadre_waar h2');
-    const headingName = norm(heading?.textContent).replace(/^profil(?:\s+de)?\s*/i, '');
-    const targetName = norm(profileLink?.textContent) || headingName || `Joueur ${targetId}`;
-    const attackLink = document.querySelector(`a[href*="/attaquer/${targetId}"]`);
-    const container = attackLink?.parentElement || heading;
-    return container ? { targetId, targetName, container } : null;
-  }
-
 
   function estimateAction(container, className, targetId) {
     if (!container || !Number.isSafeInteger(targetId) || targetId <= 0) return;
@@ -1111,25 +1087,11 @@
     }
   }
 
-  async function decorateAttackPage() {
-    for (const row of document.querySelectorAll('tr')) {
-      const { attackLink, targetId } = attackRowTarget(row);
-      if (attackLink && targetId && targetId !== sourcePlayer?.id) {
-        estimateAction(attackLink.parentElement || row, 'wai-attack-estimate-action', targetId);
-      }
-    }
-  }
-
   async function decorateCombatCards() {
     for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
       const target = combatCardTarget(card);
       if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
     }
-  }
-
-  async function decorateProfilePage() {
-    const target = profileEstimateTarget();
-    if (target) estimateAction(target.container, 'wai-profile-estimate-action', target.targetId);
   }
 
   function scheduleDecoration() {
@@ -1141,9 +1103,7 @@
       await installWaiPanel();
       await decorateReportAcks();
       await decorateSpyCards(false);
-      await decorateAttackPage();
       await decorateCombatCards();
-      await decorateProfilePage();
       renderArmyComposition();
     }, 120);
   }
@@ -1785,15 +1745,12 @@
       .wai-report-status .wai-army-estimate-action { margin-left:0; }
       .wai-report-status .wai-army-estimate-action i { cursor:pointer; opacity:1; }
       .wai-estimate-slot { margin-top:.65rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
-      .wai-estimate-slot[hidden],.wai-estimate-form[hidden] { display:none; }
+      .wai-estimate-slot[hidden] { display:none; }
       .wai-estimate { max-height:min(66vh,620px); overflow:auto; }
       .wai-estimate-header { display:flex; align-items:center; gap:.35rem; color:var(--text); font-size:.82rem; }
       .wai-estimate-header > i { color:var(--principale); }
       .wai-estimate-close { margin-left:auto; padding:.15rem .3rem; border:0; background:transparent; color:var(--text-muted); cursor:pointer; }
       .wai-estimate-close:hover { color:var(--text); }
-      .wai-estimate-form { display:grid; gap:.35rem; margin:.55rem 0; }
-      .wai-estimate-form label { display:grid; gap:.2rem; font-size:.7rem; }
-      .wai-estimate-form input { width:100%; min-width:0; padding:.25rem .4rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); }
       .wai-estimate-target { margin:.5rem 0; font-weight:700; overflow-wrap:anywhere; }
       .wai-estimate-units { display:grid; gap:.2rem; }
       .wai-estimate-unit { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:.35rem; align-items:center; padding:.3rem .35rem; border-radius:var(--radius-sm); background:var(--surface-muted); }
@@ -1808,8 +1765,7 @@
       .wai-estimate-evidence summary { cursor:pointer; color:var(--text); font-weight:600; }
       .wai-estimate-evidence p { margin:.4rem 0; }
       .wai-estimate-evidence ul { margin:.25rem 0; padding-left:1.15rem; }
-      .wai-estimate-footer { display:flex; justify-content:space-between; align-items:center; gap:.4rem; margin-top:.5rem; }
-      .wai-estimate-change { border:0; padding:.2rem 0; background:transparent; color:var(--text-muted); font-size:.68rem; cursor:pointer; }
+      .wai-estimate-footer { display:flex; align-items:center; gap:.4rem; margin-top:.5rem; }
       .wai-estimate-simulator { display:inline-flex; align-items:center; gap:.3rem; padding:.35rem .5rem; border-radius:var(--radius-sm); background:var(--principale); color:white!important; font-weight:700; text-decoration:none; }
       .wai-estimate-simulator:hover { filter:brightness(1.1); text-decoration:none; }
       .wai-estimate-loading,.wai-estimate-empty { margin:.55rem 0; }
@@ -1968,7 +1924,7 @@
           document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         },
         decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
-          void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },
+          void decorateCombatCards(true); },
         onError: async error => {
           if (await needsAutomaticActivation(error)) await startAutomaticActivation();
           else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
@@ -2218,7 +2174,7 @@
     window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); closeStatsView(); }, { once: true });
   }
 
-  // Discovery advertises first-party menu modules; executable code stays lazy.
+  // Discovery advertises first-party views; executable code stays lazy.
   let statsViewController = null;
   let statsViewCleanup = null;
   let statsViewDescriptor = null;
@@ -2266,7 +2222,7 @@
       || new Set(discovery.modules.map(item => item?.id)).size !== discovery.modules.length) {
       throw new Error('Catalogue de modules incompatible');
     }
-    const views = discovery.modules.filter(item => item?.surface === 'menu');
+    const views = discovery.modules.filter(item => ['menu', 'contextual'].includes(item?.surface));
     for (const descriptor of views) {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor.id ?? '')
         || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
@@ -2289,7 +2245,7 @@
     const menu = document.querySelector('#menu_principal');
     if (!menu) return;
     menu.querySelectorAll('.wai-dynamic-nav-item').forEach(item => item.remove());
-    for (const descriptor of descriptors) {
+    for (const descriptor of descriptors.filter(item => item.surface === 'menu')) {
       if (descriptor.id === 'wai-stats') continue; // The original Stats entry also opens from panel charts.
       const item = document.createElement('li');
       item.className = 'nav-item dropdown wai-dynamic-nav-item';
@@ -2343,6 +2299,7 @@
   }
 
   async function openRemoteView(moduleId, targetId = null) {
+    if (moduleId === 'wai-estimate' && (!Number.isSafeInteger(targetId) || targetId <= 0)) return;
     const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
     if (existing?.dataset.waiModule === moduleId && !targetId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
@@ -2364,7 +2321,7 @@
     root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
     if (targetId) root.dataset.waiTargetId = String(targetId);
-    root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
+    root.setAttribute('aria-label', inPanel ? 'Calcul d’armée adverse' : link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
     if (inPanel) {
       const panel = estimateSlot.closest('#wai-panel');
@@ -2534,8 +2491,6 @@
     renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);
-    await decorateAttackPage(true);
     await decorateCombatCards(true);
-    await decorateProfilePage(true);
   }, POLL_MS);
 })();

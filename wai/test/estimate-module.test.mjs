@@ -35,7 +35,10 @@ test('estimate view exposes only inferred quantities and an unfilled external si
     assert.match(root.textContent, /Chevaliers.*40/s);
     assert.equal(root.querySelector('.wai-estimate-unit-icon img')?.getAttribute('src'), '/img/soldat.png');
     assert.equal(root.querySelectorAll('.wai-estimate-unit-icon img').length, 4);
-    assert.equal(root.querySelector('.wai-estimate-form').hidden, true);
+    assert.equal(root.querySelector('.wai-estimate-form'), null);
+    assert.equal(root.querySelector('.wai-estimate-change'), null);
+    assert.equal(root.querySelector('.wai-estimate-evidence').open, false);
+    assert.equal(root.querySelector('.wai-estimate-evidence summary').textContent, 'Sources et observation');
     assert.equal(root.querySelector('.wai-estimate-header strong')?.textContent, 'Calcul d’armée');
     assert.match(root.textContent, /indicatif à 95 %/);
     assert.match(root.textContent, /5\s*–\s*16/);

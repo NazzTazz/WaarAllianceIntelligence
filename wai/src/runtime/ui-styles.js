@@ -81,15 +81,12 @@
       .wai-report-status .wai-army-estimate-action { margin-left:0; }
       .wai-report-status .wai-army-estimate-action i { cursor:pointer; opacity:1; }
       .wai-estimate-slot { margin-top:.65rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
-      .wai-estimate-slot[hidden],.wai-estimate-form[hidden] { display:none; }
+      .wai-estimate-slot[hidden] { display:none; }
       .wai-estimate { max-height:min(66vh,620px); overflow:auto; }
       .wai-estimate-header { display:flex; align-items:center; gap:.35rem; color:var(--text); font-size:.82rem; }
       .wai-estimate-header > i { color:var(--principale); }
       .wai-estimate-close { margin-left:auto; padding:.15rem .3rem; border:0; background:transparent; color:var(--text-muted); cursor:pointer; }
       .wai-estimate-close:hover { color:var(--text); }
-      .wai-estimate-form { display:grid; gap:.35rem; margin:.55rem 0; }
-      .wai-estimate-form label { display:grid; gap:.2rem; font-size:.7rem; }
-      .wai-estimate-form input { width:100%; min-width:0; padding:.25rem .4rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); }
       .wai-estimate-target { margin:.5rem 0; font-weight:700; overflow-wrap:anywhere; }
       .wai-estimate-units { display:grid; gap:.2rem; }
       .wai-estimate-unit { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:.35rem; align-items:center; padding:.3rem .35rem; border-radius:var(--radius-sm); background:var(--surface-muted); }
@@ -104,8 +101,7 @@
       .wai-estimate-evidence summary { cursor:pointer; color:var(--text); font-weight:600; }
       .wai-estimate-evidence p { margin:.4rem 0; }
       .wai-estimate-evidence ul { margin:.25rem 0; padding-left:1.15rem; }
-      .wai-estimate-footer { display:flex; justify-content:space-between; align-items:center; gap:.4rem; margin-top:.5rem; }
-      .wai-estimate-change { border:0; padding:.2rem 0; background:transparent; color:var(--text-muted); font-size:.68rem; cursor:pointer; }
+      .wai-estimate-footer { display:flex; align-items:center; gap:.4rem; margin-top:.5rem; }
       .wai-estimate-simulator { display:inline-flex; align-items:center; gap:.3rem; padding:.35rem .5rem; border-radius:var(--radius-sm); background:var(--principale); color:white!important; font-weight:700; text-decoration:none; }
       .wai-estimate-simulator:hover { filter:brightness(1.1); text-decoration:none; }
       .wai-estimate-loading,.wai-estimate-empty { margin:.55rem 0; }

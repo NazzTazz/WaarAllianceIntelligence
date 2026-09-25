@@ -31,8 +31,8 @@ function respondToModuleRequest(options, { stats = false } = {}) {
     const modules = current ? [
       ...(stats ? [{ id: 'wai-stats', version: '0.1.0', host_contract_version: 3,
         sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
-      { id: 'wai-estimate', version: '0.1.1', host_contract_version: 3,
-        sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'menu', label: "Estimer l'armée adverse" },
+      { id: 'wai-estimate', version: '0.1.2', host_contract_version: 3,
+        sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'contextual', label: "Calcul d'armée adverse" },
       { id: 'wai-collector', version: '0.1.0', host_contract_version: 4,
         sha256: createHash('sha256').update(collectorSource).digest('hex'), role: 'collector', surface: 'background' }
     ] : [];
@@ -43,7 +43,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
   }
   const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
     : stats && path === '/v1/modules/wai-stats/0.1.0/code' ? statsSource
-      : path === '/v1/modules/wai-estimate/0.1.1/code' ? estimateSource : null;
+      : path === '/v1/modules/wai-estimate/0.1.2/code' ? estimateSource : null;
   if (!source) return false;
   queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
     responseText: source, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
@@ -396,6 +396,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
     && button.getAttribute('aria-label') === 'Calculer l’armée adverse'));
   assert.ok(estimateButtons.every(button => button.closest('.wai-report-status')));
   assert.ok(window.document.querySelectorAll('.wai-combat-estimate-action').length > 0);
+  assert.equal(window.document.querySelector('[data-wai-module-id="wai-estimate"]'), null);
   assert.equal(window.document.querySelectorAll('[href*="sim.waar-tools.fr?"]').length, 0);
   assert.equal(estimatePayloads.length, 0, 'ouvrir le Journal ne calcule aucune armée');
   assert.equal(window.document.querySelectorAll('.wai-injected-report').length, 0);
@@ -413,6 +414,9 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Soldats.*2[\s\u202f]*759/s);
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /2[\s\u202f]*600\s*–\s*2[\s\u202f]*900/);
   assert.equal(window.document.querySelector('#wai-estimate-view')?.closest('#wai-panel'), panel);
+  assert.equal(window.document.querySelector('.wai-estimate-form'), null);
+  assert.equal(window.document.querySelector('.wai-estimate-change'), null);
+  assert.equal(window.document.querySelector('.wai-estimate-evidence').open, false);
   assert.equal(window.document.querySelector('#wai-stats-view'), null);
   assert.equal(spy.hidden, false);
   window.document.querySelector('.wai-estimate-evidence summary').click();
@@ -543,7 +547,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   dom.window.close();
 });
 
-test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend après une erreur réseau', async () => {
+test('parcourt la pagination AJAX et reprend après une erreur réseau sans cible hors Journal', async () => {
   const attackHtml = `${idOnlyAccountMenu}<table><tbody><tr id="target-row">
     <td><a href="/profil/910001">Cible Fixture</a></td>
     <td><a href="/attaquer/910001">Attaquer</a></td>
@@ -635,15 +639,10 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   };
 
   window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
-  await waitFor(() => window.document.querySelector('.wai-attack-estimate-action'));
+  await waitFor(() => plusRequests >= 1);
   assert.ok(plusRequests >= 1);
-  const row = window.document.querySelector('#target-row');
-  assert.ok(row.querySelector('.wai-attack-estimate-action .fa-crosshairs'));
-  assert.ok(window.document.querySelector('#unknown-target-row .wai-attack-estimate-action .fa-crosshairs'));
-  await waitFor(() => row.querySelector('.wai-profile-estimate-action'));
   await poll();
-  assert.equal(window.document.querySelectorAll('.wai-attack-estimate-action').length, 2);
-  assert.equal(row.querySelectorAll('.wai-profile-estimate-action').length, 1);
+  assert.equal(window.document.querySelectorAll('.wai-attack-estimate-action,.wai-profile-estimate-action').length, 0);
   assert.equal(window.document.querySelectorAll('[href*="sim.waar-tools.fr?"]').length, 0);
   assert.deepEqual(statusSourcePlayer, { id: 900001, name: null });
   assert.equal(window.document.querySelector('.wai-player-name').textContent, 'Joueur Fixture');

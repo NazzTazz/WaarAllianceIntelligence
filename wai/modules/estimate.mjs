@@ -1,8 +1,9 @@
 const module = {
-  id: 'wai-estimate', version: '0.1.1', hostContractVersion: 3,
+  id: 'wai-estimate', version: '0.1.2', hostContractVersion: 3,
   async mount(host) {
     if (host?.contractVersion !== 3 || !host.root || !host.signal
-      || typeof host.request !== 'function' || !Number.isSafeInteger(host.playerId)) {
+      || typeof host.request !== 'function' || !Number.isSafeInteger(host.playerId)
+      || !Number.isSafeInteger(host.targetId) || host.targetId <= 0 || host.targetId === host.playerId) {
       throw new Error('Hôte estimation incompatible');
     }
     const { root, signal } = host;
@@ -36,16 +37,8 @@ const module = {
     close.setAttribute('aria-label', close.title); close.append(icon('fas fa-times'));
     close.onclick = () => host.close();
     header.append(icon('fas fa-crosshairs'), el('strong', '', 'Calcul d’armée'), close);
-    const form = el('form', 'wai-estimate-form');
-    const label = el('label', '', 'Joueur adverse');
-    const input = el('input'); input.type = 'number'; input.min = '1'; input.step = '1'; input.required = true;
-    input.value = Number.isSafeInteger(host.targetId) ? String(host.targetId) : '';
-    label.append(input);
-    const submit = el('button', 'btn btn-sm btn-primary', 'Calculer'); submit.type = 'submit';
-    form.append(label, submit);
-    form.hidden = Number.isSafeInteger(host.targetId) && host.targetId > 0;
     const output = el('div', 'wai-estimate-result'); output.setAttribute('aria-live', 'polite');
-    shell.append(header, form, output); root.replaceChildren(shell);
+    shell.append(header, output); root.replaceChildren(shell);
     let generation = 0;
     const formatNumber = value => new Intl.NumberFormat('fr-FR').format(Number(value) || 0);
     const formatDate = value => {
@@ -64,7 +57,6 @@ const module = {
     const render = result => {
       output.replaceChildren();
       if (!result.estimate) {
-        form.hidden = false;
         output.append(el('p', 'wai-estimate-empty', result.reason || 'Armée inconnue : preuves insuffisantes.'));
         return;
       }
@@ -84,8 +76,7 @@ const module = {
         });
       const confidence = el('p', 'wai-estimate-confidence', `Confiance ${result.estimate.confidence || 'non déterminée'} · ${result.estimate.evidence?.combats || 0} combats exploités`);
       const evidence = el('details', 'wai-estimate-evidence');
-      evidence.open = true;
-      evidence.append(el('summary', '', 'Sources et limites'));
+      evidence.append(el('summary', '', 'Sources et observation'));
       evidence.append(el('p', '', `Population : espionnage n°${result.source_spy_report_id}, observé le ${formatDate(result.estimate.evidence?.spy_observed_at)}.`));
       const combats = result.estimate.evidence?.combats_detail || [];
       if (combats.length) {
@@ -95,35 +86,24 @@ const module = {
       }
       evidence.append(el('p', '', 'L’intervalle indicatif à 95 % repose sur les pertes observées et suppose la population espionnée exacte. Il ne couvre pas les biais des combats.'));
       const footer = el('div', 'wai-estimate-footer');
-      const change = el('button', 'wai-estimate-change', 'Autre cible');
-      change.type = 'button'; change.onclick = () => { form.hidden = false; input.focus(); };
-      footer.append(change, simulatorLink());
+      footer.append(simulatorLink());
       output.append(target, units, confidence, evidence, footer);
     };
-    const calculate = async targetId => {
+    const calculate = async () => {
       const current = ++generation;
-      submit.disabled = true; output.replaceChildren(el('p', 'wai-estimate-loading', 'Calcul de l’armée…'));
+      output.replaceChildren(el('p', 'wai-estimate-loading', 'Calcul de l’armée…'));
       try {
         const result = await host.request('calculate', {
-          method: 'POST', body: { source_player_id: host.playerId, target_id: targetId }
+          method: 'POST', body: { source_player_id: host.playerId, target_id: host.targetId }
         });
-        if (!signal.aborted && current === generation) { form.hidden = true; render(result); }
+        if (!signal.aborted && current === generation) render(result);
       } catch (error) {
         if (!signal.aborted && current === generation) {
-          form.hidden = false;
           output.replaceChildren(el('p', 'wai-estimate-empty', error?.message || 'Estimation indisponible'));
         }
-      } finally {
-        if (!signal.aborted && current === generation) submit.disabled = false;
       }
     };
-    form.onsubmit = event => {
-      event.preventDefault();
-      const targetId = Number(input.value);
-      if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === host.playerId) return;
-      void calculate(targetId);
-    };
-    if (Number.isSafeInteger(host.targetId) && host.targetId > 0) void calculate(host.targetId);
+    void calculate();
     return () => { generation++; root.replaceChildren(); };
   }
 };

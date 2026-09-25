@@ -78,7 +78,5 @@
     renderArmyComposition();
     await decorateReportAcks();
     await decorateSpyCards(true);
-    await decorateAttackPage(true);
     await decorateCombatCards(true);
-    await decorateProfilePage(true);
   }, POLL_MS);

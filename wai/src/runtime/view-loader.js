@@ -1,4 +1,4 @@
-  // Discovery advertises first-party menu modules; executable code stays lazy.
+  // Discovery advertises first-party views; executable code stays lazy.
   let statsViewController = null;
   let statsViewCleanup = null;
   let statsViewDescriptor = null;
@@ -46,7 +46,7 @@
       || new Set(discovery.modules.map(item => item?.id)).size !== discovery.modules.length) {
       throw new Error('Catalogue de modules incompatible');
     }
-    const views = discovery.modules.filter(item => item?.surface === 'menu');
+    const views = discovery.modules.filter(item => ['menu', 'contextual'].includes(item?.surface));
     for (const descriptor of views) {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(descriptor.id ?? '')
         || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/.test(descriptor.version ?? '')
@@ -69,7 +69,7 @@
     const menu = document.querySelector('#menu_principal');
     if (!menu) return;
     menu.querySelectorAll('.wai-dynamic-nav-item').forEach(item => item.remove());
-    for (const descriptor of descriptors) {
+    for (const descriptor of descriptors.filter(item => item.surface === 'menu')) {
       if (descriptor.id === 'wai-stats') continue; // The original Stats entry also opens from panel charts.
       const item = document.createElement('li');
       item.className = 'nav-item dropdown wai-dynamic-nav-item';
@@ -123,6 +123,7 @@
   }
 
   async function openRemoteView(moduleId, targetId = null) {
+    if (moduleId === 'wai-estimate' && (!Number.isSafeInteger(targetId) || targetId <= 0)) return;
     const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
     if (existing?.dataset.waiModule === moduleId && !targetId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
@@ -144,7 +145,7 @@
     root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
     if (targetId) root.dataset.waiTargetId = String(targetId);
-    root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
+    root.setAttribute('aria-label', inPanel ? 'Calcul d’armée adverse' : link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
     if (inPanel) {
       const panel = estimateSlot.closest('#wai-panel');

@@ -89,7 +89,7 @@
           document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         },
         decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
-          void decorateAttackPage(true); void decorateCombatCards(true); void decorateProfilePage(true); },
+          void decorateCombatCards(true); },
         onError: async error => {
           if (await needsAutomaticActivation(error)) await startAutomaticActivation();
           else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);

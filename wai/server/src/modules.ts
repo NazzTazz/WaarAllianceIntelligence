@@ -13,7 +13,7 @@ export const STATS_MODULE_ID = "wai-stats";
 export const STATS_MODULE_VERSION = "0.1.0";
 export const STATS_HOST_CONTRACT_VERSION = 3;
 export const ESTIMATE_MODULE_ID = "wai-estimate";
-export const ESTIMATE_MODULE_VERSION = "0.1.1";
+export const ESTIMATE_MODULE_VERSION = "0.1.2";
 export const COLLECTOR_MODULE_ID = "wai-collector";
 export const COLLECTOR_MODULE_VERSION = "0.1.0";
 export const COLLECTOR_HOST_CONTRACT_VERSION = 4;
@@ -82,8 +82,8 @@ export function registerModuleDiscoveryRoute(
         host_contract_version: STATS_HOST_CONTRACT_VERSION,
         sha256: ESTIMATE_MODULE_SHA256,
         role: "player",
-        surface: "menu",
-        label: "Estimer l'armée adverse"
+        surface: "contextual",
+        label: "Calcul d'armée adverse"
       }] : [])]
     };
   });
