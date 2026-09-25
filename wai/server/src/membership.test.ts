@@ -229,7 +229,7 @@ test("verified membership synchronizes installations, isolates lots and survives
       accountFrom: () => ({ id: clientPlayer }),
       sourcePlayer: { id: clientPlayer }, sourceAlliance: { id: 910100 },
       sourceArmy: null, lastSimulation: null, waiLastSuccessAt: null, waiStatus: null,
-      renderWaiPanel: () => {}, closeStatsView: () => {}, decorateReportAcks: async () => {},
+      renderWaiPanel: () => {}, closeStatsView: () => {}, clearContextualModules: () => {}, decorateReportAcks: async () => {},
       CREDENTIAL_KEY: "credential", STATE_KEY_PREFIX: "state", QUEUE_KEY_PREFIX: "queue", MAX_QUEUE: 4000,
       CLIENT_VERSION: "3.0.0-rc.25", REGISTER_API_URL: "https://api.waar-tools.fr/v1/register",
       storageKey: (prefix: string, id: number) => prefix + ":" + id,
