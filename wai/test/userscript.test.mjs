@@ -29,7 +29,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
   if (path === '/v1/modules') {
     const current = url.searchParams.get('schema') === '3';
     const modules = current ? [
-      ...(stats ? [{ id: 'wai-stats', version: '0.1.1', host_contract_version: 3,
+      ...(stats ? [{ id: 'wai-stats', version: '0.1.3', host_contract_version: 3,
         sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
       { id: 'wai-estimate', version: '0.2.0', host_contract_version: 3,
         sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'contextual', label: "Calcul d'armée adverse" },
@@ -42,7 +42,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
     return true;
   }
   const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
-    : stats && path === '/v1/modules/wai-stats/0.1.1/code' ? statsSource
+    : stats && path === '/v1/modules/wai-stats/0.1.3/code' ? statsSource
       : path === '/v1/modules/wai-estimate/0.2.0/code' ? estimateSource : null;
   if (!source) return false;
   queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
@@ -160,7 +160,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
-      if (new URL(options.url).pathname === '/v1/modules/wai-stats/0.1.1/code') {
+      if (new URL(options.url).pathname === '/v1/modules/wai-stats/0.1.3/code') {
         statsCodeRequests++;
       }
       if (respondToModuleRequest(options, { stats: true })) return;

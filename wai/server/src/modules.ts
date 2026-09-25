@@ -10,7 +10,7 @@ import { AppError } from "./errors.ts";
 export const MODULE_DISCOVERY_SCHEMA_VERSION = 2;
 export const MODULE_HOST_CONTRACT_VERSION = 2;
 export const STATS_MODULE_ID = "wai-stats";
-export const STATS_MODULE_VERSION = "0.1.1";
+export const STATS_MODULE_VERSION = "0.1.3";
 export const STATS_HOST_CONTRACT_VERSION = 3;
 export const ESTIMATE_MODULE_ID = "wai-estimate";
 export const ESTIMATE_MODULE_VERSION = "0.2.0";
@@ -18,7 +18,7 @@ export const COLLECTOR_MODULE_ID = "wai-collector";
 export const COLLECTOR_MODULE_VERSION = "0.1.0";
 export const COLLECTOR_HOST_CONTRACT_VERSION = 4;
 export const ADMIN_MODULE_ID = "wai-admin";
-export const ADMIN_MODULE_VERSION = "0.5.8";
+export const ADMIN_MODULE_VERSION = "0.6.1";
 // The source is packaged beside the API, never in the common userscript.
 const ADMIN_MODULE_SOURCE = readFileSync(new URL("../../modules/admin.mjs", import.meta.url), "utf8");
 export const ADMIN_MODULE_SHA256 = createHash("sha256").update(ADMIN_MODULE_SOURCE).digest("hex");
