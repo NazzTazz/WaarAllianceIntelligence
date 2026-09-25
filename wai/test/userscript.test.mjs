@@ -31,7 +31,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
     const modules = current ? [
       ...(stats ? [{ id: 'wai-stats', version: '0.1.0', host_contract_version: 3,
         sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
-      { id: 'wai-estimate', version: '0.1.2', host_contract_version: 3,
+      { id: 'wai-estimate', version: '0.2.0', host_contract_version: 3,
         sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'contextual', label: "Calcul d'armée adverse" },
       { id: 'wai-collector', version: '0.1.0', host_contract_version: 4,
         sha256: createHash('sha256').update(collectorSource).digest('hex'), role: 'collector', surface: 'background' }
@@ -43,7 +43,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
   }
   const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
     : stats && path === '/v1/modules/wai-stats/0.1.0/code' ? statsSource
-      : path === '/v1/modules/wai-estimate/0.1.2/code' ? estimateSource : null;
+      : path === '/v1/modules/wai-estimate/0.2.0/code' ? estimateSource : null;
   if (!source) return false;
   queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
     responseText: source, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
@@ -297,6 +297,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
 
   let panel = window.document.querySelector('#wai-panel');
   assert.ok(panel);
+  assert.ok(panel.querySelector('.wai-contextual-module'), 'contextual root missing at startup');
   const nativeJournalToast = window.document.createElement('div');
   nativeJournalToast.className = 'toast fade show';
   window.document.body.append(nativeJournalToast);
@@ -345,6 +346,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.ok(statsNav);
   assert.equal(statsNav.querySelector('span').textContent, 'Stats');
   assert.equal(statsCodeRequests, 0, 'detailed statistics are not downloaded at startup');
+  await waitFor(() => panel.querySelector('.wai-contextual-module'));
   panel.querySelector('.wai-chart-combats').click();
   await waitFor(() => chartConfigs.length === 3);
   assert.ok(window.document.querySelector('#wai-stats-view'));
@@ -368,6 +370,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   const destroyedBeforeClose = chartConfigs.length;
   window.document.querySelector('.wai-detail-close').click();
   assert.equal(window.document.querySelector('#wai-stats-view'), null);
+  assert.equal(panel.isConnected, true, 'panel was replaced');
   assert.equal(normalContent.hidden, false);
   assert.ok(nativeActive.classList.contains('active'));
   statsNav.click();
@@ -407,13 +410,14 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.equal(obsolete.dataset.waiObsolete, undefined);
   assert.equal(obsolete.querySelector('.toast-body').hidden, false);
 
+  assert.ok(window.document.querySelector('.wai-contextual-module'), panel.outerHTML);
   estimateButtons[0].click();
   await waitFor(() => window.document.querySelector('.wai-estimate-unit'));
   assert.equal(estimatePayloads.length, 1);
   assert.equal(estimatePayloads[0].source_player_id, 900001);
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Soldats.*2[\s\u202f]*759/s);
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /2[\s\u202f]*600\s*–\s*2[\s\u202f]*900/);
-  assert.equal(window.document.querySelector('#wai-estimate-view')?.closest('#wai-panel'), panel);
+  assert.equal(window.document.querySelector('.wai-contextual-module')?.closest('#wai-panel'), panel);
   assert.equal(window.document.querySelector('.wai-estimate-form'), null);
   assert.equal(window.document.querySelector('.wai-estimate-change'), null);
   assert.equal(window.document.querySelector('.wai-estimate-evidence').open, false);
@@ -425,7 +429,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.equal(simulator.search, '');
   assert.equal(window.document.querySelector('.wai-combat-card'), null);
   window.document.querySelector('.wai-estimate-close').click();
-  assert.equal(window.document.querySelector('#wai-estimate-view'), null);
+  assert.equal(window.document.querySelector('.wai-contextual-module')?.hidden, true);
 
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(spy.querySelectorAll('[data-wai-indicator="ingested"]').length, 1);
@@ -435,6 +439,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.ok(conflictCard);
   assert.equal(conflictCard.querySelector('.wai-ingested'), null);
   assert.ok([...window.document.querySelectorAll('.carte-jdb[waar-type="rc"]')].some(card => card.querySelector('.wai-ingested')));
+  window.dispatchEvent(new window.Event('pagehide'));
   dom.window.close();
 });
 
@@ -657,6 +662,7 @@ test('parcourt la pagination AJAX et reprend après une erreur réseau sans cibl
   await poll();
   assert.deepEqual(registrationKeys, ['id:900002', 'solo:900001']);
   assert.equal(navigationErrors.length, 0, 'alliance transition resumes without navigating or another MP');
+  window.dispatchEvent(new window.Event('pagehide'));
   dom.window.close();
 });
 

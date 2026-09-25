@@ -182,7 +182,7 @@ for (const status of [401, 403]) {
 
 test('refus : retrait des rapports, liens et détails avec restauration de la page native', async () => {
   const c = client();
-  const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><button class="wai-army-estimate-action">Calculer l’armée</button><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
+  const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><button data-wai-module-control>Contrôle module</button><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
   c.context.document = dom.window.document;
   const ui = fs.readFileSync(new URL('../src/runtime/view-loader.js', import.meta.url), 'utf8');
   vm.runInContext(ui.slice(0, ui.indexOf('  function statsDescriptor(')), c.context);
@@ -194,7 +194,7 @@ test('refus : retrait des rapports, liens et détails avec restauration de la pa
   const rejected = assert.rejects(reading);
   c.respond(request, 403);
   await rejected;
-  assert.equal(dom.window.document.querySelector('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, #wai-stats-view'), null);
+  assert.equal(dom.window.document.querySelector('.wai-injected-report, [data-wai-module-control], .wai-report-status, #wai-stats-view'), null);
   assert.equal(dom.window.document.querySelector('main').hidden, false);
   assert.equal(c.context.sourceArmy, null);
   dom.window.close();

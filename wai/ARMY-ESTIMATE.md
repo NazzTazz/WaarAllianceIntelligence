@@ -14,7 +14,9 @@ les biais propres aux combats. Elle ne confirme jamais une composition inférée
 comme un fait observé.
 
 Le module `wai-estimate` est découvert après authentification et téléchargé à
-l'ouverture. Son opération nommée `calculate` reçoit le joueur autorisé et la
+l'installation de son hôte contextuel. Le module possède le repérage des rapports,
+les icônes cible, le bloc latéral et ses styles ; le userscript ne connaît que le
+chargement générique des modules contextuels. Son opération nommée `calculate` reçoit le joueur autorisé et la
 cible ; le serveur recalcule le scope, isole les observations personnelles et
 d'alliance, puis renvoie seulement l'estimation et sa provenance. Il ne lit pas
 l'armée du demandeur et ne calcule pas d'issue de combat. Une icône de calcul

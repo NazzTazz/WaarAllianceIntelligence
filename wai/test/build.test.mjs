@@ -20,6 +20,7 @@ test('le userscript distribué correspond aux sources modulaires', () => {
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-admin|wai-admin-poc|WAI_ADMIN_MODULE|Admin WAI|Module d’administration/);
   assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-detail-summary|Combats enregistrés/);
   assert.match(read('modules/admin.mjs'), /export default module/);
+  assert.doesNotMatch(read('waar-wai-collector.user.js'), /wai-estimate|wai-army-estimate-action|fa-crosshairs/);
   assert.match(read('modules/stats.mjs'), /export default module/);
   assert.match(read('modules/collector.mjs'), /export default module/);
   assert.doesNotMatch(read('modules/stats.mjs'), /\bGM\.|\bfetch\s*\(|\bAuthorization\b/);
@@ -31,7 +32,7 @@ test('les responsabilités du runtime sont matérialisées et le secret reste ho
     ['domain.js', 'function accountFrom'],
     ['collectors.js', 'function parseCombat'],
     ['storage-client.js', 'function requestWaiStatus'],
-    ['ui.js', 'function estimateAction'],
+    ['ui.js', 'function reportStatusContainer'],
     ['ui-stats.js', 'function installStatsNavigation'],
     ['view-loader.js', 'function openStatsView'],
     ['ui-panel.js', 'function renderWaiPanel'],

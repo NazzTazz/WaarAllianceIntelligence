@@ -5,6 +5,16 @@
   let statsViewGeneration = 0;
   let statsHiddenSiblings = [];
   let remoteCatalogGeneration = 0;
+  const contextualModules = new Map();
+
+  function clearContextualModules() {
+    for (const active of contextualModules.values()) {
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove();
+    }
+    contextualModules.clear();
+  }
 
   function closeStatsView() {
     statsViewGeneration++;
@@ -13,9 +23,7 @@
     try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
     statsViewCleanup = null;
     statsViewDescriptor = null;
-    document.querySelector('#wai-stats-view, #wai-estimate-view')?.remove();
-    const estimateSlot = document.querySelector('.wai-estimate-slot');
-    if (estimateSlot) estimateSlot.hidden = true;
+    document.querySelector('#wai-stats-view')?.remove();
     statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
     statsHiddenSiblings = [];
     document.querySelectorAll('.wai-stats-nav-link,.wai-dynamic-nav-link')
@@ -34,7 +42,7 @@
     notice.textContent = message;
     const retry = document.createElement('button');
     retry.type = 'button'; retry.textContent = 'Réessayer';
-    retry.addEventListener('click', () => { const targetId = Number(root.dataset.waiTargetId) || null; closeStatsView(); void openRemoteView(moduleId, targetId); });
+    retry.addEventListener('click', () => { closeStatsView(); void openRemoteView(moduleId); });
     const back = document.createElement('button');
     back.type = 'button'; back.textContent = 'Retour'; back.addEventListener('click', closeStatsView);
     root.append(notice, retry, back);
@@ -65,6 +73,63 @@
     return viewDescriptors(JSON.parse(response.responseText));
   }
 
+  async function syncContextualModules(descriptors, token, generation) {
+    const offered = descriptors.filter(item => item.surface === 'contextual');
+    for (const [id, active] of contextualModules) {
+      const replacement = offered.find(item => item.id === id);
+      if (replacement?.version === active.version && replacement.sha256 === active.sha256 && active.root.isConnected) continue;
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove(); contextualModules.delete(id);
+    }
+    for (const descriptor of offered) {
+      if (contextualModules.has(descriptor.id)) continue;
+      const controller = new AbortController();
+      const current = () => !controller.signal.aborted
+        && accountFrom(document)?.id === sourcePlayer?.id;
+      let root;
+      try {
+        const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        if (response.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(response.responseHeaders ?? '')) {
+          throw new Error('Module contextuel indisponible');
+        }
+        const loaded = await importWaiModule(response.responseText, descriptor, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        const panelBody = document.querySelector('#wai-panel .wai-panel-body');
+        if (!panelBody) throw new Error('Panneau WAI indisponible');
+        root = document.createElement('section');
+        root.className = 'wai-contextual-module'; root.hidden = true;
+        root.dataset.waiModule = descriptor.id;
+        const stats = panelBody.querySelector('.wai-stats');
+        if (stats) stats.before(root); else panelBody.append(root);
+        const cleanup = await loaded.mount(Object.freeze({
+          contractVersion: 3, root, signal: controller.signal, playerId: sourcePlayer.id,
+          request: async (operation, options = {}) => {
+            if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
+              || !['GET', 'POST'].includes(options.method ?? 'GET')) throw new Error('Requête de module invalide');
+            const authorized = await credentialToken();
+            const reply = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal,
+              { method: options.method ?? 'GET', body: options.body });
+            if (!current()) throw new DOMException('Module annulé', 'AbortError');
+            let payload;
+            try { payload = JSON.parse(reply.responseText); } catch { throw new Error('Réponse de module invalide'); }
+            if (reply.status < 200 || reply.status >= 300 || !payload?.ok) {
+              throw new Error(payload?.error?.message || `Module indisponible : HTTP ${reply.status}`);
+            }
+            return payload;
+          }
+        }));
+        if (generation !== remoteCatalogGeneration || !current()) { cleanup?.(); root.remove(); return; }
+        if (typeof cleanup !== 'function') throw new Error('Nettoyage de module manquant');
+        contextualModules.set(descriptor.id, { ...descriptor, root, controller, cleanup });
+      } catch (_) {
+        controller.abort(); root?.remove();
+        if (generation === remoteCatalogGeneration) console.warn('[WAI modules] Chargement contextuel indisponible');
+      }
+    }
+  }
+
   function showRemoteViewNavigation(descriptors) {
     const menu = document.querySelector('#menu_principal');
     if (!menu) return;
@@ -85,7 +150,7 @@
   }
 
   async function refreshRemoteViewCatalog() {
-    if (!sessionIdentityValid()) return;
+    if (!sessionIdentityValid()) { clearContextualModules(); return; }
     const generation = ++remoteCatalogGeneration;
     const controller = new AbortController();
     try {
@@ -93,10 +158,11 @@
       const descriptors = await requestViewDescriptors(token, controller.signal);
       if (generation === remoteCatalogGeneration && accountFrom(document)?.id === sourcePlayer?.id) {
         showRemoteViewNavigation(descriptors);
+        await syncContextualModules(descriptors, token, generation);
       }
     } catch (_) {
       // Optional navigation cannot interrupt collection or activation.
-      if (generation === remoteCatalogGeneration) showRemoteViewNavigation([]);
+      if (generation === remoteCatalogGeneration) { showRemoteViewNavigation([]); clearContextualModules(); }
     }
   }
 
@@ -117,53 +183,37 @@
       controller.abort();
       try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
       statsViewCleanup = null; statsViewDescriptor = null;
-      const root = document.querySelector('#wai-stats-view, #wai-estimate-view');
+      const root = document.querySelector('#wai-stats-view');
       if (root) showStatsFailure(root, error?.message || 'Statistiques momentanément indisponibles.');
     }
   }
 
-  async function openRemoteView(moduleId, targetId = null) {
-    if (moduleId === 'wai-estimate' && (!Number.isSafeInteger(targetId) || targetId <= 0)) return;
-    const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
-    if (existing?.dataset.waiModule === moduleId && !targetId) {
+  async function openRemoteView(moduleId) {
+    const existing = document.querySelector('#wai-stats-view');
+    if (existing?.dataset.waiModule === moduleId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
     }
     if (existing) closeStatsView();
-    const inPanel = moduleId === 'wai-estimate';
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
-    const estimateSlot = document.querySelector('.wai-estimate-slot');
-    if (!menu || (!inPanel && !content) || (inPanel && !estimateSlot) || !sessionIdentityValid()) return;
-    if (!inPanel) document.dispatchEvent(new Event('wai:content-view-opening'));
-    const nativeActive = inPanel ? null : menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
+    if (!menu || !content || !sessionIdentityValid()) return;
+    document.dispatchEvent(new Event('wai:content-view-opening'));
+    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
     nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
     const link = moduleId === 'wai-stats' ? menu.querySelector('.wai-stats-nav-link')
       : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
-    if (!inPanel) link?.classList.add('active');
+    link?.classList.add('active');
     const root = document.createElement('section');
-    root.id = inPanel ? 'wai-estimate-view' : 'wai-stats-view';
-    root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
+    root.id = 'wai-stats-view';
+    root.className = 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
-    if (targetId) root.dataset.waiTargetId = String(targetId);
-    root.setAttribute('aria-label', inPanel ? 'Calcul d’armée adverse' : link?.textContent || 'Module Waar Alliance Intelligence');
+    root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
-    if (inPanel) {
-      const panel = estimateSlot.closest('#wai-panel');
-      panel?.classList.remove('wai-panel-collapsed');
-      const toggle = panel?.querySelector('.wai-collapse');
-      if (toggle) {
-        toggle.title = 'Replier WAI'; toggle.setAttribute('aria-label', toggle.title);
-        const icon = toggle.querySelector('i'); if (icon) icon.className = 'far fa-chevron-right';
-      }
-      estimateSlot.hidden = false;
-      estimateSlot.replaceChildren(root);
-    } else {
-      statsHiddenSiblings = [...content.children]
-        .filter(element => element !== menu && element.id !== 'menu_joueur')
-        .map(element => ({ element, hidden: element.hidden }));
-      statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-      menu.insertAdjacentElement('afterend', root);
-    }
+    statsHiddenSiblings = [...content.children]
+      .filter(element => element !== menu && element.id !== 'menu_joueur')
+      .map(element => ({ element, hidden: element.hidden }));
+    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+    menu.insertAdjacentElement('afterend', root);
     const generation = ++statsViewGeneration;
     const controller = new AbortController();
     statsViewController = controller;
@@ -174,9 +224,7 @@
       const token = await credentialToken();
       if (!current()) return;
       const descriptor = (await requestViewDescriptors(token, signal)).find(item => item.id === moduleId);
-      if (!descriptor) throw new Error(moduleId === 'wai-estimate'
-        ? 'Calcul indisponible. Mettez à jour le userscript WAI staging dans Tampermonkey, puis rechargez Waar.'
-        : 'Module non autorisé ou indisponible');
+      if (!descriptor || descriptor.surface !== 'menu') throw new Error('Module non autorisé ou indisponible');
       if (!current()) return;
       const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
       if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
@@ -187,7 +235,7 @@
       if (!current()) return;
       const host = {
         contractVersion: 3, root, signal, playerName: sourcePlayer?.name || '',
-        playerId: sourcePlayer?.id, targetId,
+        playerId: sourcePlayer?.id,
         close: closeStatsView,
         request: async (operation, options = {}) => {
           if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)

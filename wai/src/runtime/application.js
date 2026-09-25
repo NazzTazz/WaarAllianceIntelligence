@@ -77,6 +77,4 @@
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateCombatCards(true);
   }, POLL_MS);

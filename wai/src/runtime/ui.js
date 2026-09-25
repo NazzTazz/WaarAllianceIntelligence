@@ -89,58 +89,6 @@
   }
 
 
-  function combatCardTarget(card) {
-    if (!sourcePlayer) return null;
-    const data = parseCombat(card, sourcePlayer)?.data;
-    if (!data) return null;
-    const sourceId = Number(sourcePlayer.id);
-    const attackerId = Number(data.attaquant_id);
-    const defenderId = Number(data.defenseur_id);
-    const targetId = attackerId === sourceId ? defenderId : attackerId;
-    if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === sourceId) return null;
-    return {
-      targetId,
-      targetName: attackerId === sourceId ? data.defenseur : data.attaquant
-    };
-  }
-
-  function estimateAction(container, className, targetId) {
-    if (!container || !Number.isSafeInteger(targetId) || targetId <= 0) return;
-    let button = container.querySelector('.' + className);
-    if (!button) {
-      button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'wai-army-estimate-action ' + className;
-      const icon = document.createElement('i');
-      icon.className = 'fas fa-crosshairs';
-      icon.setAttribute('aria-hidden', 'true');
-      button.append(icon);
-      button.setAttribute('aria-label', 'Calculer l’armée adverse');
-      button.title = 'Calculer l’armée adverse';
-      container.append(button);
-    }
-    button.onclick = () => { void openRemoteView('wai-estimate', targetId); };
-  }
-
-  async function decorateSpyCards(force = false) {
-    if (!sourcePlayer) return;
-    const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
-      .filter(card => force || !card.dataset.waiEstimateDone)
-      .map(card => ({ card, spy: parseSpy(card) }))
-      .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
-    for (const { card, spy } of entries) {
-      estimateAction(reportStatusContainer(card), 'wai-report-estimate-action', spy.data.cible_id);
-      card.dataset.waiEstimateDone = '1';
-    }
-  }
-
-  async function decorateCombatCards() {
-    for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
-      const target = combatCardTarget(card);
-      if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
-    }
-  }
-
   function scheduleDecoration() {
     if (!sessionIdentityValid()) return;
     window.clearTimeout(decorateTimer);
@@ -149,8 +97,6 @@
       installStatsNavigation();
       await installWaiPanel();
       await decorateReportAcks();
-      await decorateSpyCards(false);
-      await decorateCombatCards();
       renderArmyComposition();
     }, 120);
   }

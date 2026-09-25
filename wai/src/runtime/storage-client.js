@@ -19,6 +19,7 @@
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
     if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
     if (typeof deactivateCollectorModule === 'function') deactivateCollectorModule();
+    if (typeof clearContextualModules === 'function') clearContextualModules();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -27,7 +28,7 @@
     waiLastSuccessAt = null;
     closeStatsView();
     registeredScopes.clear();
-    document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+    document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
     waiStatus = { connection: { status, message } };
     renderWaiPanel(waiStatus);
   }
@@ -198,7 +199,8 @@
         if (collectionContext && JSON.stringify(collectionContext) !== JSON.stringify(nextContext)) {
           accessGeneration++;
           closeStatsView();
-          document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          clearContextualModules();
+          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         }
         collectionContext = nextContext;
         const playerScopePrefix = `${player.id}:`;

@@ -325,6 +325,7 @@
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
     if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
     if (typeof deactivateCollectorModule === 'function') deactivateCollectorModule();
+    if (typeof clearContextualModules === 'function') clearContextualModules();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -333,7 +334,7 @@
     waiLastSuccessAt = null;
     closeStatsView();
     registeredScopes.clear();
-    document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+    document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
     waiStatus = { connection: { status, message } };
     renderWaiPanel(waiStatus);
   }
@@ -504,7 +505,8 @@
         if (collectionContext && JSON.stringify(collectionContext) !== JSON.stringify(nextContext)) {
           accessGeneration++;
           closeStatsView();
-          document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          clearContextualModules();
+          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         }
         collectionContext = nextContext;
         const playerScopePrefix = `${player.id}:`;
@@ -1042,58 +1044,6 @@
   }
 
 
-  function combatCardTarget(card) {
-    if (!sourcePlayer) return null;
-    const data = parseCombat(card, sourcePlayer)?.data;
-    if (!data) return null;
-    const sourceId = Number(sourcePlayer.id);
-    const attackerId = Number(data.attaquant_id);
-    const defenderId = Number(data.defenseur_id);
-    const targetId = attackerId === sourceId ? defenderId : attackerId;
-    if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === sourceId) return null;
-    return {
-      targetId,
-      targetName: attackerId === sourceId ? data.defenseur : data.attaquant
-    };
-  }
-
-  function estimateAction(container, className, targetId) {
-    if (!container || !Number.isSafeInteger(targetId) || targetId <= 0) return;
-    let button = container.querySelector('.' + className);
-    if (!button) {
-      button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'wai-army-estimate-action ' + className;
-      const icon = document.createElement('i');
-      icon.className = 'fas fa-crosshairs';
-      icon.setAttribute('aria-hidden', 'true');
-      button.append(icon);
-      button.setAttribute('aria-label', 'Calculer l’armée adverse');
-      button.title = 'Calculer l’armée adverse';
-      container.append(button);
-    }
-    button.onclick = () => { void openRemoteView('wai-estimate', targetId); };
-  }
-
-  async function decorateSpyCards(force = false) {
-    if (!sourcePlayer) return;
-    const entries = [...document.querySelectorAll('.carte-jdb[waar-type="rm"]')]
-      .filter(card => force || !card.dataset.waiEstimateDone)
-      .map(card => ({ card, spy: parseSpy(card) }))
-      .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
-    for (const { card, spy } of entries) {
-      estimateAction(reportStatusContainer(card), 'wai-report-estimate-action', spy.data.cible_id);
-      card.dataset.waiEstimateDone = '1';
-    }
-  }
-
-  async function decorateCombatCards() {
-    for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
-      const target = combatCardTarget(card);
-      if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
-    }
-  }
-
   function scheduleDecoration() {
     if (!sessionIdentityValid()) return;
     window.clearTimeout(decorateTimer);
@@ -1102,8 +1052,6 @@
       installStatsNavigation();
       await installWaiPanel();
       await decorateReportAcks();
-      await decorateSpyCards(false);
-      await decorateCombatCards();
       renderArmyComposition();
     }, 120);
   }
@@ -1557,7 +1505,6 @@
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
         <div class="wai-action-slot"></div>
-        <section class="wai-estimate-slot" aria-label="Calcul d’armée adverse" hidden></section>
         <div class="wai-stats" title="Rapports stockés par WAI">
           <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
           <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>
@@ -1628,6 +1575,7 @@
       }
     });
     renderWaiPanel(waiStatus || { connection: { status: 'connecting' } });
+    if (moduleRefreshTimer !== null) void refreshRemoteViewCatalog();
   }
 
   async function refreshWaiStatus() {
@@ -1740,35 +1688,6 @@
       .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
       .wai-action-slot:not(:empty) { padding-top:.62rem; }
       .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
-      .wai-army-estimate-action { display:inline-flex; align-items:center; justify-content:center; margin-left:.2rem; padding:.1rem .18rem; border:0; border-radius:3px; background:transparent; color:var(--principale); font:inherit; font-size:.78rem; line-height:1; cursor:pointer; vertical-align:middle; }
-      .wai-army-estimate-action:hover,.wai-army-estimate-action:focus-visible { background:var(--surface-muted); color:var(--bleu); outline:1px solid var(--principale); }
-      .wai-report-status .wai-army-estimate-action { margin-left:0; }
-      .wai-report-status .wai-army-estimate-action i { cursor:pointer; opacity:1; }
-      .wai-estimate-slot { margin-top:.65rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
-      .wai-estimate-slot[hidden] { display:none; }
-      .wai-estimate { max-height:min(66vh,620px); overflow:auto; }
-      .wai-estimate-header { display:flex; align-items:center; gap:.35rem; color:var(--text); font-size:.82rem; }
-      .wai-estimate-header > i { color:var(--principale); }
-      .wai-estimate-close { margin-left:auto; padding:.15rem .3rem; border:0; background:transparent; color:var(--text-muted); cursor:pointer; }
-      .wai-estimate-close:hover { color:var(--text); }
-      .wai-estimate-target { margin:.5rem 0; font-weight:700; overflow-wrap:anywhere; }
-      .wai-estimate-units { display:grid; gap:.2rem; }
-      .wai-estimate-unit { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:.35rem; align-items:center; padding:.3rem .35rem; border-radius:var(--radius-sm); background:var(--surface-muted); }
-      .wai-estimate-unit-icon { display:flex; align-items:center; justify-content:center; color:var(--principale); }
-      .wai-estimate-unit-icon img,.wai-estimate-unit-icon svg { max-width:20px; max-height:20px; }
-      .wai-estimate-unit-detail { display:grid; min-width:0; line-height:1.2; }
-      .wai-estimate-unit-name { font-weight:600; }
-      .wai-estimate-range { color:var(--text-muted); font-size:.62rem; }
-      .wai-estimate-quantity { font-variant-numeric:tabular-nums; }
-      .wai-estimate-confidence { margin:.48rem 0; color:var(--text-muted); font-size:.67rem; }
-      .wai-estimate-evidence { margin:.4rem 0; color:var(--text-muted); font-size:.68rem; }
-      .wai-estimate-evidence summary { cursor:pointer; color:var(--text); font-weight:600; }
-      .wai-estimate-evidence p { margin:.4rem 0; }
-      .wai-estimate-evidence ul { margin:.25rem 0; padding-left:1.15rem; }
-      .wai-estimate-footer { display:flex; align-items:center; gap:.4rem; margin-top:.5rem; }
-      .wai-estimate-simulator { display:inline-flex; align-items:center; gap:.3rem; padding:.35rem .5rem; border-radius:var(--radius-sm); background:var(--principale); color:white!important; font-weight:700; text-decoration:none; }
-      .wai-estimate-simulator:hover { filter:brightness(1.1); text-decoration:none; }
-      .wai-estimate-loading,.wai-estimate-empty { margin:.55rem 0; }
       .wai-collaborative-report-icon { margin-left:.35rem; color:var(--principale); }
       .wai-collaborative-report-note { margin-top:.35rem; font-size:.68rem; }
       .wai-obsolete-toggle { padding:0; border:0; color:var(--text-muted); background:transparent; font:inherit; font-size:.65rem; cursor:pointer; }
@@ -1813,7 +1732,7 @@
       .wai-stats-view { padding:0 .75rem .9rem; }
       .wai-stats-failure { color:var(--text); padding:.8rem; border:1px solid var(--border-color);
         border-radius:var(--radius-md); background:var(--surface); }
-      .wai-stats-view > button,.wai-estimate-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
+      .wai-stats-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
         border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); cursor:pointer; }
       .wai-panel-footer { display:flex; flex-direction:column; gap:.12rem; padding:.42rem .78rem; color:var(--text-muted);
         background:var(--surface-muted); border-top:1px solid var(--border-color); font-size:.59rem; line-height:1.25; }
@@ -1920,11 +1839,10 @@
         allianceChanged: () => {
           assertActive();
           accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
-          sourceArmy = null; closeStatsView();
-          document.querySelectorAll('.wai-injected-report, .wai-army-estimate-action, .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          sourceArmy = null; closeStatsView(); clearContextualModules();
+          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         },
-        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); void decorateSpyCards(true);
-          void decorateCombatCards(true); },
+        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); },
         onError: async error => {
           if (await needsAutomaticActivation(error)) await startAutomaticActivation();
           else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
@@ -2171,7 +2089,7 @@
         void revalidateStatsView();
       }
     });
-    window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); closeStatsView(); }, { once: true });
+    window.addEventListener('pagehide', () => { deactivateWaiModules(); deactivateCollectorModule(); clearContextualModules(); closeStatsView(); }, { once: true });
   }
 
   // Discovery advertises first-party views; executable code stays lazy.
@@ -2181,6 +2099,16 @@
   let statsViewGeneration = 0;
   let statsHiddenSiblings = [];
   let remoteCatalogGeneration = 0;
+  const contextualModules = new Map();
+
+  function clearContextualModules() {
+    for (const active of contextualModules.values()) {
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove();
+    }
+    contextualModules.clear();
+  }
 
   function closeStatsView() {
     statsViewGeneration++;
@@ -2189,9 +2117,7 @@
     try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
     statsViewCleanup = null;
     statsViewDescriptor = null;
-    document.querySelector('#wai-stats-view, #wai-estimate-view')?.remove();
-    const estimateSlot = document.querySelector('.wai-estimate-slot');
-    if (estimateSlot) estimateSlot.hidden = true;
+    document.querySelector('#wai-stats-view')?.remove();
     statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
     statsHiddenSiblings = [];
     document.querySelectorAll('.wai-stats-nav-link,.wai-dynamic-nav-link')
@@ -2210,7 +2136,7 @@
     notice.textContent = message;
     const retry = document.createElement('button');
     retry.type = 'button'; retry.textContent = 'Réessayer';
-    retry.addEventListener('click', () => { const targetId = Number(root.dataset.waiTargetId) || null; closeStatsView(); void openRemoteView(moduleId, targetId); });
+    retry.addEventListener('click', () => { closeStatsView(); void openRemoteView(moduleId); });
     const back = document.createElement('button');
     back.type = 'button'; back.textContent = 'Retour'; back.addEventListener('click', closeStatsView);
     root.append(notice, retry, back);
@@ -2241,6 +2167,63 @@
     return viewDescriptors(JSON.parse(response.responseText));
   }
 
+  async function syncContextualModules(descriptors, token, generation) {
+    const offered = descriptors.filter(item => item.surface === 'contextual');
+    for (const [id, active] of contextualModules) {
+      const replacement = offered.find(item => item.id === id);
+      if (replacement?.version === active.version && replacement.sha256 === active.sha256 && active.root.isConnected) continue;
+      active.controller.abort();
+      try { active.cleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
+      active.root.remove(); contextualModules.delete(id);
+    }
+    for (const descriptor of offered) {
+      if (contextualModules.has(descriptor.id)) continue;
+      const controller = new AbortController();
+      const current = () => !controller.signal.aborted
+        && accountFrom(document)?.id === sourcePlayer?.id;
+      let root;
+      try {
+        const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        if (response.status !== 200 || !/^content-type:\s*(?:text|application)\/javascript(?:\s*;[^\r\n]*)?\s*$/im.test(response.responseHeaders ?? '')) {
+          throw new Error('Module contextuel indisponible');
+        }
+        const loaded = await importWaiModule(response.responseText, descriptor, controller.signal);
+        if (generation !== remoteCatalogGeneration || !current()) return;
+        const panelBody = document.querySelector('#wai-panel .wai-panel-body');
+        if (!panelBody) throw new Error('Panneau WAI indisponible');
+        root = document.createElement('section');
+        root.className = 'wai-contextual-module'; root.hidden = true;
+        root.dataset.waiModule = descriptor.id;
+        const stats = panelBody.querySelector('.wai-stats');
+        if (stats) stats.before(root); else panelBody.append(root);
+        const cleanup = await loaded.mount(Object.freeze({
+          contractVersion: 3, root, signal: controller.signal, playerId: sourcePlayer.id,
+          request: async (operation, options = {}) => {
+            if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
+              || !['GET', 'POST'].includes(options.method ?? 'GET')) throw new Error('Requête de module invalide');
+            const authorized = await credentialToken();
+            const reply = await moduleRequest(`/${descriptor.id}/api/${operation}`, authorized, controller.signal,
+              { method: options.method ?? 'GET', body: options.body });
+            if (!current()) throw new DOMException('Module annulé', 'AbortError');
+            let payload;
+            try { payload = JSON.parse(reply.responseText); } catch { throw new Error('Réponse de module invalide'); }
+            if (reply.status < 200 || reply.status >= 300 || !payload?.ok) {
+              throw new Error(payload?.error?.message || `Module indisponible : HTTP ${reply.status}`);
+            }
+            return payload;
+          }
+        }));
+        if (generation !== remoteCatalogGeneration || !current()) { cleanup?.(); root.remove(); return; }
+        if (typeof cleanup !== 'function') throw new Error('Nettoyage de module manquant');
+        contextualModules.set(descriptor.id, { ...descriptor, root, controller, cleanup });
+      } catch (_) {
+        controller.abort(); root?.remove();
+        if (generation === remoteCatalogGeneration) console.warn('[WAI modules] Chargement contextuel indisponible');
+      }
+    }
+  }
+
   function showRemoteViewNavigation(descriptors) {
     const menu = document.querySelector('#menu_principal');
     if (!menu) return;
@@ -2261,7 +2244,7 @@
   }
 
   async function refreshRemoteViewCatalog() {
-    if (!sessionIdentityValid()) return;
+    if (!sessionIdentityValid()) { clearContextualModules(); return; }
     const generation = ++remoteCatalogGeneration;
     const controller = new AbortController();
     try {
@@ -2269,10 +2252,11 @@
       const descriptors = await requestViewDescriptors(token, controller.signal);
       if (generation === remoteCatalogGeneration && accountFrom(document)?.id === sourcePlayer?.id) {
         showRemoteViewNavigation(descriptors);
+        await syncContextualModules(descriptors, token, generation);
       }
     } catch (_) {
       // Optional navigation cannot interrupt collection or activation.
-      if (generation === remoteCatalogGeneration) showRemoteViewNavigation([]);
+      if (generation === remoteCatalogGeneration) { showRemoteViewNavigation([]); clearContextualModules(); }
     }
   }
 
@@ -2293,53 +2277,37 @@
       controller.abort();
       try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
       statsViewCleanup = null; statsViewDescriptor = null;
-      const root = document.querySelector('#wai-stats-view, #wai-estimate-view');
+      const root = document.querySelector('#wai-stats-view');
       if (root) showStatsFailure(root, error?.message || 'Statistiques momentanément indisponibles.');
     }
   }
 
-  async function openRemoteView(moduleId, targetId = null) {
-    if (moduleId === 'wai-estimate' && (!Number.isSafeInteger(targetId) || targetId <= 0)) return;
-    const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
-    if (existing?.dataset.waiModule === moduleId && !targetId) {
+  async function openRemoteView(moduleId) {
+    const existing = document.querySelector('#wai-stats-view');
+    if (existing?.dataset.waiModule === moduleId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
     }
     if (existing) closeStatsView();
-    const inPanel = moduleId === 'wai-estimate';
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
-    const estimateSlot = document.querySelector('.wai-estimate-slot');
-    if (!menu || (!inPanel && !content) || (inPanel && !estimateSlot) || !sessionIdentityValid()) return;
-    if (!inPanel) document.dispatchEvent(new Event('wai:content-view-opening'));
-    const nativeActive = inPanel ? null : menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
+    if (!menu || !content || !sessionIdentityValid()) return;
+    document.dispatchEvent(new Event('wai:content-view-opening'));
+    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
     nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
     const link = moduleId === 'wai-stats' ? menu.querySelector('.wai-stats-nav-link')
       : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
-    if (!inPanel) link?.classList.add('active');
+    link?.classList.add('active');
     const root = document.createElement('section');
-    root.id = inPanel ? 'wai-estimate-view' : 'wai-stats-view';
-    root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
+    root.id = 'wai-stats-view';
+    root.className = 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
-    if (targetId) root.dataset.waiTargetId = String(targetId);
-    root.setAttribute('aria-label', inPanel ? 'Calcul d’armée adverse' : link?.textContent || 'Module Waar Alliance Intelligence');
+    root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
-    if (inPanel) {
-      const panel = estimateSlot.closest('#wai-panel');
-      panel?.classList.remove('wai-panel-collapsed');
-      const toggle = panel?.querySelector('.wai-collapse');
-      if (toggle) {
-        toggle.title = 'Replier WAI'; toggle.setAttribute('aria-label', toggle.title);
-        const icon = toggle.querySelector('i'); if (icon) icon.className = 'far fa-chevron-right';
-      }
-      estimateSlot.hidden = false;
-      estimateSlot.replaceChildren(root);
-    } else {
-      statsHiddenSiblings = [...content.children]
-        .filter(element => element !== menu && element.id !== 'menu_joueur')
-        .map(element => ({ element, hidden: element.hidden }));
-      statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-      menu.insertAdjacentElement('afterend', root);
-    }
+    statsHiddenSiblings = [...content.children]
+      .filter(element => element !== menu && element.id !== 'menu_joueur')
+      .map(element => ({ element, hidden: element.hidden }));
+    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+    menu.insertAdjacentElement('afterend', root);
     const generation = ++statsViewGeneration;
     const controller = new AbortController();
     statsViewController = controller;
@@ -2350,9 +2318,7 @@
       const token = await credentialToken();
       if (!current()) return;
       const descriptor = (await requestViewDescriptors(token, signal)).find(item => item.id === moduleId);
-      if (!descriptor) throw new Error(moduleId === 'wai-estimate'
-        ? 'Calcul indisponible. Mettez à jour le userscript WAI staging dans Tampermonkey, puis rechargez Waar.'
-        : 'Module non autorisé ou indisponible');
+      if (!descriptor || descriptor.surface !== 'menu') throw new Error('Module non autorisé ou indisponible');
       if (!current()) return;
       const response = await moduleRequest(`/${descriptor.id}/${descriptor.version}/code`, token, signal);
       if (response.status !== 200) throw new Error(`Module indisponible : HTTP ${response.status}`);
@@ -2363,7 +2329,7 @@
       if (!current()) return;
       const host = {
         contractVersion: 3, root, signal, playerName: sourcePlayer?.name || '',
-        playerId: sourcePlayer?.id, targetId,
+        playerId: sourcePlayer?.id,
         close: closeStatsView,
         request: async (operation, options = {}) => {
           if (!current() || !/^[a-z][a-z0-9-]{0,31}$/.test(operation)
@@ -2492,7 +2458,5 @@
     if (!sessionIdentityValid()) return;
     renderArmyComposition();
     await decorateReportAcks();
-    await decorateSpyCards(true);
-    await decorateCombatCards(true);
   }, POLL_MS);
 })();

@@ -128,38 +128,30 @@ test('a newly authorized menu module appears without downloading its code until 
   } finally { env.close(); }
 });
 
-test('a contextual estimate has no navigation link and requires a report target', async () => {
+test('a contextual module mounts without a navigation link and reloads after panel replacement', async () => {
   const env = harness();
   try {
     const panel = env.window.document.createElement('aside');
     panel.id = 'wai-panel';
-    panel.innerHTML = '<section class="wai-estimate-slot" hidden></section>';
+    panel.innerHTML = '<div class="wai-panel-body"><div class="wai-stats"></div></div>';
     env.window.document.body.append(panel);
-    const estimate = { ...descriptor, id: 'wai-estimate', version: '0.1.2',
+    const estimate = { ...descriptor, id: 'wai-estimate', version: '0.2.0',
       surface: 'contextual', label: 'Calcul d’armée adverse' };
     env.request(async path => path === '?schema=3'
       ? discovery([descriptor, estimate])
       : { status: 200, responseText: 'module', responseHeaders: 'content-type: text/javascript' });
     await env.hooks.refreshRemoteViewCatalog();
     assert.equal(env.window.document.querySelector('[data-wai-module-id="wai-estimate"]'), null);
-    await env.hooks.openRemoteView('wai-estimate');
-    assert.deepEqual(env.calls, ['?schema=3']);
-    await env.hooks.openRemoteView('wai-estimate', 42);
-    assert.ok(env.calls.includes('/wai-estimate/0.1.2/code'));
-    assert.equal(env.mounted().targetId, 42);
-    assert.ok(panel.querySelector('#wai-estimate-view'));
-  } finally { env.close(); }
-});
-
-test('a missing contextual estimate gives an update instruction', async () => {
-  const env = harness();
-  try {
-    const panel = env.window.document.createElement('aside');
-    panel.id = 'wai-panel';
-    panel.innerHTML = '<section class="wai-estimate-slot" hidden></section>';
-    env.window.document.body.append(panel);
-    await env.hooks.openRemoteView('wai-estimate', 42);
-    assert.match(panel.querySelector('[role="alert"]').textContent, /Mettez à jour le userscript WAI staging/);
+    assert.deepEqual(env.calls, ['?schema=3', '/wai-estimate/0.2.0/code']);
+    assert.equal(env.mounted().playerId, 900001);
+    assert.ok(panel.querySelector('.wai-contextual-module'));
+    panel.remove();
+    const replacement = panel.cloneNode(true);
+    replacement.querySelector('.wai-contextual-module')?.remove();
+    env.window.document.body.append(replacement);
+    await env.hooks.refreshRemoteViewCatalog();
+    assert.ok(replacement.querySelector('.wai-contextual-module'));
+    assert.equal(env.calls.filter(path => path === '/wai-estimate/0.2.0/code').length, 2);
   } finally { env.close(); }
 });
 

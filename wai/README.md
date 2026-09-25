@@ -98,6 +98,10 @@ combats dans une section repliée par défaut, puis un lien nu vers
 simuler un combat. Aucun lien WAI ne préremplit le simulateur. Voir
 [`ARMY-ESTIMATE.md`](ARMY-ESTIMATE.md) pour le contrat et l'ordre de publication.
 
+Le module distant d'estimation installe lui-même les icônes des rapports, le bloc
+latéral et ses styles. Le userscript fournit seulement le chargement authentifié
+et une surface générique aux modules contextuels.
+
 Le panneau global affiche l'état de synchronisation, le joueur, l'alliance, la
 fraîcheur des données, les volumes d'observations et les versions client/API. Les
 mini graphiques restent dans le cœur. La vue détaillée est téléchargée à sa
