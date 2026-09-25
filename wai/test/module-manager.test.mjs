@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.5.8', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.5.9', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -123,9 +123,16 @@ test('admin dashboard charts reports and opens player activity', async () => {
     assert.equal(window.document.querySelectorAll('.wai-admin-chart text').length, 6);
     assert.equal(window.document.querySelectorAll('.wai-admin-chart polyline').length, 4);
     const period = window.document.querySelector('[aria-label="Période des statistiques"]');
-    period.value = '90'; period.dispatchEvent(new window.Event('change'));await tick();
+    assert.equal(period.getAttribute('role'), 'group');
+    assert.deepEqual([...period.querySelectorAll('button')].map(button => button.textContent), ['7 j','30 j','90 j']);
+    assert.equal(period.querySelector('[data-days="30"]').getAttribute('aria-pressed'), 'true');
+    period.querySelector('[data-days="90"]').click();await tick();
     assert.deepEqual(queries.slice(0, 3).map(query => query.days), [30, 30, 90]);
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /Hits API · 90 jours/);
+    const selectedPeriod = window.document.querySelector('[aria-label="Période des statistiques"]');
+    assert.equal(selectedPeriod.querySelector('[data-days="90"]').getAttribute('aria-pressed'), 'true');
+    selectedPeriod.querySelector('[data-days="90"]').click();await tick();
+    assert.equal(queries.length, 3, 'clicking the active period does not reload the chart');
     window.document.querySelector('[data-section="players"]').click();await tick();
     window.document.querySelector('.wai-admin-row button').click();await tick();
     assert.match(window.document.querySelector('.wai-admin-view').textContent, /3\.0\.0-test/);
@@ -197,7 +204,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.5.8/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.5.9/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
