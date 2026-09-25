@@ -10,7 +10,7 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const source = read('modules/admin.mjs');
 const manager = read('src/runtime/module-manager.js');
 const sha256 = createHash('sha256').update(source).digest('hex');
-const descriptor = { id: 'wai-admin', version: '0.2.1', host_contract_version: 2, sha256, role: 'maintainer' };
+const descriptor = { id: 'wai-admin', version: '0.5.7', host_contract_version: 2, sha256, role: 'maintainer' };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 for (const staleResult of ['before', 'after', 'error']) {
@@ -35,7 +35,7 @@ for (const staleResult of ['before', 'after', 'error']) {
       root.querySelector('.wai-admin-poc-toggle').click();
       window.document.querySelector('[data-section="alliances"]').click();
       assert.equal(reads.length, 2, 'navigation starts its own request immediately');
-      assert.equal(reads[0].query.section, 'players');
+      assert.equal(reads[0].query.days, 30);
       assert.equal(reads[1].query.section, 'alliances');
       const response = (section, item) => ({ section, counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, items: [item], next_cursor: null });
       const stale = () => staleResult === 'error'
@@ -75,6 +75,63 @@ for (const staleResult of ['before', 'after', 'error']) {
   });
 }
 
+test('admin dashboard charts reports and opens player activity', async () => {
+  const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><div id="menu_joueur"></div><article>Waar</article></div><main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+  const { window } = dom, root = window.document.querySelector('main'), controller = new window.AbortController();
+  const module = window.eval(source.replace('export default module;', 'module;'));
+  const daily = [{ day: '2026-09-22', combat: 1, spy: 2, snapshots: 2 }, { day: '2026-09-23', combat: 2, spy: 1, snapshots: 3 }, { day: '2026-09-24', combat: 3, spy: 4, snapshots: 1 }];
+  const traffic = [{ day: '2026-09-22', total: 8, in: 2, out: 5, errors: 1 }, { day: '2026-09-23', total: 10, in: 3, out: 6, errors: 1 }, { day: '2026-09-24', total: 14, in: 4, out: 8, errors: 2 }];
+  const served = [{ day: '2026-09-22', simulation: 1, stats: 2 }, { day: '2026-09-23', simulation: 2, stats: 1 }, { day: '2026-09-24', simulation: 3, stats: 2 }];
+  const minutes = Array.from({ length: 60 }, (_, index) => ({ at: new Date(Date.UTC(2026, 8, 24, 12, index)).toISOString() }));
+  const activity = { minutes: 60,
+    traffic: minutes.map((row, index) => ({ ...row, total: index === 59 ? 6 : 0, in: index === 59 ? 2 : 0, out: index === 59 ? 3 : 0, errors: index === 59 ? 1 : 0 })),
+    ingestions: minutes.map((row, index) => ({ ...row, combat: index === 59 ? 2 : 0, spy: index === 59 ? 1 : 0, snapshots: index === 59 ? 1 : 0 })),
+    served: minutes.map((row, index) => ({ ...row, simulation: index === 59 ? 2 : 0, stats: index === 59 ? 1 : 0 })) };
+  const queries = [];
+  const cleanup = await module.mount({
+    contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
+    getProof: async () => ({ playerId: 900001, role: 'maintainer' }),
+    request: async (operation, options) => {
+      if (operation === 'state') return { ok: true, section: 'players', counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, items: [{ player_id: 900001, player_name: 'Fixture', blocked: false, version: '0' }], next_cursor: null };
+      queries.push(options.query);
+      return options.query.player_id ? { ok: true, scope: 'player', playerId: 900001, identity: { name: 'Fixture', alliance: 'Test', clientVersion: '3.0.0-test', lastSeenAt: '2026-09-24T12:00:00Z' }, totals: { combat: 5, spy: 5 }, daily, usage: [{ day: '2026-09-24', status: 2, ingest: 1 }], versions: [{ version: '3.0.0-test', requests: 2, firstSeenAt: '2026-09-23T12:00:00Z', lastSeenAt: '2026-09-24T12:00:00Z' }], ips: [{ ip: '203.0.113.10', requests: 2, firstSeenAt: '2026-09-23T12:00:00Z', lastSeenAt: '2026-09-24T12:00:00Z' }], ip_capture_enabled: true }
+        : { ok: true, scope: 'global', totals: { combat: 5, spy: 5 }, daily, traffic, served, activity, recentErrors10m: true, users: { installed: 3, active30: 2, requests30: 9 }, ip_capture_enabled: true };
+    }
+  });
+  try {
+    root.querySelector('.wai-admin-poc-toggle').click();await tick();
+    assert.equal(window.document.querySelectorAll('.wai-admin-overview-card').length, 3);
+    assert.match(window.document.querySelector('.wai-admin-view').textContent, /Hits API.*Ingestions.*Trames servies/s);
+    assert.deepEqual([...window.document.querySelectorAll('.wai-admin-card-heading strong')].map(node => node.textContent), ['6','4','3']);
+    assert.match(window.document.querySelector('.wai-admin-dashboard').textContent, /60 derni/);
+    assert.equal(window.document.querySelectorAll('.wai-admin-recent-error').length, 1);
+    assert.match(window.document.querySelector('.wai-admin-recent-error strong').getAttribute('aria-label'), /erreur.*dix dernières minutes/);
+    const lines = [...window.document.querySelectorAll('.wai-admin-chart path.wai-admin-chart-line')];
+    assert.equal(lines.length, 9);
+    assert.ok(lines.every(line => line.getAttribute('d').includes(' Q ')));
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart-grid').length, 0);
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart circle,.wai-admin-chart text,.wai-admin-chart line').length, 0);
+    const errorArea = window.document.querySelector('.wai-admin-chart-error-area');
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart-error-area').length, 1);
+    assert.equal(errorArea.parentElement.firstElementChild, errorArea, 'the red area stays behind every line');
+    assert.equal(errorArea.nextElementSibling.getAttribute('stroke'), '#c33b4b', 'the red line stays behind the other lines');
+    assert.match(errorArea.getAttribute('d'), / Z$/);
+    assert.equal(window.document.querySelector('.wai-admin-chart-key span').style.getPropertyValue('--series-color'), '#17212d');
+    window.document.querySelector('.wai-admin-chart-open').click();await tick();
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart line').length, 3);
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart text').length, 6);
+    assert.equal(window.document.querySelectorAll('.wai-admin-chart polyline').length, 4);
+    const period = window.document.querySelector('[aria-label="Période des statistiques"]');
+    period.value = '90'; period.dispatchEvent(new window.Event('change'));await tick();
+    assert.deepEqual(queries.slice(0, 3).map(query => query.days), [30, 30, 90]);
+    assert.match(window.document.querySelector('.wai-admin-view').textContent, /Hits API · 90 jours/);
+    window.document.querySelector('[data-section="players"]').click();await tick();
+    window.document.querySelector('.wai-admin-row button').click();await tick();
+    assert.match(window.document.querySelector('.wai-admin-view').textContent, /3\.0\.0-test/);
+    assert.match(window.document.querySelector('.wai-admin-view').textContent, /203\.0\.113\.10/);
+  } finally { controller.abort();cleanup();window.close(); }
+});
+
 function harness() {
   const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><article>Waar</article></div><aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
   const { window } = dom;
@@ -101,10 +158,10 @@ function harness() {
     const body = pathname.endsWith('/code') ? source : JSON.stringify(pathname.endsWith('/proof') ? {
       ok: true, module: descriptor.id, module_version: descriptor.version, host_contract_version: 2,
       player_id: 900001, role: descriptor.role
-    } : pathname.endsWith('/api/state') ? {
-      ok: true, schema_version: 1, actor: { player_id: 900001, role: descriptor.role },
-      counts: { blocked_players: 0, denied_alliances: 0, responsibles: 1 }, defaults: {},
-      section: 'players', items: [], next_cursor: null
+    } : pathname.endsWith('/api/analytics') ? {
+      ok: true, scope: 'global', totals: { combat: 0, spy: 0 }, daily: [], traffic: [], served: [],
+      activity: { minutes: 60, traffic: [], ingestions: [], served: [] }, recentErrors10m: false,
+      users: { installed: 1, active30: 0, requests30: 0 }, ip_capture_enabled: false
     } : { ok: true, schema_version: 2, host_contract_version: 2, modules: [descriptor] });
     queueMicrotask(() => request.onload({ status: 200, finalUrl: request.url, responseText: body, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
   };
@@ -139,7 +196,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     await env.hooks.refreshAuthorizedModules();
     assert.ok(env.hooks.active());
     assert.deepEqual(env.requests.map(r => new URL(r.url).pathname), [
-      '/v1/modules', '/v1/modules/wai-admin/0.2.1/code', '/v1/modules/wai-admin/proof'
+      '/v1/modules', '/v1/modules/wai-admin/0.5.7/code', '/v1/modules/wai-admin/proof'
     ]);
     assert.equal(env.imported.length, 1);
     assert.deepEqual(env.revoked, env.imported);
@@ -151,7 +208,7 @@ test('authorized client downloads code before importing and mounting; revalidati
     env.window.document.querySelector('.wai-admin-poc-toggle').click();
     assert.equal(env.window.document.querySelector('.wai-admin-poc-view').hidden, false);
     await tick();
-    assert.equal(new URL(env.requests.at(-1).url).pathname, '/v1/modules/wai-admin/api/state');
+    assert.equal(new URL(env.requests.at(-1).url).pathname, '/v1/modules/wai-admin/api/analytics');
     assert.equal(env.requests.at(-1).method, 'GET');
     await env.hooks.refreshAuthorizedModules();
     assert.equal(env.imported.length, 1);

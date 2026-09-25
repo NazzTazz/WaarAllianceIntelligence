@@ -1,6 +1,6 @@
 # Contrat d’administration WAI — tranche 2
 
-Statut : contrat préalable à l’implémentation T2 de l’issue #131.
+Statut : contrat actif de l’administration WAI.
 
 ## Frontière d’autorisation
 
@@ -16,7 +16,7 @@ avec `GET` ou `POST`, sans cookie ni redirection. Le Bearer reste dans le cœur.
 
 | Capacité | Administrateur | Mainteneur |
 |---|:---:|:---:|
-| Lire joueurs, alliances, messages et historique | oui | oui |
+| Lire joueurs, alliances, messages, historique et statistiques d’usage | oui | oui |
 | Bloquer/débloquer un joueur ordinaire | oui | oui |
 | Interdire/réadmettre une alliance | oui | oui |
 | Modifier les deux messages par défaut | oui | oui |
@@ -64,6 +64,62 @@ blocage, override facultatif, rôle facultatif et version d’accès. Les allian
 exposent ID, nom facultatif, interdiction, override et version. Les rôles exposent
 ID, nom, rôle, version et blocage. L’historique expose acteur, action, cible,
 avant/après, date et identifiant de requête. Les messages sont du texte brut.
+
+### Statistiques d’usage
+
+`GET /v1/modules/wai-admin/api/analytics` renvoie les totaux de combats et
+d’espionnages enregistrés, leurs séries quotidiennes sur 30 jours par défaut, le nombre de
+joueurs associés et celui des joueurs actifs sur 30 jours. Les jours représentent
+la **réception par WAI** : un ancien rapport importé aujourd’hui est compté
+aujourd’hui. Les compteurs proviennent des événements acceptés, sans compter les
+doublons ni les conflits.
+
+La série `daily` compte également `snapshots` : événements acceptés d’armée et
+de mine. `traffic` fournit par jour `total`, `in`, `out`, `errors` ;
+`total = in + out + errors`. `in` compte les écritures métier réussies et `out`
+les lectures ou calculs réussis. `errors` inclut les réponses HTTP 4xx/5xx,
+notamment les échecs d’authentification. Les sondes de santé et les requêtes
+`OPTIONS` sont exclues. `served` compte séparément les réponses réussies de
+simulation et les réponses Stats détaillées (`evolution_detail`) ; les statuts
+automatiques ne sont pas des consultations Stats.
+
+La migration `0008_api_traffic.sql` conserve seulement cinq compteurs globaux
+quotidiens. Aucun chemin demandé, corps, jeton, IP ou identifiant d’appelant
+refusé n’y est stocké. Ces deux séries commencent au déploiement ; les
+ingestions peuvent être reconstituées depuis les événements antérieurs.
+
+La migration `0009_api_recent_error.sql` ajoute l’horodatage de la dernière
+erreur au compteur global. La réponse admin expose `recentErrors10m` : vrai
+si une réponse API 4xx/5xx a été observée durant les dix dernières minutes.
+La carte « Hits API » colore son total en rouge dans ce cas. Aucun détail
+sur la requête refusée n’est conservé pour cet indicateur.
+
+La migration `0010_api_traffic_minute.sql` ajoute les agrégats API par minute,
+conservés 48 heures. `activity` contient 60 minutes consécutives, zéros inclus :
+`traffic` (Total, In, Out, Erreurs), `ingestions` (espionnage, combat,
+snapshots) et `served` (simulation, Stats). Les ingestions proviennent des
+événements acceptés et de leur heure de réception. Les chiffres en tête des
+trois cartes portent sur ces mêmes 60 minutes. Les comptes API par minute
+commencent au déploiement de cette migration ; aucun historique quotidien
+n’est artificiellement réparti entre les minutes antérieures.
+
+Le paramètre `days` accepte `7`, `30` ou `90` et ne modifie que les séries
+quotidiennes de la vue détaillée. Les totaux de rapports portent toujours sur
+toute la base. Les trois cartes de vue d’ensemble affichent l’activité par
+minute sans axes, avec une échelle indépendante par courbe ; leur ouverture
+montre les comptes par jour, les axes et le choix de période.
+
+Avec `player_id=<entier positif>`, la même route renvoie la fiche du joueur :
+rapports, requêtes authentifiées par jour, versions du client déclarées via le
+statut WAI et adresses IP observées au cours des 30 derniers jours. L’historique
+des requêtes et des versions commence à la mise en service de cette collecte ;
+les rapports déjà présents restent inclus dans les totaux. `ip_capture_enabled`
+indique si une liste explicite de proxys de confiance permet de distinguer
+l’adresse du client de celle de Caddy.
+
+La route relit le rôle administrateur à chaque appel. Elle renvoie
+`Cache-Control: private, no-store` et `Vary: Authorization, Origin` ; aucun
+compteur global ni fiche joueur n’est disponible sans autorisation.
 
 ## Mutations
 

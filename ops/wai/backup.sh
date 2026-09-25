@@ -18,7 +18,7 @@ install -d -m 0700 "$backup_dir"
 trap 'rm -f "$temporary"' EXIT INT TERM
 
 docker compose -f "$compose_file" exec -T postgres sh -c \
-  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec pg_dump -Fc -U wai_migrator -d wai' \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec pg_dump -Fc --exclude-table-data=wai_internal.client_ip_daily -U wai_migrator -d wai' \
   | openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$passphrase_file" -out "$temporary"
 mv "$temporary" "$target"
 sha256sum "$target" > "$target.sha256"
