@@ -136,7 +136,7 @@
       button.type = 'button';
       button.className = 'wai-army-estimate-action ' + className;
       const icon = document.createElement('i');
-      icon.className = 'fas fa-bullseye';
+      icon.className = 'fas fa-crosshairs';
       icon.setAttribute('aria-hidden', 'true');
       button.append(icon);
       button.setAttribute('aria-label', 'Calculer l’armée adverse');
@@ -153,7 +153,7 @@
       .map(card => ({ card, spy: parseSpy(card) }))
       .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
     for (const { card, spy } of entries) {
-      estimateAction(card.querySelector('.toast-header') || card, 'wai-report-estimate-action', spy.data.cible_id);
+      estimateAction(reportStatusContainer(card), 'wai-report-estimate-action', spy.data.cible_id);
       card.dataset.waiEstimateDone = '1';
     }
   }
@@ -170,7 +170,7 @@
   async function decorateCombatCards() {
     for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
       const target = combatCardTarget(card);
-      if (target) estimateAction(card.querySelector('.toast-header') || card, 'wai-combat-estimate-action', target.targetId);
+      if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
     }
   }
 

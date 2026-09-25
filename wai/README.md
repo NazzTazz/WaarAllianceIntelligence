@@ -90,8 +90,8 @@ Les rapports et cibles reçoivent des éléments intégrés au style de Waar :
 - icône cible « Calculer l'armée » sur les rapports d'espionnage et de combat, les
   profils joueur et la page « Attaquer ».
 
-Cette action ouvre dans le conteneur Waar le module distant « Estimer l'armée
-adverse ». L'estimation est calculée seulement au clic ; le Journal n'envoie pas
+Cette action ouvre un bloc « Calcul d’armée » dans la barre latérale WAI sans
+masquer le Journal. L'estimation est calculée seulement au clic ; le Journal n'envoie pas
 de requête par rapport affiché. La vue affiche les quatre quantités inférées,
 leurs bornes indicatives à 95 %, les dates d'observation de l'espionnage et des
 combats, puis un lien nu vers

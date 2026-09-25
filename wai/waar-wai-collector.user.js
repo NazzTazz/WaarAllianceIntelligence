@@ -1089,7 +1089,7 @@
       button.type = 'button';
       button.className = 'wai-army-estimate-action ' + className;
       const icon = document.createElement('i');
-      icon.className = 'fas fa-bullseye';
+      icon.className = 'fas fa-crosshairs';
       icon.setAttribute('aria-hidden', 'true');
       button.append(icon);
       button.setAttribute('aria-label', 'Calculer l’armée adverse');
@@ -1106,7 +1106,7 @@
       .map(card => ({ card, spy: parseSpy(card) }))
       .filter(({ spy }) => Number.isSafeInteger(spy?.data?.cible_id) && spy.data.cible_id > 0);
     for (const { card, spy } of entries) {
-      estimateAction(card.querySelector('.toast-header') || card, 'wai-report-estimate-action', spy.data.cible_id);
+      estimateAction(reportStatusContainer(card), 'wai-report-estimate-action', spy.data.cible_id);
       card.dataset.waiEstimateDone = '1';
     }
   }
@@ -1123,7 +1123,7 @@
   async function decorateCombatCards() {
     for (const card of document.querySelectorAll('.carte-jdb[waar-type="rc"]')) {
       const target = combatCardTarget(card);
-      if (target) estimateAction(card.querySelector('.toast-header') || card, 'wai-combat-estimate-action', target.targetId);
+      if (target) estimateAction(reportStatusContainer(card), 'wai-combat-estimate-action', target.targetId);
     }
   }
 
@@ -1597,6 +1597,7 @@
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
         <div class="wai-action-slot"></div>
+        <section class="wai-estimate-slot" aria-label="Calcul d’armée adverse" hidden></section>
         <div class="wai-stats" title="Rapports stockés par WAI">
           <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
           <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>
@@ -1779,11 +1780,39 @@
       .wai-knowledge-unknown { color:var(--text-muted); opacity:.65; }
       .wai-action-slot:not(:empty) { padding-top:.62rem; }
       .wai-action { display:flex; align-items:center; justify-content:center; gap:.38rem; width:100%; font-size:.74rem; }
-      .wai-army-estimate-action { margin-left:.35rem; padding:.2rem .4rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface); color:var(--text); font:inherit; font-size:.8rem; cursor:pointer; }
-      .wai-army-estimate-action:hover { border-color:var(--principale); color:var(--principale); }
-      .wai-estimate-units { width:100%; margin:.75rem 0; border-collapse:collapse; }
-      .wai-estimate-units th,.wai-estimate-units td { padding:.35rem .5rem; border-bottom:1px solid var(--border-color); text-align:left; }
-      .wai-estimate-evidence { margin:.25rem 0 .75rem; padding-left:1.25rem; }
+      .wai-army-estimate-action { display:inline-flex; align-items:center; justify-content:center; margin-left:.2rem; padding:.1rem .18rem; border:0; border-radius:3px; background:transparent; color:var(--principale); font:inherit; font-size:.78rem; line-height:1; cursor:pointer; vertical-align:middle; }
+      .wai-army-estimate-action:hover,.wai-army-estimate-action:focus-visible { background:var(--surface-muted); color:var(--bleu); outline:1px solid var(--principale); }
+      .wai-report-status .wai-army-estimate-action { margin-left:0; }
+      .wai-report-status .wai-army-estimate-action i { cursor:pointer; opacity:1; }
+      .wai-estimate-slot { margin-top:.65rem; padding-top:.58rem; border-top:1px solid var(--border-color); }
+      .wai-estimate-slot[hidden],.wai-estimate-form[hidden] { display:none; }
+      .wai-estimate { max-height:min(66vh,620px); overflow:auto; }
+      .wai-estimate-header { display:flex; align-items:center; gap:.35rem; color:var(--text); font-size:.82rem; }
+      .wai-estimate-header > i { color:var(--principale); }
+      .wai-estimate-close { margin-left:auto; padding:.15rem .3rem; border:0; background:transparent; color:var(--text-muted); cursor:pointer; }
+      .wai-estimate-close:hover { color:var(--text); }
+      .wai-estimate-form { display:grid; gap:.35rem; margin:.55rem 0; }
+      .wai-estimate-form label { display:grid; gap:.2rem; font-size:.7rem; }
+      .wai-estimate-form input { width:100%; min-width:0; padding:.25rem .4rem; border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); }
+      .wai-estimate-target { margin:.5rem 0; font-weight:700; overflow-wrap:anywhere; }
+      .wai-estimate-units { display:grid; gap:.2rem; }
+      .wai-estimate-unit { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:.35rem; align-items:center; padding:.3rem .35rem; border-radius:var(--radius-sm); background:var(--surface-muted); }
+      .wai-estimate-unit-icon { display:flex; align-items:center; justify-content:center; color:var(--principale); }
+      .wai-estimate-unit-icon img,.wai-estimate-unit-icon svg { max-width:20px; max-height:20px; }
+      .wai-estimate-unit-detail { display:grid; min-width:0; line-height:1.2; }
+      .wai-estimate-unit-name { font-weight:600; }
+      .wai-estimate-range { color:var(--text-muted); font-size:.62rem; }
+      .wai-estimate-quantity { font-variant-numeric:tabular-nums; }
+      .wai-estimate-confidence { margin:.48rem 0; color:var(--text-muted); font-size:.67rem; }
+      .wai-estimate-evidence { margin:.4rem 0; color:var(--text-muted); font-size:.68rem; }
+      .wai-estimate-evidence summary { cursor:pointer; color:var(--text); font-weight:600; }
+      .wai-estimate-evidence p { margin:.4rem 0; }
+      .wai-estimate-evidence ul { margin:.25rem 0; padding-left:1.15rem; }
+      .wai-estimate-footer { display:flex; justify-content:space-between; align-items:center; gap:.4rem; margin-top:.5rem; }
+      .wai-estimate-change { border:0; padding:.2rem 0; background:transparent; color:var(--text-muted); font-size:.68rem; cursor:pointer; }
+      .wai-estimate-simulator { display:inline-flex; align-items:center; gap:.3rem; padding:.35rem .5rem; border-radius:var(--radius-sm); background:var(--principale); color:white!important; font-weight:700; text-decoration:none; }
+      .wai-estimate-simulator:hover { filter:brightness(1.1); text-decoration:none; }
+      .wai-estimate-loading,.wai-estimate-empty { margin:.55rem 0; }
       .wai-collaborative-report-icon { margin-left:.35rem; color:var(--principale); }
       .wai-collaborative-report-note { margin-top:.35rem; font-size:.68rem; }
       .wai-obsolete-toggle { padding:0; border:0; color:var(--text-muted); background:transparent; font:inherit; font-size:.65rem; cursor:pointer; }
@@ -1828,7 +1857,7 @@
       .wai-stats-view { padding:0 .75rem .9rem; }
       .wai-stats-failure { color:var(--text); padding:.8rem; border:1px solid var(--border-color);
         border-radius:var(--radius-md); background:var(--surface); }
-      .wai-stats-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
+      .wai-stats-view > button,.wai-estimate-view > button { margin:.3rem .5rem .3rem 0; min-height:32px; padding:.25rem .65rem;
         border:1px solid var(--border-color); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); cursor:pointer; }
       .wai-panel-footer { display:flex; flex-direction:column; gap:.12rem; padding:.42rem .78rem; color:var(--text-muted);
         background:var(--surface-muted); border-top:1px solid var(--border-color); font-size:.59rem; line-height:1.25; }
@@ -2204,7 +2233,9 @@
     try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
     statsViewCleanup = null;
     statsViewDescriptor = null;
-    document.querySelector('#wai-stats-view')?.remove();
+    document.querySelector('#wai-stats-view, #wai-estimate-view')?.remove();
+    const estimateSlot = document.querySelector('.wai-estimate-slot');
+    if (estimateSlot) estimateSlot.hidden = true;
     statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
     statsHiddenSiblings = [];
     document.querySelectorAll('.wai-stats-nav-link,.wai-dynamic-nav-link')
@@ -2306,37 +2337,52 @@
       controller.abort();
       try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
       statsViewCleanup = null; statsViewDescriptor = null;
-      const root = document.querySelector('#wai-stats-view');
+      const root = document.querySelector('#wai-stats-view, #wai-estimate-view');
       if (root) showStatsFailure(root, error?.message || 'Statistiques momentanément indisponibles.');
     }
   }
 
   async function openRemoteView(moduleId, targetId = null) {
-    const existing = document.querySelector('#wai-stats-view');
+    const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
     if (existing?.dataset.waiModule === moduleId && !targetId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
     }
     if (existing) closeStatsView();
+    const inPanel = moduleId === 'wai-estimate';
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
-    if (!content || !menu || !sessionIdentityValid()) return;
-    document.dispatchEvent(new Event('wai:content-view-opening'));
-    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
+    const estimateSlot = document.querySelector('.wai-estimate-slot');
+    if (!menu || (!inPanel && !content) || (inPanel && !estimateSlot) || !sessionIdentityValid()) return;
+    if (!inPanel) document.dispatchEvent(new Event('wai:content-view-opening'));
+    const nativeActive = inPanel ? null : menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
     nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
     const link = moduleId === 'wai-stats' ? menu.querySelector('.wai-stats-nav-link')
       : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
-    link?.classList.add('active');
+    if (!inPanel) link?.classList.add('active');
     const root = document.createElement('section');
-    root.id = 'wai-stats-view'; root.className = 'col-12 wai-stats-view';
+    root.id = inPanel ? 'wai-estimate-view' : 'wai-stats-view';
+    root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
     if (targetId) root.dataset.waiTargetId = String(targetId);
     root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
-    statsHiddenSiblings = [...content.children]
-      .filter(element => element !== menu && element.id !== 'menu_joueur')
-      .map(element => ({ element, hidden: element.hidden }));
-    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-    menu.insertAdjacentElement('afterend', root);
+    if (inPanel) {
+      const panel = estimateSlot.closest('#wai-panel');
+      panel?.classList.remove('wai-panel-collapsed');
+      const toggle = panel?.querySelector('.wai-collapse');
+      if (toggle) {
+        toggle.title = 'Replier WAI'; toggle.setAttribute('aria-label', toggle.title);
+        const icon = toggle.querySelector('i'); if (icon) icon.className = 'far fa-chevron-right';
+      }
+      estimateSlot.hidden = false;
+      estimateSlot.replaceChildren(root);
+    } else {
+      statsHiddenSiblings = [...content.children]
+        .filter(element => element !== menu && element.id !== 'menu_joueur')
+        .map(element => ({ element, hidden: element.hidden }));
+      statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+      menu.insertAdjacentElement('afterend', root);
+    }
     const generation = ++statsViewGeneration;
     const controller = new AbortController();
     statsViewController = controller;

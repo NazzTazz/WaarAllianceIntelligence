@@ -31,7 +31,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
     const modules = current ? [
       ...(stats ? [{ id: 'wai-stats', version: '0.1.0', host_contract_version: 3,
         sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
-      { id: 'wai-estimate', version: '0.1.0', host_contract_version: 3,
+      { id: 'wai-estimate', version: '0.1.1', host_contract_version: 3,
         sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'menu', label: "Estimer l'armée adverse" },
       { id: 'wai-collector', version: '0.1.0', host_contract_version: 4,
         sha256: createHash('sha256').update(collectorSource).digest('hex'), role: 'collector', surface: 'background' }
@@ -43,7 +43,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
   }
   const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
     : stats && path === '/v1/modules/wai-stats/0.1.0/code' ? statsSource
-      : path === '/v1/modules/wai-estimate/0.1.0/code' ? estimateSource : null;
+      : path === '/v1/modules/wai-estimate/0.1.1/code' ? estimateSource : null;
   if (!source) return false;
   queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
     responseText: source, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
@@ -392,8 +392,9 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.ok(spy.querySelector('.wai-ingested').classList.contains('fa-check-circle'));
   const estimateButtons = [...window.document.querySelectorAll('.wai-report-estimate-action')];
   assert.ok(estimateButtons.length > 0);
-  assert.ok(estimateButtons.every(button => button.querySelector('.fa-bullseye')
+  assert.ok(estimateButtons.every(button => button.querySelector('.fa-crosshairs')
     && button.getAttribute('aria-label') === 'Calculer l’armée adverse'));
+  assert.ok(estimateButtons.every(button => button.closest('.wai-report-status')));
   assert.ok(window.document.querySelectorAll('.wai-combat-estimate-action').length > 0);
   assert.equal(window.document.querySelectorAll('[href*="sim.waar-tools.fr?"]').length, 0);
   assert.equal(estimatePayloads.length, 0, 'ouvrir le Journal ne calcule aucune armée');
@@ -406,16 +407,21 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
   assert.equal(obsolete.querySelector('.toast-body').hidden, false);
 
   estimateButtons[0].click();
-  await waitFor(() => window.document.querySelector('.wai-estimate-result table'));
+  await waitFor(() => window.document.querySelector('.wai-estimate-unit'));
   assert.equal(estimatePayloads.length, 1);
   assert.equal(estimatePayloads[0].source_player_id, 900001);
-  assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Soldats\s*2[\s\u202f]*759/);
+  assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Soldats.*2[\s\u202f]*759/s);
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /2[\s\u202f]*600\s*–\s*2[\s\u202f]*900/);
+  assert.equal(window.document.querySelector('#wai-estimate-view')?.closest('#wai-panel'), panel);
+  assert.equal(window.document.querySelector('#wai-stats-view'), null);
+  assert.equal(spy.hidden, false);
+  window.document.querySelector('.wai-estimate-evidence summary').click();
   assert.match(window.document.querySelector('.wai-estimate-result').textContent, /Rapport n°2003/);
   const simulator = window.document.querySelector('.wai-estimate a[href*="sim.waar-tools.fr"]');
   assert.equal(simulator.search, '');
   assert.equal(window.document.querySelector('.wai-combat-card'), null);
-  window.document.querySelector('.wai-detail-close').click();
+  window.document.querySelector('.wai-estimate-close').click();
+  assert.equal(window.document.querySelector('#wai-estimate-view'), null);
 
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(spy.querySelectorAll('[data-wai-indicator="ingested"]').length, 1);
@@ -632,8 +638,8 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   await waitFor(() => window.document.querySelector('.wai-attack-estimate-action'));
   assert.ok(plusRequests >= 1);
   const row = window.document.querySelector('#target-row');
-  assert.ok(row.querySelector('.wai-attack-estimate-action .fa-bullseye'));
-  assert.ok(window.document.querySelector('#unknown-target-row .wai-attack-estimate-action .fa-bullseye'));
+  assert.ok(row.querySelector('.wai-attack-estimate-action .fa-crosshairs'));
+  assert.ok(window.document.querySelector('#unknown-target-row .wai-attack-estimate-action .fa-crosshairs'));
   await waitFor(() => row.querySelector('.wai-profile-estimate-action'));
   await poll();
   assert.equal(window.document.querySelectorAll('.wai-attack-estimate-action').length, 2);

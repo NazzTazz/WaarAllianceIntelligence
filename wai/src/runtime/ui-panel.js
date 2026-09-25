@@ -132,6 +132,7 @@
         <div class="wai-section-title">Connaissance du compte</div>
         <div class="wai-knowledge-list"></div>
         <div class="wai-action-slot"></div>
+        <section class="wai-estimate-slot" aria-label="Calcul d’armée adverse" hidden></section>
         <div class="wai-stats" title="Rapports stockés par WAI">
           <span><i class="far fa-user-secret"></i><strong class="wai-spy-count">—</strong> espionnages</span>
           <span><i class="far fa-swords"></i><strong class="wai-combat-count">—</strong> combats</span>

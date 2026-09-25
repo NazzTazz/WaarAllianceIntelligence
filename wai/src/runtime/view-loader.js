@@ -13,7 +13,9 @@
     try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
     statsViewCleanup = null;
     statsViewDescriptor = null;
-    document.querySelector('#wai-stats-view')?.remove();
+    document.querySelector('#wai-stats-view, #wai-estimate-view')?.remove();
+    const estimateSlot = document.querySelector('.wai-estimate-slot');
+    if (estimateSlot) estimateSlot.hidden = true;
     statsHiddenSiblings.forEach(({ element, hidden }) => { element.hidden = hidden; });
     statsHiddenSiblings = [];
     document.querySelectorAll('.wai-stats-nav-link,.wai-dynamic-nav-link')
@@ -115,37 +117,52 @@
       controller.abort();
       try { statsViewCleanup?.(); } catch (_) { console.warn('[WAI modules] Nettoyage incomplet'); }
       statsViewCleanup = null; statsViewDescriptor = null;
-      const root = document.querySelector('#wai-stats-view');
+      const root = document.querySelector('#wai-stats-view, #wai-estimate-view');
       if (root) showStatsFailure(root, error?.message || 'Statistiques momentanément indisponibles.');
     }
   }
 
   async function openRemoteView(moduleId, targetId = null) {
-    const existing = document.querySelector('#wai-stats-view');
+    const existing = document.querySelector('#wai-stats-view, #wai-estimate-view');
     if (existing?.dataset.waiModule === moduleId && !targetId) {
       existing.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); return;
     }
     if (existing) closeStatsView();
+    const inPanel = moduleId === 'wai-estimate';
     const content = document.querySelector('#contenu_connecte');
     const menu = document.querySelector('#menu_principal');
-    if (!content || !menu || !sessionIdentityValid()) return;
-    document.dispatchEvent(new Event('wai:content-view-opening'));
-    const nativeActive = menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
+    const estimateSlot = document.querySelector('.wai-estimate-slot');
+    if (!menu || (!inPanel && !content) || (inPanel && !estimateSlot) || !sessionIdentityValid()) return;
+    if (!inPanel) document.dispatchEvent(new Event('wai:content-view-opening'));
+    const nativeActive = inPanel ? null : menu.querySelector('.nav-link.active:not(.wai-stats-nav-link):not(.wai-dynamic-nav-link)');
     nativeActive?.classList.add('wai-native-nav-link'); nativeActive?.classList.remove('active');
     const link = moduleId === 'wai-stats' ? menu.querySelector('.wai-stats-nav-link')
       : [...menu.querySelectorAll('.wai-dynamic-nav-link')].find(item => item.dataset.waiModuleId === moduleId);
-    link?.classList.add('active');
+    if (!inPanel) link?.classList.add('active');
     const root = document.createElement('section');
-    root.id = 'wai-stats-view'; root.className = 'col-12 wai-stats-view';
+    root.id = inPanel ? 'wai-estimate-view' : 'wai-stats-view';
+    root.className = inPanel ? 'wai-estimate-view' : 'col-12 wai-stats-view';
     root.dataset.waiModule = moduleId;
     if (targetId) root.dataset.waiTargetId = String(targetId);
     root.setAttribute('aria-label', link?.textContent || 'Module Waar Alliance Intelligence');
     root.textContent = 'Chargement du module WAI…';
-    statsHiddenSiblings = [...content.children]
-      .filter(element => element !== menu && element.id !== 'menu_joueur')
-      .map(element => ({ element, hidden: element.hidden }));
-    statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
-    menu.insertAdjacentElement('afterend', root);
+    if (inPanel) {
+      const panel = estimateSlot.closest('#wai-panel');
+      panel?.classList.remove('wai-panel-collapsed');
+      const toggle = panel?.querySelector('.wai-collapse');
+      if (toggle) {
+        toggle.title = 'Replier WAI'; toggle.setAttribute('aria-label', toggle.title);
+        const icon = toggle.querySelector('i'); if (icon) icon.className = 'far fa-chevron-right';
+      }
+      estimateSlot.hidden = false;
+      estimateSlot.replaceChildren(root);
+    } else {
+      statsHiddenSiblings = [...content.children]
+        .filter(element => element !== menu && element.id !== 'menu_joueur')
+        .map(element => ({ element, hidden: element.hidden }));
+      statsHiddenSiblings.forEach(({ element }) => { element.hidden = true; });
+      menu.insertAdjacentElement('afterend', root);
+    }
     const generation = ++statsViewGeneration;
     const controller = new AbortController();
     statsViewController = controller;

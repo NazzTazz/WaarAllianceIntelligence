@@ -17,9 +17,13 @@ Le module `wai-estimate` est découvert après authentification et téléchargé
 l'ouverture. Son opération nommée `calculate` reçoit le joueur autorisé et la
 cible ; le serveur recalcule le scope, isole les observations personnelles et
 d'alliance, puis renvoie seulement l'estimation et sa provenance. Il ne lit pas
-l'armée du demandeur et ne calcule pas d'issue de combat. Une icône cible sur
-les rapports du Journal, les profils et la page Attaquer ouvre cette vue dans le
-conteneur du jeu. La décoration du Journal n'appelle pas l'API d'estimation :
+l'armée du demandeur et ne calcule pas d'issue de combat. Une icône de calcul
+alignée avec l'accusé de réception dans le titre des rapports du Journal, et
+présente sur les profils et la page Attaquer, ouvre un bloc dédié dans la barre
+latérale WAI sans masquer le Journal. Le calcul commence directement pour la
+cible du rapport ; le formulaire sert aux ouvertures depuis le menu. Les symboles
+d'unités sont repris d'un rapport de combat présent dans la page, avec repli sur
+des icônes intégrées lorsqu'aucun rapport ne fournit de symbole. La décoration du Journal n'appelle pas l'API d'estimation :
 seul le clic demande le calcul. Les accusés de réception des rapports restent
 visibles ; les indicateurs dérivés d'une estimation automatique sont retirés.
 
