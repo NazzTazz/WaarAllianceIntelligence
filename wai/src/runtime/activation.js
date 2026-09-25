@@ -1,4 +1,5 @@
   const ACTIVATION_API_URL = 'https://api.waar-tools.fr/v1/activation';
+  const AUTO_ACTIVATION_ENABLED = true;
   const ACTIVATION_KEY_PREFIX = 'waar-alliance-intel:activation:v1';
   let activationRunning = false;
   let automaticActivationAttempted = false;
@@ -51,6 +52,7 @@
   }
 
   async function startAutomaticActivation() {
+    if (!AUTO_ACTIVATION_ENABLED) return;
     if (automaticActivationAttempted || activationRunning) return;
     automaticActivationAttempted = true;
     const player = accountFrom(document);
@@ -71,6 +73,7 @@
   }
 
   async function needsAutomaticActivation(error) {
+    if (!AUTO_ACTIVATION_ENABLED) return false;
     if (error?.code !== 'auth') return false;
     if (!await credentialPromise) return true;
     // Only migrate the old shared storage slot automatically. An individually

@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
-import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,assertModuleConfiguration } from "./modules.ts";
+import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
 
 const TOKEN="a".repeat(64),config=parseConfig({DATABASE_URL:"postgresql://wai:test@postgres:5432/wai",WAI_ALLOWED_ORIGIN:"https://waar.me"});
 function result<Row extends QueryResultRow>(rows:Row[]):QueryResult<Row>{return{rows,rowCount:rows.length,command:"SELECT",oid:0,fields:[]};}
@@ -32,4 +32,69 @@ test("ordinary, blocked, ambiguous and revoked credentials receive no executable
   for(const fixture of [{players:[900099],active:true,role:null,blocked:false,status:403},{players:[900001],active:true,role:"maintainer" as const,blocked:true,status:403},{players:[900001,900002],active:true,role:"maintainer" as const,blocked:false,status:403},{players:[900001],active:false,role:"maintainer" as const,blocked:false,status:401}]){
     const app=await buildApp({config,database:database(fixture.players,fixture.active,fixture.role,fixture.blocked),logger:false});try{const headers={authorization:`Bearer ${TOKEN}`};const discovery=await app.inject({method:"GET",url:"/v1/modules",headers});if(fixture.active){assert.equal(discovery.statusCode,200);assert.deepEqual(discovery.json().modules,[]);}else assert.equal(discovery.statusCode,401);const code=await app.inject({method:"GET",url:`/v1/modules/${ADMIN_MODULE_ID}/${ADMIN_MODULE_VERSION}/code`,headers});assert.equal(code.statusCode,fixture.status);assert.doesNotMatch(code.body,/export default|Administration WAI/);}finally{await app.close();}
   }
+});
+
+test("new clients discover statistics on demand while schema 2 remains stable",async()=>{
+  for(const role of [null,"maintainer"] as const){
+    const app=await buildApp({config,database:database([900001],true,role),logger:false});
+    try{
+      const headers={authorization:`Bearer ${TOKEN}`,origin:"https://waar.me"};
+      const old=await app.inject({method:"GET",url:"/v1/modules",headers});
+      assert.equal(old.json().schema_version,2);
+      assert.equal(old.json().modules.length,role?1:0);
+      const discovery=await app.inject({method:"GET",url:"/v1/modules?schema=3",headers});
+      assert.equal(discovery.statusCode,200);
+      assert.equal(discovery.json().schema_version,3);
+      assert.equal(discovery.json().host_contract_version,STATS_HOST_CONTRACT_VERSION);
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===STATS_MODULE_ID),{
+        id:STATS_MODULE_ID,version:STATS_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
+        sha256:STATS_MODULE_SHA256,role:"player",surface:"menu",label:"Stats"
+      });
+      const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers});
+      assert.equal(code.statusCode,200);
+      assert.equal(createHash("sha256").update(code.body).digest("hex"),STATS_MODULE_SHA256);
+      const exported=(await import(`data:text/javascript;base64,${Buffer.from(code.body).toString("base64")}`)).default;
+      assert.equal(exported.hostContractVersion,STATS_HOST_CONTRACT_VERSION);
+      assert.equal(typeof exported.mount,"function");
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===COLLECTOR_MODULE_ID),{
+        id:COLLECTOR_MODULE_ID,version:COLLECTOR_MODULE_VERSION,host_contract_version:COLLECTOR_HOST_CONTRACT_VERSION,
+        sha256:COLLECTOR_MODULE_SHA256,role:"collector",surface:"background"
+      });
+      const collector=await app.inject({method:"GET",url:`/v1/modules/${COLLECTOR_MODULE_ID}/${COLLECTOR_MODULE_VERSION}/code`,headers});
+      assert.equal(collector.statusCode,200);
+      assert.equal(createHash("sha256").update(collector.body).digest("hex"),COLLECTOR_MODULE_SHA256);
+    }finally{await app.close();}
+  }
+  const app=await buildApp({config,database:database([900001],false),logger:false});
+  try{
+    const discovery=await app.inject({method:"GET",url:"/v1/modules?schema=3",headers:{authorization:`Bearer ${TOKEN}`}});
+    assert.equal(discovery.statusCode,401);
+    const code=await app.inject({method:"GET",url:`/v1/modules/${STATS_MODULE_ID}/${STATS_MODULE_VERSION}/code`,headers:{authorization:`Bearer ${TOKEN}`}});
+    assert.equal(code.statusCode,401);
+    assert.doesNotMatch(code.body,/export default/);
+  }finally{await app.close();}
+});
+
+test("collector ingestion alias keeps the existing scope check and old route",async()=>{
+  const scoped:Database={
+    async query<Row extends QueryResultRow>(sql:string,values?:unknown[]):Promise<QueryResult<Row>>{
+      if(sql.includes("from public.ingestion_credentials"))return result([{found:1}]) as unknown as QueryResult<Row>;
+      if(sql.includes("from public.ingestion_credential_scopes")){
+        assert.deepEqual(values,[hashBearerToken(TOKEN),900001,"solo:900001"]);
+        return result([{source_player_id:"900001",alliance_key:"solo:900001"}]) as unknown as QueryResult<Row>;
+      }
+      throw new Error(`unexpected query: ${sql}`);
+    },async end(){}
+  };
+  const app=await buildApp({config,database:scoped,logger:false});
+  try{
+    const body={schema_version:2,source_player:{id:900001,name:null},source_alliance:{id:null,name:null},events:[]};
+    for(const url of ["/v1/ingest","/v1/modules/wai-collector/api/ingest"]){
+      const response=await app.inject({method:"POST",url,headers:{authorization:`Bearer ${TOKEN}`},payload:body});
+      assert.equal(response.statusCode,200);
+      assert.deepEqual(response.json(),{ok:true,accepted:0,duplicates:0,conflicts:0,results:[]});
+    }
+    const refused=await app.inject({method:"POST",url:"/v1/modules/wai-collector/api/ingest",payload:body});
+    assert.equal(refused.statusCode,401);
+  }finally{await app.close();}
 });

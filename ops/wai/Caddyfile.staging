@@ -1,0 +1,26 @@
+# Managed staging site. Append as a separate block to the gateway Caddyfile.
+staging.waar-tools.fr {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	handle /wai/waar-wai-collector.meta.js {
+		root * /data/static/staging/current
+		uri strip_prefix /wai
+		header Content-Type "text/x-userscript-meta; charset=utf-8"
+		header Cache-Control "no-cache"
+		file_server
+	}
+	handle /wai/waar-wai-collector.user.js {
+		root * /data/static/staging/current
+		uri strip_prefix /wai
+		header Content-Type "text/javascript; charset=utf-8"
+		header Cache-Control "no-cache"
+		file_server
+	}
+	handle {
+		reverse_proxy wai-staging-api:3000 {
+			health_uri /ready
+			health_interval 30s
+			health_timeout 3s
+		}
+	}
+}

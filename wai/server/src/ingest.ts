@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { QueryResultRow } from "pg";
 
 import { requireCredentialScope, resolveCredentialToken } from "./auth.ts";
@@ -49,7 +49,7 @@ function isInvalidEventDatabaseError(error: unknown): boolean {
 }
 
 export function registerIngestRoute(app: FastifyInstance, database: Database, membership?: Membership): void {
-  app.post("/v1/ingest", async (request, reply) => {
+  const handler = async (request: FastifyRequest, reply: FastifyReply) => {
     const tokenHash = await resolveCredentialToken(database, authorization(request));
     const envelope = parseEnvelope(request.body);
     if (membership && !envelope.collectionContext) {
@@ -98,5 +98,7 @@ export function registerIngestRoute(app: FastifyInstance, database: Database, me
     return membership
       ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest)
       : await ingest(database);
-  });
+  };
+  app.post("/v1/ingest", handler);
+  app.post("/v1/modules/wai-collector/api/ingest", handler);
 }

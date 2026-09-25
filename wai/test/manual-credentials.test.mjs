@@ -184,12 +184,9 @@ test('refus : retrait des rapports, liens et détails avec restauration de la pa
   const c = client();
   const dom = new JSDOM('<main hidden>Waar</main><article class="wai-injected-report">Rapport</article><a class="waar-sim-link">Simulation</a><div class="wai-report-status">Renseignement</div><section id="wai-stats-view">Détails</section>');
   c.context.document = dom.window.document;
-  const ui = fs.readFileSync(new URL('../src/runtime/ui-stats.js', import.meta.url), 'utf8');
-  const closeFunction = ui.match(/  function closeStatsView\(\) \{[\s\S]*?\n  \}/)[0];
-  c.context.statsHiddenSiblings = [{ element: dom.window.document.querySelector('main'), hidden: false }];
-  c.context.evolutionCharts = [];
-  const destroyFunction = ui.match(/  function destroyEvolutionCharts\(\) \{[\s\S]*?\n  \}/)[0];
-  vm.runInContext(destroyFunction + '\n' + closeFunction, c.context);
+  const ui = fs.readFileSync(new URL('../src/runtime/view-loader.js', import.meta.url), 'utf8');
+  vm.runInContext(ui.slice(0, ui.indexOf('  function statsDescriptor(')), c.context);
+  vm.runInContext("statsHiddenSiblings = [{ element: document.querySelector('main'), hidden: false }]", c.context);
   c.context.lastSimulation = { sensitive: true };
   c.context.sourceArmy = { sensitive: true };
   const reading = c.api.requestWaiStatus({});

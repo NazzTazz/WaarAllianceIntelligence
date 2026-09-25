@@ -156,6 +156,7 @@
         <span><span class="wai-client-version">${CLIENT_VERSION}</span> · <span class="wai-api-version">API —</span></span>
       </div>`;
     document.body.append(panel);
+    panel.querySelector('.wai-resume-activation').hidden = typeof AUTO_ACTIVATION_ENABLED !== 'undefined' && !AUTO_ACTIVATION_ENABLED;
     panel.querySelector('.wai-resume-activation').addEventListener('click', () => activateWai());
     panel.querySelector('.wai-import-credential').addEventListener('click', configureWaiAccess);
     const collapsed = Boolean(await GM.getValue(PANEL_COLLAPSED_KEY, false));

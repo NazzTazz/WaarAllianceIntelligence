@@ -101,8 +101,10 @@ d'espionnage.
 
 Le panneau global affiche l'état de synchronisation, le joueur, l'alliance, la
 fraîcheur des données, les volumes d'observations et les versions client/API. Les
-graphiques Chart.js sont chargés à la demande et proposent des périodes de 24 h à
-56 jours avec regroupement dans le fuseau IANA du navigateur.
+mini graphiques restent dans le cœur. La vue détaillée est téléchargée à sa
+première ouverture et propose des périodes de 24 h à 56 jours avec regroupement
+dans le fuseau IANA du navigateur. Chart.js reste un `@require` chargé par
+Tampermonkey au démarrage ; voir [les mesures et limites](DYNAMIC-STATS.md).
 
 ## Développement et vérification
 

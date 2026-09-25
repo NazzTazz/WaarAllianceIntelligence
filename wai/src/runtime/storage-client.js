@@ -18,6 +18,7 @@
 
   function blockWaiAccess(message, status = 'auth_required', retrySeconds = 0) {
     if (typeof deactivateWaiModules === 'function') deactivateWaiModules();
+    if (typeof deactivateCollectorModule === 'function') deactivateCollectorModule();
     accessGeneration++;
     accessPaused = true;
     accessFailure = Object.assign(new Error(message), { code: status === 'configuring' ? 'configuration' : status === 'update_required' ? 'update' : 'auth' });
@@ -334,22 +335,8 @@
   }
 
   async function send(payload) {
-    const token = await authorizedToken();
-    return new Promise((resolve, reject) => {
-      accessRequest({
-        method: 'POST',
-        url: API_URL,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        data: JSON.stringify(payload),
-        timeout: 15000,
-        onload: response => {
-          if (response.status >= 200 && response.status < 300) resolve(JSON.parse(response.responseText));
-          else reject(new Error(`API Waar: HTTP ${response.status}`));
-        },
-        onerror: () => reject(new Error('API Waar injoignable')),
-        ontimeout: () => reject(new Error('Délai dépassé pour l’API Waar'))
-      }, reject);
-    });
+    if (!collectorRuntime?.send) throw new Error('Module de collecte indisponible : lot conservé');
+    return collectorRuntime.send(payload);
   }
 
   async function requestSimulationBatch(requests, options = {}) {

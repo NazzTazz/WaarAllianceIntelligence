@@ -3,10 +3,48 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { createHash, webcrypto } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const root = path.resolve(import.meta.dirname, '..');
 const script = fs.readFileSync(path.join(root, 'waar-wai-collector.user.js'), 'utf8');
+const collectorSource = fs.readFileSync(path.join(root, 'modules/collector.mjs'), 'utf8');
+const statsSource = fs.readFileSync(path.join(root, 'modules/stats.mjs'), 'utf8');
+function installModuleLoader(window) {
+  const blobs = new Map();
+  Object.defineProperty(window, 'crypto', { value: webcrypto });
+  window.TextEncoder = TextEncoder;
+  window.Blob = Blob;
+  window.URL.createObjectURL = blob => { const url = `blob:wai-${blobs.size}`; blobs.set(url, blob); return url; };
+  window.URL.revokeObjectURL = url => blobs.delete(url);
+  window.__import = async url => ({ default: window.eval(`(() => { ${
+    (await blobs.get(url).text()).replace('export default module;', 'return module;')
+  } })()`) });
+}
+function respondToModuleRequest(options, { stats = false } = {}) {
+  const url = new URL(options.url);
+  const path = url.pathname;
+  if (path === '/v1/modules') {
+    const current = url.searchParams.get('schema') === '3';
+    const modules = current ? [
+      ...(stats ? [{ id: 'wai-stats', version: '0.1.0', host_contract_version: 3,
+        sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
+      { id: 'wai-collector', version: '0.1.0', host_contract_version: 4,
+        sha256: createHash('sha256').update(collectorSource).digest('hex'), role: 'collector', surface: 'background' }
+    ] : [];
+    queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
+      responseText: JSON.stringify({ ok: true, schema_version: current ? 3 : 2,
+        host_contract_version: current ? 3 : 2, modules }) }));
+    return true;
+  }
+  const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
+    : stats && path === '/v1/modules/wai-stats/0.1.0/code' ? statsSource : null;
+  if (!source) return false;
+  queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
+    responseText: source, responseHeaders: 'content-type: text/javascript; charset=utf-8' }));
+  return true;
+}
 test('own profile heading resolves identity without borrowing another player name', () => {
   const c = vm.createContext({ URL });
   vm.runInContext(fs.readFileSync(path.join(root, 'src/runtime/domain.js'), 'utf8') + '\nglobalThis.read=accountFrom;', c);
@@ -96,10 +134,12 @@ const waitFor = async (predicate, timeout = 2000) => {
 test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique du Journal', async () => {
   const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
   const { window } = dom;
+  installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   let conflictedReportId = null;
   let statusAnomaly = false;
   let detailPolls = 0;
+  let statsCodeRequests = 0;
   let collectedArmy = null;
   let registeredAllianceId = null;
   const detailPeriods = [];
@@ -116,12 +156,10 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
-      if (new URL(options.url).pathname === '/v1/modules') {
-        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 2, modules: []
-        }) }));
-        return;
+      if (new URL(options.url).pathname === '/v1/modules/wai-stats/0.1.0/code') {
+        statsCodeRequests++;
       }
+      if (respondToModuleRequest(options, { stats: true })) return;
       const payload = JSON.parse(options.data);
       if (/\/register$/.test(new URL(options.url).pathname)) {
         registeredAllianceId = payload.source_alliance.id;
@@ -142,7 +180,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
             ? (conflictedReportId = event.data.report_id, 'conflict')
             : event.kind === 'spy' ? 'already_known' : 'ingested'
         }));
-        queueMicrotask(() => options.onload({ status: 200, responseText: JSON.stringify({ ok: true, results }) }));
+        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
+          responseText: JSON.stringify({ ok: true, results }) }));
         return;
       }
       if (/\/(?:waar-)?status$/.test(new URL(options.url).pathname)) {
@@ -277,7 +316,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
     return { ok: true, status: 200, text: async () => html };
   };
 
-  window.eval(script);
+  window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
   await waitFor(() => window.document.querySelector('.wai-army-inferred')
     && window.document.querySelector('.wai-army-known')
     && window.document.querySelector('.wai-connection-ok'));
@@ -333,6 +372,7 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   const normalContent = window.document.querySelector('#flashMessages');
   assert.ok(statsNav);
   assert.equal(statsNav.querySelector('span').textContent, 'Stats');
+  assert.equal(statsCodeRequests, 0, 'detailed statistics are not downloaded at startup');
   panel.querySelector('.wai-chart-combats').click();
   await waitFor(() => chartConfigs.length === 3);
   assert.ok(window.document.querySelector('#wai-stats-view'));
@@ -341,6 +381,8 @@ test('affiche les ACK et renseignements WAI sans doublon sur le DOM synthétique
   assert.ok(normalContent.hidden);
   assert.ok(!nativeActive.classList.contains('active'));
   assert.equal(detailPolls, 1);
+  assert.equal(statsCodeRequests, 1);
+  assert.match(window.document.querySelector('.wai-detail-summary').textContent, /Armée offensive.*221 404.*Combats enregistrés/s);
   assert.deepEqual(detailPeriods, ['7d']);
   assert.equal(window.document.querySelectorAll('.wai-range').length, 6);
   assert.equal(chartConfigs[2].type, 'bar');
@@ -471,6 +513,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
   let activeArmyHtml = armyCompositionHtml();
   const dom = new JSDOM(activeArmyHtml, { url: 'https://waar.me/armee', runScripts: 'outside-only' });
   const { window } = dom;
+  installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   const chartConfigs = [];
   let destroyedCharts = 0;
@@ -485,12 +528,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
-      if (new URL(options.url).pathname === '/v1/modules') {
-        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 2, modules: []
-        }) }));
-        return;
-      }
+      if (respondToModuleRequest(options)) return;
       const payload = JSON.parse(options.data);
       const path = new URL(options.url).pathname;
       if (/\/register$/.test(path)) {
@@ -502,7 +540,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
       }
       if (/\/(?:waar-)?ingest$/.test(path)) {
         queueMicrotask(() => options.onload({
-          status: 200,
+          status: 200, finalUrl: options.url,
           responseText: JSON.stringify({
             ok: true,
             results: payload.events.map(event => ({ event_id: event.event_id, status: 'ingested' })),
@@ -543,7 +581,7 @@ test('affiche une composition d’armée en anneau sous le formulaire sans doubl
     return { ok: true, status: 200, text: async () => html };
   };
 
-  window.eval(script);
+  window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
   await waitFor(() => chartConfigs.length === 1 && window.document.querySelector('#wai-army-composition'));
 
   const section = window.document.querySelector('#wai-army-composition');
@@ -593,6 +631,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
   virtualConsole.on('jsdomError', error => navigationErrors.push(error));
   const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only', virtualConsole });
   const { window } = dom;
+  installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
   let poll = null;
   let plusRequests = 0;
@@ -610,12 +649,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
     setValue: async (key, value) => store.set(key, value),
     notification: () => {},
     xmlHttpRequest(options) {
-      if (new URL(options.url).pathname === '/v1/modules') {
-        queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, responseText: JSON.stringify({
-          ok: true, schema_version: 2, host_contract_version: 2, modules: []
-        }) }));
-        return;
-      }
+      if (respondToModuleRequest(options)) return;
       const payload = JSON.parse(options.data);
       if (/\/register$/.test(new URL(options.url).pathname)) {
         const allianceKey = payload.source_alliance.id
@@ -630,7 +664,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
       }
       if (/\/(?:waar-)?ingest$/.test(new URL(options.url).pathname)) {
         queueMicrotask(() => options.onload({
-          status: 200,
+          status: 200, finalUrl: options.url,
           responseText: JSON.stringify({
             ok: true,
             results: payload.events.map(event => ({ event_id: event.event_id, status: 'ingested' })),
@@ -697,7 +731,7 @@ test('enrichit Attaquer et un profil, parcourt la pagination AJAX et reprend apr
     return { ok: true, status: 200, text: async () => html };
   };
 
-  window.eval(script);
+  window.eval(script.replace('await import(url)', 'await globalThis.__import(url)'));
   await waitFor(() => simulationRequests > 0 && !window.document.querySelector('#target-row').dataset.waarAttackSimLoading);
   assert.equal(window.document.querySelector('.waar-attack-sim-link'), null);
   assert.ok(plusRequests >= 1);
@@ -763,8 +797,9 @@ for (const scenario of ['absent', 'legacy401', 'legacy403', 'pending']) test(`on
     registerMenuCommand: (label, callback) => { menus.push({ label, callback }); },
     xmlHttpRequest: options => {
       calls++;
-      if (options.url.endsWith('/register') && scenario.startsWith('legacy')) {
-        options.onload({ status: scenario === 'legacy401' ? 401 : 403, responseText: JSON.stringify({ error: { code: 'forbidden_scope' } }) });
+      if (new URL(options.url).pathname === '/v1/modules' && scenario.startsWith('legacy')) {
+        options.onload({ status: scenario === 'legacy401' ? 401 : 403, finalUrl: options.url,
+          responseText: JSON.stringify({ error: { code: 'forbidden_scope' } }) });
         return;
       }
       assert.match(options.url, /activation\/request$/);
@@ -776,7 +811,7 @@ for (const scenario of ['absent', 'legacy401', 'legacy403', 'pending']) test(`on
   };
   window.eval(script);
   await waitFor(() => window.document.querySelector('.wai-onboarding-message')?.textContent.includes('Compte bloqué'));
-  assert.equal(calls, scenario.startsWith('legacy') ? 2 : 1);
+  assert.equal(calls, scenario.startsWith('legacy') ? 4 : 1);
   assert.equal(store.has('waar-alliance-intel:credential:v1'), scenario.startsWith('legacy'));
   assert.deepEqual(menus, []);
   assert.equal(window.document.querySelector('.wai-onboarding-actions').hidden, false);
@@ -788,6 +823,31 @@ for (const scenario of ['absent', 'legacy401', 'legacy403', 'pending']) test(`on
   window.prompt = () => { prompted = true; return null; };
   window.document.querySelector('.wai-import-credential').click();
   assert.equal(prompted, true, 'the in-panel fallback actually opens the operator import');
+  dom.window.close();
+});
+
+test('staging without a credential offers manual import and does not call the API', async () => {
+  const build = spawnSync(process.execPath, ['tools/build-userscript.mjs', '--staging'], {
+    cwd: root, env: { ...process.env, WAI_STAGING_BUILD_NUMBER: '0' }, encoding: 'utf8'
+  });
+  assert.equal(build.status, 0, build.stderr);
+  const stagingScript = fs.readFileSync(path.join(root, 'dist/staging/waar-wai-collector.user.js'), 'utf8');
+  const dom = new JSDOM(accountMenu, { url: 'https://waar.me/classement', runScripts: 'outside-only', pretendToBeVisual: true });
+  const { window } = dom;
+  window.Chart = class { destroy() {} };
+  window.setInterval = () => 0;
+  window.alert = () => { throw new Error('No alert expected'); };
+  window.GM = {
+    getValue: async (_key, fallback) => fallback,
+    setValue: async () => { throw new Error('No credential may be stored'); },
+    xmlHttpRequest: () => { throw new Error('No API request without a credential'); },
+    notification: () => {}
+  };
+  window.eval(stagingScript);
+  await waitFor(() => window.document.querySelector('.wai-onboarding-actions')?.hidden === false);
+  assert.match(window.document.querySelector('.wai-onboarding-message').textContent, /administrateur/);
+  assert.equal(window.document.querySelector('.wai-resume-activation').hidden, true);
+  assert.equal(window.document.querySelector('.wai-import-credential').hidden, false);
   dom.window.close();
 });
 
