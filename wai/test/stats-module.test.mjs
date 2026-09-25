@@ -7,6 +7,10 @@ import { JSDOM } from 'jsdom';
 test('detailed player charts render without Chart.js in the downloaded module realm', async () => {
   const dom = new JSDOM('<section id="stats"></section>');
   const { document } = dom.window;
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() { return this.classList.contains('wai-detail-chart-combats') ? 1060 : 0; },
+  });
   const context = vm.createContext({
     document,
     window: {},
@@ -60,9 +64,13 @@ test('detailed player charts render without Chart.js in the downloaded module re
   assert.equal(armyTooltip.hidden, true);
   assert.equal(marker.style.display, 'none');
   const combatSvg = root.querySelector('.wai-detail-chart-combats svg');
-  combatSvg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 240 });
-  combatSvg.parentElement.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 290 });
-  combatSvg.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 588, clientY: 100 }));
+  assert.equal(combatSvg.getAttribute('viewBox'), '0 0 1042 240');
+  const bars = [...combatSvg.querySelectorAll('rect:not([fill="transparent"])')];
+  assert.equal(bars[0].getAttribute('width'), '14');
+  assert.equal(bars[0].getAttribute('x'), bars[1].getAttribute('x'));
+  combatSvg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1042, height: 240 });
+  combatSvg.parentElement.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1060, height: 290 });
+  combatSvg.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 1030, clientY: 100 }));
   assert.match(combatSvg.parentElement.querySelector('.wai-detail-svg-tooltip').textContent, /Gagnés : 2.*Perdus : 1/s);
   assert.equal(root.querySelector('.wai-detail-content').hidden, false);
   assert.equal(root.querySelector('.wai-detail-army').parentElement.hidden, false);

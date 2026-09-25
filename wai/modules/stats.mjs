@@ -2,7 +2,7 @@
 // credential and the status request; this module receives only their result.
 const module = {
   id: 'wai-stats',
-  version: '0.1.2',
+  version: '0.1.3',
   hostContractVersion: 3,
   async mount(host) {
     if (host?.contractVersion !== 3 || !host.root || !host.signal || typeof host.requestDetail !== 'function') {
@@ -11,10 +11,13 @@ const module = {
     const { root, signal } = host;
     const charts = [];
     let generation = 0;
+    let lastDetail;
+    let chartWidth = 0;
+    let resizeObserver;
     const number = value => new Intl.NumberFormat('fr-FR').format(Number(value) || 0);
     const color = (variable, fallback) => getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
     const clearCharts = () => { charts.splice(0).forEach(chart => chart.destroy?.()); };
-    const cleanup = () => { generation++; clearCharts(); root.replaceChildren(); };
+    const cleanup = () => { generation++; resizeObserver?.disconnect(); clearCharts(); root.replaceChildren(); };
     const shell = document.createElement('div');
     shell.className = 'wai-detail-shell';
     shell.innerHTML = `<div class="wai-detail-header">
@@ -94,7 +97,9 @@ const module = {
     const svgChart = (selector, title, rows, series, label, bars = false) => {
       const canvas = root.querySelector(selector);
       canvas.hidden = true;
-      const width = 600, height = bars ? 240 : 210, left = 42, right = 12, top = 28, bottom = 30;
+      const container = canvas.parentElement;
+      const width = Math.max(240, container.clientWidth ? container.clientWidth - 18 : 600);
+      const height = bars ? 240 : 210, left = 42, right = 12, top = 28, bottom = 30;
       const plotWidth = width - left - right, plotHeight = height - top - bottom;
       const values = rows.flatMap(row => series.map(item => Number(row[item.key]) || 0));
       const min = bars ? -Math.max(1, ...values) : Math.min(0, ...values);
@@ -117,15 +122,15 @@ const module = {
       svg.append(svgNode('rect', { x: left, y: top, width: plotWidth, height: plotHeight,
         fill: 'transparent', 'pointer-events': 'all' }));
       if (rows.length) {
-        for (const [seriesIndex, item] of series.entries()) {
+        for (const item of series) {
           const stroke = item.borderColor || item.backgroundColor;
           if (bars) {
-            const barWidth = Math.min(10, plotWidth / Math.max(1, rows.length) / series.length * .8);
+            const barWidth = Math.min(14, plotWidth / Math.max(1, rows.length - 1) * .8);
             rows.forEach((row, index) => {
               const value = (item.key === 'losses' ? -1 : 1) * (Number(row[item.key]) || 0);
               if (!value) return;
-              const middle = x(index) + (seriesIndex - (series.length - 1) / 2) * barWidth;
-              svg.append(svgNode('rect', { x: middle - barWidth / 2, y: Math.min(y(0), y(value)), width: barWidth,
+              const barX = Math.max(left, Math.min(x(index) - barWidth / 2, width - right - barWidth));
+              svg.append(svgNode('rect', { x: barX, y: Math.min(y(0), y(value)), width: barWidth,
                 height: Math.abs(y(value) - y(0)), fill: stroke }));
             });
           } else {
@@ -144,7 +149,6 @@ const module = {
         const empty = svgNode('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: color('--text-muted', '#777') });
         empty.textContent = 'Pas encore assez de données'; svg.append(empty);
       }
-      const container = canvas.parentElement;
       container.append(svg);
       if (!rows.length) return;
       const tooltip = document.createElement('div');
@@ -188,6 +192,8 @@ const module = {
       svg.addEventListener('pointerleave', () => { tooltip.hidden = true; marker.style.display = 'none'; shownIndex = -1; });
     };
     const render = detail => {
+      lastDetail = detail;
+      chartWidth = root.querySelector('.wai-detail-chart-combats').clientWidth;
       clearCharts();
       root.querySelectorAll('.wai-detail-chart svg').forEach(svg => svg.remove());
       root.querySelectorAll('.wai-detail-svg-tooltip').forEach(tooltip => tooltip.remove());
@@ -255,6 +261,13 @@ const module = {
         ] }, options: combatOptions,
       }));
     };
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(() => {
+        const width = root.querySelector('.wai-detail-chart-combats')?.clientWidth || 0;
+        if (lastDetail && typeof window.Chart !== 'function' && width > 0 && Math.abs(width - chartWidth) > 2) render(lastDetail);
+      });
+      resizeObserver.observe(root.querySelector('.wai-detail-chart-combats'));
+    }
     const load = async period => {
       const turn = ++generation;
       ranges.forEach(button => button.classList.toggle('active', button.dataset.period === period));
