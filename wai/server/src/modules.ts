@@ -10,7 +10,7 @@ import { AppError } from "./errors.ts";
 export const MODULE_DISCOVERY_SCHEMA_VERSION = 2;
 export const MODULE_HOST_CONTRACT_VERSION = 2;
 export const STATS_MODULE_ID = "wai-stats";
-export const STATS_MODULE_VERSION = "0.1.1";
+export const STATS_MODULE_VERSION = "0.1.2";
 export const STATS_HOST_CONTRACT_VERSION = 3;
 export const ESTIMATE_MODULE_ID = "wai-estimate";
 export const ESTIMATE_MODULE_VERSION = "0.2.0";

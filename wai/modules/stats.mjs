@@ -2,7 +2,7 @@
 // credential and the status request; this module receives only their result.
 const module = {
   id: 'wai-stats',
-  version: '0.1.1',
+  version: '0.1.2',
   hostContractVersion: 3,
   async mount(host) {
     if (host?.contractVersion !== 3 || !host.root || !host.signal || typeof host.requestDetail !== 'function') {
@@ -42,6 +42,12 @@ const module = {
     root.replaceChildren(shell);
     const style = document.createElement('style');
     style.textContent = "      .wai-detail-shell { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--border-color);\r\n        border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); overflow:hidden; }\r\n      .wai-detail-header { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; min-height:42px; padding:.42rem .7rem;\r\n        background:var(--surface-muted); border-bottom:1px solid var(--border-color); color:var(--text); }\r\n      .wai-detail-header > span:first-child { display:flex; align-items:center; color:var(--text); }\r\n      .wai-detail-header > span:first-child i { color:var(--principale); }\r\n      .wai-range-group { display:flex; flex-wrap:wrap; gap:.2rem; margin-left:auto; }\r\n      .wai-range,.wai-detail-close { border:1px solid var(--border-color); color:var(--text-muted); background:var(--surface); cursor:pointer; }\r\n      .wai-range { padding:.2rem .48rem; border-radius:999px; font-size:.68rem; font-weight:600; }\r\n      .wai-range.active,.wai-range:hover { color:#fff; border-color:var(--principale); background:var(--principale); }\r\n      .wai-detail-close { min-height:28px; padding:.2rem .5rem; border-radius:var(--radius-sm); font-size:.68rem; }\r\n      .wai-detail-body { padding:.8rem; }\r\n      .wai-detail-loading { display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:220px; color:var(--text-muted); }\n      .wai-detail-loading[hidden],.wai-detail-content[hidden] { display:none; }\n      .wai-detail-content { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; }\n      .wai-detail-summary { grid-column:1 / -1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.5rem; }\n      .wai-detail-summary > div { display:flex; flex-direction:column; gap:.25rem; padding:.55rem .65rem;\n        border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface-muted); }\n      .wai-detail-summary span { color:var(--text-muted); font-size:.68rem; }\n      .wai-detail-summary strong { color:var(--text); font-size:.9rem; font-variant-numeric:tabular-nums; }\n      .wai-detail-chart { position:relative; min-height:230px; padding:.55rem; border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--surface); }\r\n      .wai-detail-chart-combats { grid-column:1 / -1; min-height:290px; }\r\n      .wai-detail-count { grid-column:1 / -1; color:var(--text-muted); font-size:.68rem; text-align:right; }\r\n      @media (max-width:767.98px) { .wai-detail-content { grid-template-columns:1fr; }\n        .wai-detail-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }\n        .wai-detail-chart-combats { grid-column:auto; } }\n";
+    style.textContent += `.wai-detail-svg-tooltip[hidden]{display:none}
+      .wai-detail-svg-tooltip{position:absolute;z-index:2;pointer-events:none;min-width:120px;max-width:220px;
+        padding:.4rem .55rem;border:1px solid var(--border-color);border-radius:var(--radius-sm);
+        background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text);font-size:.7rem;line-height:1.4}
+      .wai-detail-svg-tooltip strong,.wai-detail-svg-tooltip span{display:block;white-space:nowrap}
+      .wai-detail-svg-tooltip span::before{content:'●';margin-right:.35rem;color:var(--series-color)}`;
     root.prepend(style);
     root.querySelector('.wai-stats-title').textContent = ` Évolution de ${host.playerName || 'mon compte'}`;
     const loading = root.querySelector('.wai-detail-loading');
@@ -80,11 +86,9 @@ const module = {
         return { at: date.toISOString(), wins: Number(row.wins || 0), losses: Number(row.losses || 0) };
       });
     };
-    const svgNode = (name, attributes = {}, title = '') => {
+    const svgNode = (name, attributes = {}) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', name);
       for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-      if (title && name !== 'title') node.append(svgNode('title', {}, title));
-      if (name === 'title') node.textContent = title;
       return node;
     };
     const svgChart = (selector, title, rows, series, label, bars = false) => {
@@ -110,6 +114,8 @@ const module = {
         tick.textContent = number(value);
         svg.append(tick);
       }
+      svg.append(svgNode('rect', { x: left, y: top, width: plotWidth, height: plotHeight,
+        fill: 'transparent', 'pointer-events': 'all' }));
       if (rows.length) {
         for (const [seriesIndex, item] of series.entries()) {
           const stroke = item.borderColor || item.backgroundColor;
@@ -120,13 +126,13 @@ const module = {
               if (!value) return;
               const middle = x(index) + (seriesIndex - (series.length - 1) / 2) * barWidth;
               svg.append(svgNode('rect', { x: middle - barWidth / 2, y: Math.min(y(0), y(value)), width: barWidth,
-                height: Math.abs(y(value) - y(0)), fill: stroke }, `${label(row)} · ${item.label} : ${number(Math.abs(value))}`));
+                height: Math.abs(y(value) - y(0)), fill: stroke }));
             });
           } else {
             const points = rows.map((row, index) => `${x(index).toFixed(1)},${y(Number(row[item.key]) || 0).toFixed(1)}`).join(' ');
             svg.append(svgNode('polyline', { points, fill: 'none', stroke, 'stroke-width': 2 }));
             rows.forEach((row, index) => svg.append(svgNode('circle', { cx: x(index), cy: y(Number(row[item.key]) || 0),
-              r: 3, fill: stroke }, `${label(row)} · ${item.label} : ${number(row[item.key])}`)));
+              r: 3, fill: stroke })));
           }
         }
         for (const index of [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])]) {
@@ -138,11 +144,53 @@ const module = {
         const empty = svgNode('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: color('--text-muted', '#777') });
         empty.textContent = 'Pas encore assez de données'; svg.append(empty);
       }
-      canvas.parentElement.append(svg);
+      const container = canvas.parentElement;
+      container.append(svg);
+      if (!rows.length) return;
+      const tooltip = document.createElement('div');
+      tooltip.className = 'wai-detail-svg-tooltip';
+      tooltip.hidden = true;
+      tooltip.setAttribute('aria-hidden', 'true');
+      container.append(tooltip);
+      const marker = svgNode('line', { y1: top, y2: height - bottom,
+        stroke: color('--text-muted', '#777'), 'stroke-width': 1, 'stroke-dasharray': '3 3' });
+      marker.style.cssText = 'display:none;pointer-events:none';
+      svg.append(marker);
+      let shownIndex = -1;
+      svg.addEventListener('pointermove', event => {
+        const bounds = svg.getBoundingClientRect();
+        if (!bounds.width) return;
+        const position = ((event.clientX - bounds.left) / bounds.width) * width;
+        const index = Math.max(0, Math.min(rows.length - 1,
+          Math.round((position - left) / plotWidth * Math.max(1, rows.length - 1))));
+        if (index !== shownIndex) {
+          const heading = document.createElement('strong');
+          heading.textContent = label(rows[index]);
+          const lines = series.map(item => {
+            const line = document.createElement('span');
+            line.textContent = `${item.label} : ${number(rows[index][item.key])}`;
+            line.style.setProperty('--series-color', item.borderColor || item.backgroundColor);
+            return line;
+          });
+          tooltip.replaceChildren(heading, ...lines);
+          shownIndex = index;
+        }
+        marker.setAttribute('x1', String(x(index)));
+        marker.setAttribute('x2', String(x(index)));
+        marker.style.display = '';
+        tooltip.hidden = false;
+        const parent = container.getBoundingClientRect();
+        const nearX = event.clientX - parent.left + 12;
+        const nearY = event.clientY - parent.top + 12;
+        tooltip.style.left = `${Math.max(4, Math.min(nearX, parent.width - tooltip.offsetWidth - 4))}px`;
+        tooltip.style.top = `${Math.max(4, Math.min(nearY, parent.height - tooltip.offsetHeight - 4))}px`;
+      });
+      svg.addEventListener('pointerleave', () => { tooltip.hidden = true; marker.style.display = 'none'; shownIndex = -1; });
     };
     const render = detail => {
       clearCharts();
       root.querySelectorAll('.wai-detail-chart svg').forEach(svg => svg.remove());
+      root.querySelectorAll('.wai-detail-svg-tooltip').forEach(tooltip => tooltip.remove());
       root.querySelectorAll('.wai-detail-chart canvas').forEach(canvas => { canvas.hidden = false; });
       const period = detail.period || { key: '14d', bucketCount: 14, granularity: 'day' };
       const army = detail.army || [], mining = detail.mining || [];

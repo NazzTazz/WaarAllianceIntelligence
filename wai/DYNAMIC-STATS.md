@@ -56,6 +56,8 @@ Chart.js chargé par Tampermonkey peut vivre dans un contexte différent du
 module ES téléchargé. Depuis `wai-stats` 0.1.1, le module dessine lui-même ses
 trois graphiques en SVG lorsque Chart.js n'est pas visible. Cette correction
 ne demande pas de nouvelle version du userscript.
+Le module 0.1.2 affiche au survol le jour ou l'heure et les valeurs des séries,
+comme le tooltip indexé de Chart.js, pour les trois graphiques SVG.
 
 Le contrat hôte du module admin reste 2. Celui de la vue statistiques est 3 ;
 son identifiant, sa version et son empreinte sont immuables pour une release.
