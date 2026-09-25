@@ -176,7 +176,7 @@ const collectorCode = await fetch('http://127.0.0.1:3000/v1/modules/wai-collecto
 assert.equal(collectorCode.status, 200);
 assert.equal(createHash('sha256').update(await collectorCode.text()).digest('hex'), collector.sha256);
 const estimate = available.modules.find(module => module.id === 'wai-estimate');
-assert.equal(estimate.surface, 'menu');
+assert.equal(estimate.surface, 'contextual');
 assert.equal(estimate.host_contract_version, 3);
 const estimateCode = await fetch('http://127.0.0.1:3000/v1/modules/wai-estimate/' + estimate.version + '/code', {
   headers: { authorization: 'Bearer ' + 'b'.repeat(64) }
