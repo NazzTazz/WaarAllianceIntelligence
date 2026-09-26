@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixture synthétique Operations</title>
+<style>:root{--border-color:#d8dee8;--radius-sm:6px;--surface:#fff;--surface-muted:#f3f6f9;--text:#17212d;--text-muted:#647184;--principale:#315ea8;--rouge:#b4233c;--vert:#197047;--shadow-sm:0 2px 8px #0001}*{box-sizing:border-box}body{margin:0;background:#e9edf2;color:var(--text);font-family:system-ui,sans-serif}#contenu_connecte{width:100%;max-width:1180px;margin:auto;padding:16px;background:#fff;min-height:100vh}.col-12{width:100%;min-width:0}#menu_principal{height:44px;border-bottom:1px solid var(--border-color)}#module-root{max-width:1180px;margin:12px auto}</style>
+<div id="contenu_connecte"><nav id="menu_principal"><a class="nav-link active">Journal</a></nav><div id="menu_joueur"></div><article id="native">Contenu Waar synthétique</article></div><main id="module-root"></main>
+<script type="module">
+import admin from '../../modules/admin.mjs';
+const root=document.querySelector('#module-root'),controller=new AbortController();
+const fixture={ok:true,schema_version:1,generated_at:'2026-09-26T10:00:00Z',target:{version:'3.1.0-rc.2',url:'https://static.waar-tools.fr/wai/waar-wai-collector.user.js'},category:'updates',period:'24h',total:4,confirmed_outdated:2,ghost_count:0,next_cursor:'fixture-page-2',coverage:{started_at:'2026-09-20T00:00:00Z',available:true,recovery_available:true,last_error_gap:null,onboarding:'prospective',errors:'prospective',historical_challenges:'not_reconstructable'},availability:{updates:{available:true,reason:null},ghosts:{available:null,reason:'not_checked'},errors:{available:null,reason:'not_checked'}},items:[
+ {player_id:810001,player_name:'Fixture Alpha',client_version:'3.0.0',version_at:'2026-09-25T12:00:00Z',last_activity_at:'2026-09-26T09:00:00Z',state:'outdated',reminder_state:null,retry_after:null,reminder_available:true,reason:null},
+ {player_id:810002,player_name:'Fixture Beta',client_version:'3.0.1',version_at:'2026-09-24T12:00:00Z',last_activity_at:'2026-09-25T09:00:00Z',state:'outdated',reminder_state:'uncertain',retry_after:'2026-09-27T10:00:00Z',reminder_available:false,reason:'cooldown'},
+ {player_id:810003,player_name:'Fixture Gamma',client_version:null,version_at:null,last_activity_at:'2026-09-23T09:00:00Z',state:'unknown',reminder_state:null,retry_after:null,reminder_available:false,reason:'unknown'}]};
+await admin.mount({contractVersion:2,root,signal:controller.signal,playerId:900001,role:'maintainer',getProof:async()=>({playerId:900001,role:'maintainer'}),request:async(operation,options)=>operation==='analytics'?{ok:true,scope:'global',totals:{combat:0,spy:0},daily:[],traffic:[],served:[],activity:{minutes:60,traffic:[],ingestions:[],served:[]},recentErrors10m:false,users:{installed:0,active30:0,requests30:0},ip_capture_enabled:false}:fixture});
+root.querySelector('.wai-admin-poc-toggle').click();await new Promise(resolve=>setTimeout(resolve));document.querySelector('[data-section="operations"]').click();await new Promise(resolve=>setTimeout(resolve));document.documentElement.dataset.viewport=`${innerWidth}x${innerHeight}`;document.documentElement.dataset.scrollWidth=String(document.documentElement.scrollWidth);
+</script>
+</html>

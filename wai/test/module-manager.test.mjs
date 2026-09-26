@@ -146,6 +146,52 @@ test('admin dashboard charts reports and opens player activity', async () => {
   } finally { controller.abort();cleanup();window.close(); }
 });
 
+test('Operations keeps context, explains uncertainty and replays one reminder intention safely', async () => {
+  const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><div id="menu_joueur"></div><article>Waar</article></div><main></main>', { url: 'https://waar.me/', runScripts: 'dangerously' });
+  const { window } = dom, root = window.document.querySelector('main'), controller = new window.AbortController();
+  Object.defineProperty(window, 'crypto', { value: webcrypto });
+  const module = window.eval(source.replace('export default module;', 'module;'));
+  const calls = [], confirmations = [];
+  const operations = { ok: true, schema_version: 1, generated_at: '2026-09-26T10:00:00Z', target: { version: '3.1.0-rc.2', url: 'https://static.waar-tools.fr/wai/waar-wai-collector.user.js' }, category: 'updates', period: '24h', total: 2, confirmed_outdated: 1, ghost_count: 0, next_cursor: 'next',
+    coverage: { started_at: '2026-09-20T00:00:00Z', available: true, recovery_available: true, last_error_gap: null, onboarding: 'prospective', errors: 'prospective', historical_challenges: 'not_reconstructable' },
+    availability: { updates: { available: true, reason: null }, ghosts: { available: null, reason: 'not_checked' }, errors: { available: null, reason: 'not_checked' } },
+    items: [
+      { player_id: 810001, player_name: 'Fixture Alpha', client_version: '3.0.0', version_at: '2026-09-25T12:00:00Z', last_activity_at: '2026-09-26T09:00:00Z', state: 'outdated', reminder_state: null, retry_after: null, reminder_available: true, reason: null },
+      { player_id: 810002, player_name: 'Fixture Beta', client_version: null, version_at: null, last_activity_at: '2026-09-25T09:00:00Z', state: 'unknown', reminder_state: null, retry_after: null, reminder_available: false, reason: 'unknown' }
+    ] };
+  let reminderAttempts = 0;
+  window.confirm = text => { confirmations.push(text); return true; };
+  const cleanup = await module.mount({ contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
+    getProof: async () => ({ playerId: 900001, role: 'maintainer' }),
+    request: async (operation, options) => {
+      calls.push({ operation, options });
+      if (operation === 'analytics') return { ok: true, scope: 'global', totals: { combat: 0, spy: 0 }, daily: [], traffic: [], served: [], activity: { minutes: 60, traffic: [], ingestions: [], served: [] }, recentErrors10m: false, users: { installed: 0, active30: 0, requests30: 0 }, ip_capture_enabled: false };
+      if (operation === 'operations-reminder') { reminderAttempts++; if (reminderAttempts === 1) throw new Error('Réseau interrompu'); return { ok: true, request_id: options.body.request_id, state: 'uncertain', retry_after: '2026-09-27T10:00:00Z' }; }
+      return operations;
+    } });
+  try {
+    root.querySelector('.wai-admin-poc-toggle').click(); await tick();
+    window.document.querySelector('[data-section="operations"]').click(); await tick();
+    assert.equal(window.document.querySelectorAll('.wai-operations-summary button').length, 3);
+    assert.match(window.document.querySelector('.wai-operations').textContent, /Version publiée 3\.1\.0-rc\.2/);
+    assert.match(window.document.querySelector('.wai-operations').textContent, /Non vérifié/);
+    const alpha = window.document.querySelector('[data-operation-id="810001"]'); alpha.focus(); alpha.click(); await tick();
+    assert.equal(window.document.activeElement.classList.contains('wai-operation-back'), true);
+    assert.match(window.document.querySelector('.wai-operation-detail').textContent, /Fixture Alpha.*Version observée.*3\.0\.0.*Version cible.*3\.1\.0-rc\.2/s);
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    assert.match(confirmations[0], /Fixture Alpha \(#810001\).*3\.1\.0-rc\.2/s);
+    const first = calls.find(call => call.operation === 'operations-reminder').options.body;
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    const reminders = calls.filter(call => call.operation === 'operations-reminder');
+    assert.equal(reminders.length, 2); assert.equal(reminders[1].options.body.request_id, first.request_id, 'a retry replays the same human intention');
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Résultat incertain.*Ne renvoyez pas/s);
+    window.document.querySelector('.wai-operation-back').click(); await tick();
+    assert.equal(window.document.activeElement.dataset.operationId, '810001');
+    const search = window.document.querySelector('.wai-operations-controls input'); search.value = 'Beta'; window.document.querySelector('.wai-operations-controls').requestSubmit(); await tick();
+    assert.equal(calls.at(-1).options.query.q, 'Beta'); assert.equal(calls.at(-1).options.query.cursor, undefined);
+  } finally { controller.abort(); cleanup(); window.close(); }
+});
+
 function harness() {
   const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><article>Waar</article></div><aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
   const { window } = dom;
