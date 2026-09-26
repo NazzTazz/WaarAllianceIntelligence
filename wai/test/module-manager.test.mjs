@@ -159,6 +159,9 @@ test('Operations keeps context, explains uncertainty and replays one reminder in
       { player_id: 810001, player_name: 'Fixture Alpha', client_version: '3.0.0', version_at: '2026-09-25T12:00:00Z', last_activity_at: '2026-09-26T09:00:00Z', state: 'outdated', reminder_state: null, retry_after: null, reminder_available: true, reason: null },
       { player_id: 810002, player_name: 'Fixture Beta', client_version: null, version_at: null, last_activity_at: '2026-09-25T09:00:00Z', state: 'unknown', reminder_state: null, retry_after: null, reminder_available: false, reason: 'unknown' }
     ] };
+  const categoryReply = query => query.category === 'ghosts' ? { ...operations, category: 'ghosts', total: 100, ghost_count: 2, next_cursor: null, items: [{ player_id: 810010, player_name: 'Fixture Ghost', evidence: 'unconfirmed', stage: 'credential_missing', first_sent_at: null, delivery_confirmed_at: null, last_sent_at: null, uncertain_at: '2026-09-25T08:00:00Z', origin: 'activation' }] }
+    : query.category === 'errors' ? { ...operations, category: 'errors', total: 1, next_cursor: null, items: [{ player_id: 810020, last_24h: 3, last_7d: 4, errors_4xx: 2, errors_5xx: 1, first_at: '2026-09-25T08:00:00Z', last_at: '2026-09-26T08:00:00Z', distribution: { top: [], other_count: 0 }, samples: [] }] }
+      : operations;
   let reminderAttempts = 0;
   window.confirm = text => { confirmations.push(text); return true; };
   const cleanup = await module.mount({ contractVersion: 2, root, signal: controller.signal, playerId: 900001, role: 'maintainer',
@@ -166,29 +169,61 @@ test('Operations keeps context, explains uncertainty and replays one reminder in
     request: async (operation, options) => {
       calls.push({ operation, options });
       if (operation === 'analytics') return { ok: true, scope: 'global', totals: { combat: 0, spy: 0 }, daily: [], traffic: [], served: [], activity: { minutes: 60, traffic: [], ingestions: [], served: [] }, recentErrors10m: false, users: { installed: 0, active30: 0, requests30: 0 }, ip_capture_enabled: false };
-      if (operation === 'operations-reminder') { reminderAttempts++; if (reminderAttempts === 1) throw new Error('Réseau interrompu'); return { ok: true, request_id: options.body.request_id, state: 'uncertain', retry_after: '2026-09-27T10:00:00Z' }; }
-      return operations;
+      if (operation === 'operations-reminder') {
+        reminderAttempts++;
+        if (reminderAttempts === 1) throw new Error('Réseau interrompu');
+        if (reminderAttempts === 3) { const error = new Error('Compte WaarTools occupé'); error.code = 'waartools_busy'; throw error; }
+        return { ok: true, request_id: options.body.request_id, state: reminderAttempts === 2 ? 'uncertain' : 'sent', retry_after: '2026-09-27T10:00:00Z' };
+      }
+      return categoryReply(options.query);
     } });
   try {
     root.querySelector('.wai-admin-poc-toggle').click(); await tick();
     window.document.querySelector('[data-section="operations"]').click(); await tick();
     assert.equal(window.document.querySelectorAll('.wai-operations-summary button').length, 3);
+    assert.equal(window.document.querySelector('[data-category="updates"] strong').textContent, '1', 'the update KPI excludes current and unknown observations');
+    assert.match(window.document.querySelector('.wai-operations-context').textContent, /2 compte\(s\) dans le diagnostic/);
     assert.match(window.document.querySelector('.wai-operations').textContent, /Version publiée 3\.1\.0-rc\.2/);
     assert.match(window.document.querySelector('.wai-operations').textContent, /Non vérifié/);
     const alpha = window.document.querySelector('[data-operation-id="810001"]'); alpha.focus(); alpha.click(); await tick();
     assert.equal(window.document.activeElement.classList.contains('wai-operation-back'), true);
     assert.match(window.document.querySelector('.wai-operation-detail').textContent, /Fixture Alpha.*Version observée.*3\.0\.0.*Version cible.*3\.1\.0-rc\.2/s);
     window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /MP a pu être envoyé.*même intention/s);
     assert.match(confirmations[0], /Fixture Alpha \(#810001\).*3\.1\.0-rc\.2/s);
     const first = calls.find(call => call.operation === 'operations-reminder').options.body;
     window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
     const reminders = calls.filter(call => call.operation === 'operations-reminder');
     assert.equal(reminders.length, 2); assert.equal(reminders[1].options.body.request_id, first.request_id, 'a retry replays the same human intention');
     assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Résultat incertain.*Ne renvoyez pas/s);
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    let later = calls.filter(call => call.operation === 'operations-reminder');
+    assert.notEqual(later[2].options.body.request_id, first.request_id, 'a persisted uncertain result closes the previous intention');
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Respectez le délai/);
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    later = calls.filter(call => call.operation === 'operations-reminder');
+    assert.notEqual(later[3].options.body.request_id, later[2].options.body.request_id, 'a certain 429 refusal permits a later fresh intention');
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Rappel envoyé.*pas encore confirmé à jour/s);
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    later = calls.filter(call => call.operation === 'operations-reminder');
+    assert.notEqual(later[4].options.body.request_id, later[3].options.body.request_id, 'a sent result permits a fresh intention after a later eligible reload');
     window.document.querySelector('.wai-operation-back').click(); await tick();
     assert.equal(window.document.activeElement.dataset.operationId, '810001');
+    window.document.querySelector('.wai-admin-pager button').click(); await tick();
+    assert.equal(window.document.activeElement.dataset.operationId, '810001', 'pagination focuses the first result without selecting it');
     const search = window.document.querySelector('.wai-operations-controls input'); search.value = 'Beta'; window.document.querySelector('.wai-operations-controls').requestSubmit(); await tick();
     assert.equal(calls.at(-1).options.query.q, 'Beta'); assert.equal(calls.at(-1).options.query.cursor, undefined);
+    assert.equal(window.document.activeElement, window.document.querySelector('.wai-operations-controls input'));
+    window.document.querySelector('[data-category="ghosts"]').click(); await tick();
+    assert.equal(window.document.activeElement.dataset.category, 'ghosts');
+    assert.equal(window.document.querySelector('[data-category="ghosts"] strong').textContent, '2', 'the ghost KPI excludes unconfirmed journeys');
+    assert.match(window.document.querySelector('.wai-operations-list').textContent, /Envoi devenu incertain.*25\/09\/2026/s);
+    window.document.querySelector('[data-operation-id="810010"]').click(); await tick();
+    assert.equal(window.document.querySelector('.wai-operation-detail a').getAttribute('href'), '/profil/810010');
+    assert.match(window.document.querySelector('.wai-operation-detail').textContent, /Envoi devenu incertain.*25\/09\/2026/s);
+    window.document.querySelector('.wai-operation-back').click(); await tick(); window.document.querySelector('[data-category="errors"]').click(); await tick();
+    window.document.querySelector('[data-operation-id="810020"]').click(); await tick();
+    assert.equal(window.document.querySelector('.wai-operation-detail a').getAttribute('href'), '/profil/810020');
   } finally { controller.abort(); cleanup(); window.close(); }
 });
 
