@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+
+python3 "$script_dir/test-caddy-log-retention.py"
 sh "$script_dir/test-deployment-policy.sh"
 
 bash -n \

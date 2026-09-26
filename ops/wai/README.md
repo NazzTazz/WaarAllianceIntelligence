@@ -84,6 +84,45 @@ installe les deux fichiers dans un répertoire immuable puis bascule
 atomiquement le lien `current`. Une vérification de mise à jour ne peut donc
 jamais observer deux versions différentes.
 
+## Journaux Caddy : au moins 30 jours
+
+La finalisation ajoute le logger global `wai_retained` : il copie les journaux
+HTTP des trois domaines (y compris les redirections HTTP) et les messages internes
+de Caddy dans `/data/logs/caddy.json`, sur le volume persistant `wai-caddy-data`.
+Les sorties console existantes restent disponibles via `docker logs`, mais leur
+rotation Docker ne constitue pas l'archive de référence.
+
+La rotation native intervient à 10 Mio, compresse les archives en gzip et ne
+supprime que les archives âgées de plus de **31 jours** (`roll_keep_for 744h`).
+Il n'y a pas de plafond du nombre d'archives : avec **Caddy 2.10.2**,
+`roll_keep -1` le désactive, tandis que `0` réactive la valeur par défaut de dix
+archives. Le test d'intégration vérifie notamment la conservation de plus de dix
+archives récentes et la suppression d'une archive expirée. Revalider ce test lors
+d'une mise à jour Caddy. Les fichiers actifs peuvent conserver davantage
+d'historique à faible trafic ; aucune entrée récente n'est supprimée pour limiter
+le nombre de fichiers. Les fichiers ont le mode `0600`.
+
+```bash
+sudo docker exec wai-gateway-caddy-1 sh -c 'tail -n 100 /data/logs/caddy.json'
+sudo docker exec wai-gateway-caddy-1 sh -c 'ls -lh /data/logs; du -sh /data/logs'
+# Les archives caddy-*.json.gz se lisent avec zcat dans le même conteneur.
+python3 ops/wai/test-caddy-log-retention.py
+```
+
+Le volume survit aux recréations de conteneur et aux déploiements. Ne pas le
+supprimer avec `docker compose down -v`. Contrôler son occupation et l'espace
+disque disponible : une rétention par âge ne garantit pas un plafond de stockage
+en cas de trafic inhabituel. Aucun échantillonnage n'est activé et les en-têtes
+sensibles restent masqués par Caddy. Les anciens logs déjà purgés par Docker ne
+peuvent pas être récupérés.
+
+Le rendu utilise Python 3 sur le VPS. Pour une passerelle existante, produire le
+Caddyfile candidat avec `render-caddy-log-retention.py`, le valider avec l'image
+Caddy déployée, sauvegarder le fichier en place, puis le recharger avec
+`caddy reload`. L'ajout d'un **nouveau** fichier de sortie prend effet au
+rechargement ; une modification ultérieure des options du même fichier nécessite
+un redémarrage Caddy. Vérifier ensuite une nouvelle entrée HTTP dans le fichier.
+
 ## Déploiement versionné
 
 Depuis un checkout propre du commit à promouvoir :
