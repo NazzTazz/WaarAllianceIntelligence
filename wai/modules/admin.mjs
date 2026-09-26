@@ -70,7 +70,7 @@ const module = Object.freeze({
       @media(max-width:700px){.wai-admin-overview-cards{grid-template-columns:1fr}.wai-admin-toolbar{flex-wrap:wrap}.wai-admin-search{flex-basis:100%}.wai-admin-row{grid-template-columns:1fr}.wai-admin-chart-detail-copy{order:3;flex-basis:100%}.wai-admin-chart-periods{margin-left:auto}}
     `;
     host.root.replaceChildren(style,section);
-    const state={section:'dashboard',q:'',status:'all',cursor:null,cursors:[],data:null,playerId:null,chartDetail:null,days:30};const labels={dashboard:'Vue d’ensemble',players:'Joueurs',alliances:'Alliances',messages:'Messages',roles:'Responsabilités',history:'Historique'};
+    const state={section:'dashboard',q:'',status:'all',cursor:null,cursors:[],data:null,playerId:null,chartDetail:null,days:30,operationsCategory:'updates',operationsPeriod:'24h'};const labels={dashboard:'Vue d’ensemble',operations:'Operations',players:'Joueurs',alliances:'Alliances',messages:'Messages',roles:'Responsabilités',history:'Historique'};
     const message=(value='',kind='')=>{feedback.textContent=value;feedback.dataset.kind=kind;};
     const uuid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now().toString(16).padStart(8,'0')}-0000-4000-8000-${Math.random().toString(16).slice(2,14).padEnd(12,'0')}`;
     const mutate=async body=>{message('Enregistrement…');try{await host.request('mutate',{method:'POST',body:{request_id:uuid(),...body}});message('Modification enregistrée.','success');await load(true);}catch(error){message(error?.code==='version_conflict'?'Cette donnée a changé. Rechargez avant de réessayer.':error?.message??'Modification refusée.','error');}};
@@ -263,12 +263,50 @@ const module = Object.freeze({
     function messages(data){for(const [key,label] of [['account_blocked','Compte bloqué'],['alliance_denied','Alliance interdite']]){const current=data.defaults[key],card=el('label','wai-admin-message',label),area=el('textarea');area.maxLength=2000;area.value=current.body;const save=el('button','','Enregistrer');save.type='button';save.onclick=()=>{if(window.confirm(`Confirmer la modification du message « ${label} » ?`))void mutate({action:'default_message',key,expected_version:current.version,body:area.value});};card.append(area,save);content.append(card);}}
     function roles(items){for(const item of items){const row=el('div','wai-admin-row'),left=identity(item,'player'),select=el('select');for(const [value,label] of [['','Joueur'],['administrator','Administrateur'],['maintainer','Mainteneur']]){const option=el('option','',label);option.value=value;option.selected=(item.role??'')===value;select.append(option);}select.disabled=proof.role!=='maintainer';select.onchange=async()=>{if(!window.confirm(`Confirmer le rôle ${select.options[select.selectedIndex].text} pour #${item.player_id} ?`)){select.value=item.role??'';return;}await mutate({action:'role',target_id:Number(item.player_id),expected_version:item.version,role:select.value||null});};row.append(left,select);content.append(row);}}
     function history(items){for(const item of items){const card=el('article','wai-admin-history');card.append(el('strong','',`${item.action} · ${item.target_kind} #${item.target_id}`),el('span','wai-admin-secondary',`Par #${item.actor_player_id} · ${new Date(item.created_at).toLocaleString('fr-FR')}`));const details=el('pre');details.textContent=JSON.stringify({avant:item.before_value,après:item.after_value},null,2);card.append(details);content.append(card);}}
+    function operations(data){
+      metrics.replaceChildren(metric(data.total??'—','Entrées'),metric((data.category==='updates'?data.confirmed_outdated:data.category==='ghosts'?data.ghost_count:data.total)??'—',data.category==='updates'?'Versions antérieures':data.category==='ghosts'?'Fantômes confirmés':'Comptes avec erreurs'));
+      content.replaceChildren();pager.replaceChildren();
+      const controls=el('form','wai-admin-toolbar');
+      const category=el('select');for(const [value,label] of [['updates','Mises à jour'],['ghosts','Utilisateurs fantômes'],['errors','Erreurs']]){const option=el('option','',label);option.value=value;option.selected=state.operationsCategory===value;category.append(option);}
+      const period=el('select');for(const value of ['24h','7d']){const option=el('option','',value);option.value=value;option.selected=state.operationsPeriod===value;period.append(option);}
+      const search=el('input');search.type='search';search.placeholder='Pseudo ou identifiant';search.value=state.q;
+      const submit=el('button','','Rechercher');submit.type='submit';controls.append(category,period,search,submit);
+      controls.onsubmit=event=>{event.preventDefault();state.operationsCategory=category.value;state.operationsPeriod=period.value;state.q=search.value.trim();state.cursor=null;state.cursors=[];void load();};
+      category.onchange=()=>controls.requestSubmit();period.onchange=()=>controls.requestSubmit();content.append(controls);
+      const availability=data.availability?.[data.category];if(availability&&!availability.available)content.append(el('p','wai-admin-secondary',availability.reason==='target_unavailable'?'Version cible indisponible.':'Source Operations momentanément indisponible.'));
+      content.append(el('p','wai-admin-secondary',data.target?`Version recommandée publiée : ${data.target.version}`:'Version cible indisponible : rappels désactivés.'));
+      const heading=(title,detail)=>{content.append(el('h3','',title),el('p','wai-admin-secondary',detail));};
+      if(data.category==='updates')heading('Clients à mettre à jour','Diagnostic par compte et dernière version observée ; plusieurs appareils ne sont pas distingués.');
+      for(const item of data.category==='updates'?data.items:[]){
+        const row=el('article','wai-admin-row');row.append(el('strong','',`${item.player_name||`Joueur #${item.player_id}`} · ${item.state==='outdated'?'Version antérieure':item.state==='verify'?'À vérifier':item.state==='target_unavailable'?'Cible indisponible':item.state==='current'?'Version au moins égale à la cible':'Version inconnue'}`),
+          el('span','wai-admin-secondary',`#${item.player_id} · ${item.client_version||'Version non reçue'} · observation ${dateTime(item.version_at)} · activité ${dateTime(item.last_activity_at)}`));
+        if(item.reminder_state)row.append(el('span','wai-admin-secondary',`Dernier rappel : ${item.reminder_state}${item.retry_after?` · reprise après ${dateTime(item.retry_after)}`:''}`));
+        if(item.state==='outdated'){
+          const action=el('button','','Envoyer un rappel MP');action.type='button';action.disabled=!item.reminder_available;
+          action.onclick=async()=>{if(!window.confirm(`Envoyer par WaarTools un rappel de mise à jour à ${item.player_name||`#${item.player_id}`} ?`))return;
+            message('Envoi en cours…');action.disabled=true;
+            try{const result=await host.request('operations-reminder',{method:'POST',body:{request_id:uuid(),player_id:item.player_id,target_version:data.target.version}});
+              message(`Rappel : ${result.state}${result.retry_after?` · prochain essai après ${dateTime(result.retry_after)}`:''}`,'success');await load(true);
+            }catch(error){message(error?.message??'Rappel refusé.','error');await load(true);}};
+          row.append(action);if(item.reason)row.append(el('span','wai-admin-secondary',`Action indisponible : ${item.reason}`));
+        }
+        content.append(row);
+      }
+      if(data.category==='ghosts')heading('Utilisateurs fantômes',`Envoi confirmé sans credential et premier snapshot ; couverture depuis ${dateTime(data.coverage?.started_at)}. Les challenges purgés avant cette date ne sont pas reconstitués.`);
+      for(const item of data.category==='ghosts'?data.items:[]){const row=el('article','wai-admin-row');row.append(el('strong','',`${item.player_name||`Joueur #${item.player_id}`} · ${item.evidence==='confirmed'?(item.stage==='credential_missing'?'Credential non créé':'Premier snapshot non reçu'):'Envoi non confirmé'}`),el('span','wai-admin-secondary',`#${item.player_id} · premier envoi confirmé ${dateTime(item.first_sent_at)} · preuve ultérieure ${dateTime(item.delivery_confirmed_at)} · dernier envoi ${dateTime(item.last_sent_at)}`));content.append(row);}
+      if(data.category==='errors')heading('Erreurs associées aux comptes',`Réponses 4xx/5xx depuis ${dateTime(data.coverage?.started_at)}. Une identité non prouvée reste non attribuée.${data.coverage?.last_error_gap?` Dernière interruption de collecte : ${dateTime(data.coverage.last_error_gap.started_at)} à ${dateTime(data.coverage.last_error_gap.closed_at)}.`:''}`);
+      for(const item of data.category==='errors'?data.items:[]){const row=el('article','wai-admin-row');row.append(el('strong','',item.player_id===null?'Non attribuées':`Compte #${item.player_id}`),el('span','wai-admin-secondary',`${item.last_24h} sur 24 h · ${item.last_7d} sur 7 jours · ${item.errors_4xx} erreurs 4xx · ${item.errors_5xx} erreurs 5xx · de ${dateTime(item.first_at)} à ${dateTime(item.last_at)}`));for(const group of item.distribution?.top??[])row.append(el('small','wai-admin-secondary',`${group.hits} × ${group.status_code} ${group.application_code||''} · ${group.route}`));if(item.distribution?.other_count)row.append(el('small','wai-admin-secondary',`${item.distribution.other_count} autres erreurs`));for(const sample of item.samples??[])row.append(el('small','wai-admin-secondary',`${sample.status_code} ${sample.application_code||''} · ${sample.method} ${sample.route} · ${dateTime(sample.occurred_at)} · ${sample.request_id}`));content.append(row);}
+      if(!data.items.length)content.append(el('p','wai-admin-empty','Aucun résultat.'));
+      if(state.cursors.length){const back=el('button','','Précédent');back.type='button';back.onclick=()=>{state.cursor=state.cursors.pop()??null;void load();};pager.append(back);}
+      if(data.next_cursor){const next=el('button','','Suivant');next.type='button';next.onclick=()=>{state.cursors.push(state.cursor);state.cursor=data.next_cursor;void load();};pager.append(next);}
+    }
     function render(data){
       [...tabs.children].forEach(button=>button.setAttribute('aria-current',String(button.dataset.section===state.section)));
-      toolbar.hidden=['messages','dashboard','activity'].includes(state.section);
+      toolbar.hidden=['messages','dashboard','activity','operations'].includes(state.section);
       filter.hidden=!['players','alliances'].includes(state.section);
       if(state.section==='dashboard')return dashboard(data);
       if(state.section==='activity')return playerActivity(data);
+      if(state.section==='operations')return operations(data);
       metrics.replaceChildren(metric(data.counts.blocked_players,'Joueurs bloqués'),metric(data.counts.denied_alliances,'Alliances interdites'),metric(data.counts.responsibles,'Responsables'));
       content.replaceChildren();pager.replaceChildren();
       if(!data.items.length)content.append(el('p','wai-admin-empty','Aucun résultat.'));
@@ -284,13 +322,13 @@ const module = Object.freeze({
     async function load(silent=false) {
       const generation=++loadGeneration;
       const analytics=['dashboard','activity'].includes(state.section);
-      const query=analytics?(state.section==='activity'?{player_id:state.playerId}:{days:state.chartDetail?state.days:30}):{section:state.section,q:state.q,status:state.status,...(state.cursor?{cursor:state.cursor}:{})};
+      const query=state.section==='operations'?{category:state.operationsCategory,period:state.operationsPeriod,q:state.q,...(state.cursor?{cursor:state.cursor}:{})}:analytics?(state.section==='activity'?{player_id:state.playerId}:{days:state.chartDetail?state.days:30}):{section:state.section,q:state.q,status:state.status,...(state.cursor?{cursor:state.cursor}:{})};
       const current=()=>!host.signal.aborted&&generation===loadGeneration;
       if(!silent){message('Chargement…');content.replaceChildren();pager.replaceChildren();}
       try {
-        const data=await host.request(analytics?'analytics':'state',{query});
+        const data=await host.request(state.section==='operations'?'operations':analytics?'analytics':'state',{query});
         if(!current())return;
-        if(analytics?data.scope!==(state.section==='dashboard'?'global':'player'):data.section!==query.section)throw new Error('Section de réponse incohérente');
+        if(state.section==='operations'?(data.category!==query.category||!Array.isArray(data.items)):analytics?data.scope!==(state.section==='dashboard'?'global':'player'):data.section!==query.section)throw new Error('Section de réponse incohérente');
         state.data=data;render(data);if(!silent)message();
       } catch(error) {
         if(current())message(error?.message??'Administration indisponible.','error');

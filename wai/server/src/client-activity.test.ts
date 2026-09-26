@@ -21,11 +21,14 @@ test("client activity records the forwarded IP only through a trusted proxy", as
   }) as unknown as FastifyRequest;
 
   await recordClientActivity(database, request(false), 900001, "status", "3.0.0-test");
-  assert.equal(queries.length, 1);
+  assert.equal(queries.length, 2);
   assert.match(queries[0]!.sql, /client_usage_daily/);
+  assert.match(queries[1]!.sql, /client_observations/);
+  assert.deepEqual(queries[1]!.values, [900001,"3.0.0-test"]);
 
   await recordClientActivity(database, request(true), 900001, "ingest", "inconnue", 2);
-  assert.equal(queries.length, 3);
-  assert.match(queries[2]!.sql, /client_ip_daily/);
-  assert.deepEqual(queries[2]!.values, [900001, "203.0.113.10"]);
+  assert.equal(queries.length, 5);
+  assert.deepEqual(queries[3]!.values, [900001,null]);
+  assert.match(queries[4]!.sql, /client_ip_daily/);
+  assert.deepEqual(queries[4]!.values, [900001, "203.0.113.10"]);
 });

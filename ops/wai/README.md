@@ -205,3 +205,31 @@ fin. Il ne manipule jamais la stack de production persistante.
 
 
 Le simulateur possède désormais sa propre unité de déploiement sous `ops/sim/`. Les tests transversaux restent communs, mais aucun déploiement WAI ne construit ni ne remplace SIM.
+## Operations : cible de mise à jour
+
+La cible est une configuration explicite par environnement :
+`WAI_OPERATIONS_TARGET_VERSION` et `WAI_OPERATIONS_TARGET_URL` en production,
+`WAI_STAGING_OPERATIONS_TARGET_VERSION` et `WAI_STAGING_OPERATIONS_TARGET_URL`
+en staging. Deux valeurs absentes laissent la catégorie « cible indisponible »
+et désactivent les rappels. Une configuration partielle est refusée au démarrage.
+L'URL doit correspondre exactement au userscript publié pour l'environnement :
+`https://static.waar-tools.fr/wai/waar-wai-collector.user.js` en production,
+`https://staging.waar-tools.fr/wai/waar-wai-collector.user.js` en staging.
+Le 2026-09-26, la meta publique de production annonçait `3.1.0-rc.2` ; ce
+constat daté ne renseigne pas automatiquement la cible d'un déploiement. Avant
+activation, l'opérateur vérifie que la version choisie est effectivement publiée
+à cette URL. Aucun MP réel ne fait partie de la recette locale.
+
+Pour la production, inscrire les deux variables dans le fichier persistant
+`/opt/wai/activation.env` avant une promotion de l'image API, par exemple
+`WAI_OPERATIONS_TARGET_VERSION=3.1.0-rc.2` et
+`WAI_OPERATIONS_TARGET_URL=https://static.waar-tools.fr/wai/waar-wai-collector.user.js`
+après vérification de la meta servie. `deployment-compose.sh` donne la priorité
+à ce fichier sur l'environnement appelant. Pour la recette staging, vérifier
+d'abord la publication sur l'URL staging, puis renseigner
+`WAI_STAGING_OPERATIONS_TARGET_VERSION` et
+`WAI_STAGING_OPERATIONS_TARGET_URL` dans l'environnement de Compose staging.
+Sans cette opération, l'API répond `target_unavailable` pour les mises à jour
+et le bouton MP reste désactivé. La présence d'une cible ne suffit pas à envoyer
+un MP : la stack WaarTools opt-in et ses secrets de fichier doivent aussi être
+configurés. La recette locale utilise seulement un adaptateur simulé.

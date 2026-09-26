@@ -6,12 +6,13 @@ import type { Database } from "./database.ts";
 import { transaction } from "./database.ts";
 import { AppError, BadRequestError } from "./errors.ts";
 import { adminOverview, adminPlayerActivity } from "./admin-analytics.ts";
+import { markVerifiedPlayer } from "./request-identity.ts";
 
 export type AdministrativeRole = "administrator" | "maintainer";
 export interface AdminActor { playerId: number; role: AdministrativeRole }
 interface ActorRow extends QueryResultRow { player_id: string | null; role: AdministrativeRole | null; blocked: boolean }
 
-export async function resolveAdminActor(database: Database, authorization: string | undefined): Promise<AdminActor | null> {
+export async function resolveAdminActor(database: Database, authorization: string | undefined, request?:FastifyRequest): Promise<AdminActor | null> {
   const tokenHash = await resolveCredentialToken(database, authorization);
   const result = await database.query<ActorRow>(
     `with identity as (select wai_internal.membership_identity($1) as player_id)
@@ -20,6 +21,7 @@ export async function resolveAdminActor(database: Database, authorization: strin
        left join wai_internal.admin_roles r using(player_id)
        left join wai_internal.admin_player_access a on a.player_id=r.player_id`, [tokenHash]);
   const row = result.rows[0];
+  if(request && row?.player_id && Number.isSafeInteger(Number(row.player_id)))markVerifiedPlayer(request,Number(row.player_id));
   if (!row?.player_id || !row.role || row.blocked) return null;
   return { playerId: Number(row.player_id), role: row.role };
 }
@@ -183,7 +185,7 @@ async function mutate(database: Database, actor: AdminActor, raw: unknown) {
 export function registerAdminRoutes(app: FastifyInstance, database: Database, ipCaptureEnabled = false): void {
   app.get<{Params:{id:string};Querystring:{player_id?:string;days?:string}}>("/v1/modules/:id/api/analytics",async(request,reply)=>{
     noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();
-    const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();
+    const actor=await resolveAdminActor(database,authorization(request),request);if(!actor)throw forbidden();markVerifiedPlayer(request,actor.playerId);
     const playerId=request.query.player_id===undefined?null:integer(request.query.player_id,"player_id");
     const days=request.query.days===undefined?30:Number(request.query.days);
     if(days!==7&&days!==30&&days!==90)throw new BadRequestError("days invalide");
@@ -192,7 +194,7 @@ export function registerAdminRoutes(app: FastifyInstance, database: Database, ip
         :{scope:"player",...await adminPlayerActivity(database,playerId,days)})};
   });
   app.get<{Params:{id:string};Querystring:{section?:string;q?:string;status?:string;cursor?:string;limit?:string}}>("/v1/modules/:id/api/state",async(request,reply)=>{
-    noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();const actor=await resolveAdminActor(database,authorization(request));if(!actor)throw forbidden();
+    noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();const actor=await resolveAdminActor(database,authorization(request),request);if(!actor)throw forbidden();markVerifiedPlayer(request,actor.playerId);
     const section=String(request.query.section??"");const q=String(request.query.q??"");if(q.length>80)throw new BadRequestError("q invalide");
     const status=String(request.query.status??"all");if(!["all","blocked","allowed"].includes(status))throw new BadRequestError("status invalide");
     const limit=request.query.limit===undefined?25:integer(request.query.limit,"limit");if(limit>50)throw new BadRequestError("limit invalide");
@@ -202,7 +204,7 @@ export function registerAdminRoutes(app: FastifyInstance, database: Database, ip
   app.post<{Params:{id:string}}>("/v1/modules/:id/api/mutate",async(request,reply)=>{
     noStore(reply);if(request.params.id!=="wai-admin")throw forbidden();return transaction(database,async tx=>{
       await tx.query("select pg_advisory_xact_lock(74201958)");
-      const actor=await resolveAdminActor(tx,authorization(request));if(!actor)throw forbidden();return mutate(tx,actor,request.body);
+      const actor=await resolveAdminActor(tx,authorization(request),request);if(!actor)throw forbidden();markVerifiedPlayer(request,actor.playerId);return mutate(tx,actor,request.body);
     });
   });
 }

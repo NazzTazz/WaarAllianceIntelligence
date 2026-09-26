@@ -13,6 +13,27 @@ export interface AppConfig {
   readonly bodyLimit: number;
   readonly poolMax: number;
   readonly databaseConnectTimeoutMs: number;
+  readonly operationsTarget: { readonly version: string; readonly url: string } | undefined;
+}
+
+export function parseOperationsTarget(env: NodeJS.ProcessEnv): AppConfig["operationsTarget"] {
+  const version = env.WAI_OPERATIONS_TARGET_VERSION?.trim();
+  const rawUrl = env.WAI_OPERATIONS_TARGET_URL?.trim();
+  if (!version && !rawUrl) return undefined;
+  const match=version?.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
+  if (!version || !rawUrl || !match || [match[1],match[2],match[3]].some(part=>!Number.isSafeInteger(Number(part))) ||
+      match[4]?.split(".").some(part=>/^0\d+$/.test(part)))
+    throw new Error("Operations target requires a semantic version and HTTPS URL");
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { throw new Error("WAI_OPERATIONS_TARGET_URL is invalid"); }
+  const expected=env.WAI_OPERATIONS_STAGE==="staging"
+    ? "https://staging.waar-tools.fr/wai/waar-wai-collector.user.js"
+    : "https://static.waar-tools.fr/wai/waar-wai-collector.user.js";
+  if (env.WAI_OPERATIONS_STAGE && !["production","staging"].includes(env.WAI_OPERATIONS_STAGE))
+    throw new Error("WAI_OPERATIONS_STAGE must be production or staging");
+  if (url.href !== expected || rawUrl !== expected)
+    throw new Error("WAI_OPERATIONS_TARGET_URL must match the published environment URL");
+  return { version, url: url.href };
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -89,6 +110,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
       5_000,
       100,
       60_000
-    )
+    ),
+    operationsTarget: parseOperationsTarget(env)
   });
 }

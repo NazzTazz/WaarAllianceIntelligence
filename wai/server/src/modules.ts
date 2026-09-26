@@ -1,9 +1,10 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance,FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { resolveAdminActor } from "./admin.ts";
 import { resolveCredentialToken } from "./auth.ts";
+import { markVerifiedPlayer } from "./request-identity.ts";
 import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
 
@@ -39,18 +40,24 @@ export function registerModuleDiscoveryRoute(
   app: FastifyInstance,
   database: Database
 ): void {
-  const resolveEntitlement = async (authorization: string | undefined) => {
-    return resolveAdminActor(database, authorization);
+  const resolveEntitlement = async (request:FastifyRequest) => {
+    return resolveAdminActor(database, request.headers.authorization,request);
+  };
+  const markTokenIdentity=async(request:FastifyRequest,hash:string)=>{
+    const proof=await database.query<{player_id:string|null}>("select wai_internal.membership_identity($1)::text as player_id",[hash]);
+    const player=Number(proof.rows[0]?.player_id);
+    if(Number.isSafeInteger(player)&&player>0)markVerifiedPlayer(request,player);
   };
 
   app.get<{ Querystring: { schema?: string } }>("/v1/modules", async (request, reply) => {
     reply.header("cache-control", "private, no-store");
     reply.header("vary", "Authorization, Origin");
-    const entitlement = await resolveEntitlement(request.headers.authorization);
+    const entitlement = await resolveEntitlement(request);
+    if(entitlement)markVerifiedPlayer(request,entitlement.playerId);
     // Existing clients require schema 2 and at most one descriptor. Keep that
     // response stable until they have been replaced in open browser tabs.
     const multi = request.query.schema === "3";
-    if (multi) await resolveCredentialToken(database, request.headers.authorization);
+    if (multi) await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
     return {
       ok: true,
       schema_version: multi ? 3 : MODULE_DISCOVERY_SCHEMA_VERSION,
@@ -93,18 +100,19 @@ export function registerModuleDiscoveryRoute(
     reply.header("vary", "Authorization, Origin");
     reply.header("x-content-type-options", "nosniff");
     if (request.params.id === STATS_MODULE_ID && request.params.version === STATS_MODULE_VERSION) {
-      await resolveCredentialToken(database, request.headers.authorization);
+      await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
       return reply.type("text/javascript; charset=utf-8").send(STATS_MODULE_SOURCE);
     }
     if (request.params.id === ESTIMATE_MODULE_ID && request.params.version === ESTIMATE_MODULE_VERSION) {
-      await resolveCredentialToken(database, request.headers.authorization);
+      await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
       return reply.type("text/javascript; charset=utf-8").send(ESTIMATE_MODULE_SOURCE);
     }
     if (request.params.id === COLLECTOR_MODULE_ID && request.params.version === COLLECTOR_MODULE_VERSION) {
-      await resolveCredentialToken(database, request.headers.authorization);
+      await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
       return reply.type("text/javascript; charset=utf-8").send(COLLECTOR_MODULE_SOURCE);
     }
-    const entitlement = await resolveEntitlement(request.headers.authorization);
+    const entitlement = await resolveEntitlement(request);
+    if(entitlement)markVerifiedPlayer(request,entitlement.playerId);
     // No filesystem path or arbitrary import is derived from a request parameter.
     if (!entitlement || request.params.id !== ADMIN_MODULE_ID || request.params.version !== ADMIN_MODULE_VERSION) {
       throw new AppError(403, "module_forbidden", "module non autorisé");
@@ -115,7 +123,8 @@ export function registerModuleDiscoveryRoute(
   app.get<{ Params: { id: string } }>("/v1/modules/:id/proof", async (request, reply) => {
     reply.header("cache-control", "private, no-store");
     reply.header("vary", "Authorization, Origin");
-    const entitlement = await resolveEntitlement(request.headers.authorization);
+    const entitlement = await resolveEntitlement(request);
+    if(entitlement)markVerifiedPlayer(request,entitlement.playerId);
     if (!entitlement || request.params.id !== ADMIN_MODULE_ID) throw new AppError(403, "module_forbidden", "module non autorisé");
     return {
       ok: true,

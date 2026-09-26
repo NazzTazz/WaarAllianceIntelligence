@@ -368,5 +368,7 @@ test('the common runtime contains no administrative module knowledge or executab
   assert.doesNotMatch(manager + read('src/runtime/config.js') + sharedUi, /wai-admin|administrator|maintainer|Admin WAI|WAI_ADMIN_MODULE/);
   assert.doesNotMatch(manager, /\beval\s*\(|new\s+Function\s*\(|unsafeWindow|postMessage|createElement\(['"]script/);
   assert.match(manager, /await import\(url\)/);
-  assert.doesNotMatch(source, /Authorization|credential|token|\bimport\s*\(/i);
+  // Diagnostic labels may mention a missing credential; the module must not
+  // handle a credential or token value or perform its own dynamic import.
+  assert.doesNotMatch(source, /Authorization|\b(?:credential|token)\s*[=:.(]|\bimport\s*\(/i);
 });
