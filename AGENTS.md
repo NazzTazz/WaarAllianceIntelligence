@@ -58,3 +58,52 @@ npm run check
 Si `wai/supabase/**` change, exécuter aussi la pile locale décrite dans
 [`wai/supabase/README.md`](wai/supabase/README.md). Documenter dans la PR les
 commandes réellement exécutées et toute vérification impossible localement.
+
+## Orchestration Codex
+
+GPT-6 Sol orchestre généralement le travail et implémente le métier. Les profils
+versionnés dans [`.codex/agents/`](.codex/agents/) servent selon la tranche, sans
+rituel multi-agent pour un changement trivial.
+
+- Demander `astra-spec` avant de coder lorsqu'il faut décider quoi construire ou
+  fixer des règles complexes : modèle métier, combat, sécurité, protocole,
+  migration délicate ou contrat transversal. Astra produit une spécification
+  vérifiable ; GPT-6 Sol l'implémente ensuite.
+- Confier à `ux-owner` une vraie tranche UX : nouvelle vue, dashboard,
+  réorganisation importante, navigation, workflow humain ou hiérarchie de
+  l'information. GPT-5.6 Sol possède la conception **et peut coder, tester,
+  committer et livrer cette tranche**. Une simple retouche CSS ne le requiert pas.
+- Demander `astra-counterreview` après la recette d'un changement critique
+  (combat, authentification, migration sensible, administration à effets réels,
+  protocole expérimental, statistiques décisionnelles ou déploiement difficilement
+  réversible). Astra examine la spec, le diff et les preuves dans un contexte
+  indépendant, sans modifier le code. Le propriétaire corrige ou arbitre ses
+  constats.
+- Si le PO demande une escalade après la contre-recette parce que les
+  corrections sont difficiles, confier la correction à `astra-corrector`.
+  Transmettre le rapport, la spec, le SHA et les tests pertinents ; arrêter
+  toute autre écriture sur ce worktree avant qu'Astra prenne le relais.
+  GPT-6 Astra implémente alors les corrections, les teste et peut livrer la
+  PR. Cette escalade n'est jamais déclenchée automatiquement par le rapport.
+- Utiliser `explorer`, `reviewer` ou `tester` si une exploration, une revue
+  indépendante ou des cas limites apportent une valeur réelle.
+
+**Un seul agent écrivain concurrent par worktree.** Les agents de lecture peuvent
+travailler en parallèle. Pour une passe UX après une base fonctionnelle, figer
+le SHA, créer une branche et un worktree UX dédiés, puis laisser `ux-owner` en
+être l'unique écrivain pendant sa tranche. GPT-6 Sol vérifie ensuite les contrats
+fonctionnels sans remplacer les choix UX fonctionnellement valides. Une tranche
+UX autonome peut également partir directement de `main` et être livrée par
+`ux-owner` selon le workflow PR du dépôt.
+
+Exemples de séquences :
+
+- Tranche ordinaire : GPT-6 Sol implémente, fait revoir ou tester si utile,
+  corrige et livre la PR.
+- Problème ardu : `astra-spec` fixe les invariants et critères de recette ;
+  GPT-6 Sol implémente, teste et livre.
+- Tranche UX : GPT-6 Sol livre une base fonctionnelle si nécessaire ; depuis
+  son SHA, `ux-owner` conçoit, code, teste et livre sa passe UX.
+- Tranche critique : le propriétaire implémente et teste ;
+  `astra-counterreview` contre-recette avant clôture ; le propriétaire traite
+  les constats ou demande l'escalade à `astra-corrector`.
