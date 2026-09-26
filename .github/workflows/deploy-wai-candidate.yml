@@ -13,6 +13,11 @@ on:
         required: true
         default: false
         type: boolean
+      operations_target_version:
+        description: Published userscript version to announce in Operations (empty keeps the current target)
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -66,6 +71,21 @@ jobs:
           git archive --format=tar --output="$RUNNER_TEMP/wai-$GITHUB_SHA.tar" "$GITHUB_SHA"
           sha256sum "$RUNNER_TEMP/wai-$GITHUB_SHA.tar" > "$RUNNER_TEMP/wai-$GITHUB_SHA.tar.sha256"
 
+      - name: Verify published Operations target
+        if: ${{ inputs.operations_target_version != '' }}
+        env:
+          WAI_OPERATIONS_TARGET_VERSION: ${{ inputs.operations_target_version }}
+        run: |
+          test "$WAI_OPERATIONS_TARGET_VERSION" = "$(node -p 'require("./wai/package.json").version')"
+          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 \
+            https://static.waar-tools.fr/wai/waar-wai-collector.meta.js \
+            --output "$RUNNER_TEMP/operations-target.meta.js"
+          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 \
+            https://static.waar-tools.fr/wai/waar-wai-collector.user.js \
+            --output "$RUNNER_TEMP/operations-target.user.js"
+          cmp wai/waar-wai-collector.meta.js "$RUNNER_TEMP/operations-target.meta.js"
+          cmp wai/waar-wai-collector.user.js "$RUNNER_TEMP/operations-target.user.js"
+
       - name: Publish and activate candidate
         env:
           WAI_RELEASE_SHA: ${{ github.sha }}
@@ -75,6 +95,7 @@ jobs:
           WAI_VPS_USER: ${{ secrets.WAI_VPS_USER }}
           WAI_SSH_KEY_FILE: ${{ runner.temp }}/wai-ssh/id_ed25519
           WAI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/wai-ssh/known_hosts
+          WAI_OPERATIONS_TARGET_VERSION: ${{ inputs.operations_target_version }}
         run: ops/wai/publish-release.sh
 
       - name: Finalize and verify candidate operations

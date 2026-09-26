@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.1.0-rc.2
+// @version      3.1.0-rc.3
 // @description  Mutualise les rapports de l'alliance et estime les armées adverses depuis les renseignements WAI.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js

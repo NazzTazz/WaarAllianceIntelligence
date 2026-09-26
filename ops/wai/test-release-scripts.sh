@@ -10,11 +10,30 @@ bash -n \
   "$script_dir/publish-userscript.sh" \
   "$script_dir/install-userscript.sh" \
   "$script_dir/activate-release.sh" \
+  "$script_dir/set-operations-target.sh" \
   "$script_dir/initialize-secrets.sh" \
   "$script_dir/finalize-release.sh" \
   "$script_dir/finalize-candidate.sh" \
   "$script_dir/migrate-from-supabase.sh" \
   "$script_dir/verify-after-reboot.sh"
+
+operations_test=$(mktemp -d)
+printf '%s\n' 'WAI_ACTIVATION_ENABLED=1' 'WAI_OPERATIONS_TARGET_VERSION=3.1.0-rc.2' \
+  'WAI_OPERATIONS_TARGET_URL=https://static.waar-tools.fr/wai/waar-wai-collector.user.js' \
+  > "$operations_test/activation.env"
+chmod 0600 "$operations_test/activation.env"
+bash "$script_dir/set-operations-target.sh" 3.1.0-rc.3 "$operations_test/activation.env" >/dev/null
+bash "$script_dir/set-operations-target.sh" 3.1.0-rc.3 "$operations_test/activation.env" >/dev/null
+grep -qx 'WAI_ACTIVATION_ENABLED=1' "$operations_test/activation.env"
+grep -qx 'WAI_OPERATIONS_TARGET_VERSION=3.1.0-rc.3' "$operations_test/activation.env"
+grep -qx 'WAI_OPERATIONS_TARGET_URL=https://static.waar-tools.fr/wai/waar-wai-collector.user.js' "$operations_test/activation.env"
+test "$(grep -c '^WAI_OPERATIONS_TARGET_VERSION=' "$operations_test/activation.env")" -eq 1
+test "$(stat -c %a "$operations_test/activation.env")" = 600
+if bash "$script_dir/set-operations-target.sh" invalid "$operations_test/activation.env" >/dev/null 2>&1; then
+  echo 'Invalid Operations target was accepted' >&2
+  exit 1
+fi
+rm -rf -- "$operations_test"
 sh -n \
   "$script_dir/deploy.sh" \
   "$script_dir/deployment-compose.sh" \

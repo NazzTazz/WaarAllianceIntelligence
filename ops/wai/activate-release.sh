@@ -2,11 +2,12 @@
 set -Eeuo pipefail
 
 [[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "activate-release.sh must run as root" >&2; exit 1; }
-[[ $# -eq 3 ]] || { echo "Usage: activate-release.sh <sha> <checksum> <archive>" >&2; exit 1; }
+[[ $# -eq 3 || $# -eq 4 ]] || { echo "Usage: activate-release.sh <sha> <checksum> <archive> [operations-target-version]" >&2; exit 1; }
 
 release_sha=$1
 expected_checksum=$2
 archive=$3
+operations_target_version=${4:-}
 [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release SHA" >&2; exit 1; }
 [[ "$expected_checksum" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid release checksum" >&2; exit 1; }
 [[ "$archive" = "/tmp/wai-release-$release_sha.tar" ]] || { echo "Invalid archive path" >&2; exit 1; }
@@ -81,6 +82,9 @@ for name in waartools_pseudo waartools_password; do
     chmod 0600 "/opt/wai/secrets/$name"
   fi
 done
+if [[ -n "$operations_target_version" ]]; then
+  /bin/bash "$release_dir/ops/wai/set-operations-target.sh" "$operations_target_version"
+fi
 "$release_dir/ops/wai/deploy.sh"
 "$release_dir/ops/wai/diagnose.sh"
 

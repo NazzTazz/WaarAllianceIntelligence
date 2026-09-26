@@ -113,6 +113,14 @@ quatre secrets dans cet environnement :
 | `WAI_VPS_SSH_PRIVATE_KEY` | clé privée OpenSSH dédiée au déploiement |
 | `WAI_VPS_KNOWN_HOSTS` | ligne `known_hosts` vérifiée du VPS |
 
+Pour une release qui modifie le userscript, publier d'abord le tag `wai-v<version>`
+sur le commit intégré et attendre la réussite de **WAI release**. Déclencher ensuite
+**Deploy WAI candidate** avec `operations_target_version=<version>` : le workflow
+compare les deux fichiers publics aux artefacts du commit, puis met à jour les
+deux variables de cible dans `/opt/wai/activation.env` avant de démarrer l'API.
+Une valeur vide conserve la cible précédente. Le fichier persistant doit déjà
+exister ; le déploiement refuse de créer une politique d'activation implicite.
+
 L'empreinte doit être comparée depuis la console OVH ou une session déjà fiable ;
 ne pas accepter aveuglément le résultat d'un premier `ssh-keyscan`. Le workflow
 refuse de désactiver la vérification d'hôte.
@@ -221,10 +229,9 @@ activation, l'opérateur vérifie que la version choisie est effectivement publi
 à cette URL. Aucun MP réel ne fait partie de la recette locale.
 
 Pour la production, inscrire les deux variables dans le fichier persistant
-`/opt/wai/activation.env` avant une promotion de l'image API, par exemple
-`WAI_OPERATIONS_TARGET_VERSION=3.1.0-rc.2` et
-`WAI_OPERATIONS_TARGET_URL=https://static.waar-tools.fr/wai/waar-wai-collector.user.js`
-après vérification de la meta servie. `deployment-compose.sh` donne la priorité
+`/opt/wai/activation.env` avant une promotion de l'image API, par exemple via
+l'entrée `operations_target_version` du workflow après publication vérifiée du
+userscript. `deployment-compose.sh` donne la priorité
 à ce fichier sur l'environnement appelant. Pour la recette staging,
 `activate-staging-release.sh` lit la version dans la meta vérifiée par empreinte
 et fournit cette version ainsi que l'URL staging fixe à Compose. Après
