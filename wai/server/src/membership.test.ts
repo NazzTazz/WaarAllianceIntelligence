@@ -11,6 +11,15 @@ import { Membership, membershipConfig } from "./membership.ts";
 import { membershipFixture, testPolicy } from "./membership.fixture.ts";
 import { ADMIN_MODULE_ID, ADMIN_MODULE_VERSION } from "./modules.ts";
 
+async function awaitErrorEvent(admin: Pool, requestId: string) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const event = (await admin.query("select player_id from wai_internal.api_error_events where request_id=$1",[requestId])).rows[0];
+    if (event) return event;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.fail(`HTTP error event missing for request ${requestId}`);
+}
+
 test("membership configuration caps evidence validity and permits a separate activation kill switch", () => {
   assert.equal(membershipConfig({}), undefined);
   assert.equal(membershipConfig({}, testPolicy)?.ttlSeconds, 900);
@@ -121,7 +130,7 @@ test("verified membership synchronizes installations, isolates lots and survives
     await admin.query("insert into wai_internal.admin_alliance_access(alliance_id,blocked) values(910101,true)");
     const denied = await register(910101, second, 1);
     assert.equal(denied.statusCode, 403); assert.equal(denied.json().error.code, "activation_alliance_denied");
-    assert.equal(Number((await admin.query("select player_id from wai_internal.api_error_events where request_id=$1",[denied.json().error.request_id])).rows[0].player_id),player);
+    assert.equal(Number((await awaitErrorEvent(admin,denied.json().error.request_id)).player_id),player);
     assert.equal((await ingest(910101, context(moved), "mine:denied")).statusCode, 403);
     await admin.query("insert into wai_internal.admin_player_access(player_id,blocked) values($1,true)", [player]);
     assert.equal((await register(910101)).json().error.code, "activation_account_blocked");
@@ -142,8 +151,7 @@ test("verified membership synchronizes installations, isolates lots and survives
     f.setFailure(true); await expireEvidence();
     const failed = await register(910100);
     assert.equal(failed.statusCode, 503); assert.equal(failed.json().error.code, "membership_pending");
-    await new Promise(resolve=>setTimeout(resolve,100));
-    assert.equal(Number((await admin.query("select player_id from wai_internal.api_error_events where request_id=$1",[failed.json().error.request_id])).rows[0].player_id),player);
+    assert.equal(Number((await awaitErrorEvent(admin,failed.json().error.request_id)).player_id),player);
     assert.equal(failed.headers["retry-after"], "30"); assert.match(String(failed.headers["cache-control"]), /no-store/);
     const reads = f.reads();
     // Remove only the global interval: the per-player backoff must independently

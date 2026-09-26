@@ -7,6 +7,15 @@ import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { WaarWeb } from "./waar.ts";
 
+async function awaitErrorEvent(admin: Pool, requestId: string) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const event = (await admin.query("select player_id,status_code,route from wai_internal.api_error_events where request_id=$1",[requestId])).rows[0];
+    if (event) return event;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.fail(`HTTP error event missing for request ${requestId}`);
+}
+
 test("Operations ties observations, reminders, onboarding and errors to server evidence",{skip:!process.env.DATABASE_URL},async()=>{
   const root=new Pool({connectionString:process.env.DATABASE_URL});
   const name=`wai_operations_test_${process.pid}`;
@@ -76,14 +85,16 @@ test("Operations ties observations, reminders, onboarding and errors to server e
     }
     assert.equal(sent,1);
     const next=await list();assert.equal(next.json().items[0].reminder_available,false);
-    assert.equal((await app.inject({method:"POST",url:"/v1/modules/wai-admin/api/operations-reminder",headers,
-      payload:{...payload,request_id:"00000000-0000-4000-8000-000000000003"}})).statusCode,429);
+    const cooldown=await app.inject({method:"POST",url:"/v1/modules/wai-admin/api/operations-reminder",headers,
+      payload:{...payload,request_id:"00000000-0000-4000-8000-000000000003"}});
+    assert.equal(cooldown.statusCode,429);
     const unknown=await app.inject({method:"GET",url:"/v1/modules/wai-admin/api/operations",headers:{origin:"https://waar.me"}});
     assert.equal(unknown.statusCode,401);
-    assert.equal((await app.inject({method:"GET",url:"/v1/modules/wai-admin/api/operations?limit=999",headers})).statusCode,400);
-    const attributed=await admin.query("select player_id,status_code,route from wai_internal.api_error_events order by id desc limit 2");
-    assert.equal(Number(attributed.rows[0].player_id),player);
-    assert.equal(attributed.rows[1].player_id,null);
+    const invalid=await app.inject({method:"GET",url:"/v1/modules/wai-admin/api/operations?limit=999",headers});
+    assert.equal(invalid.statusCode,400);
+    assert.equal(Number((await awaitErrorEvent(admin,cooldown.json().error.request_id)).player_id),player);
+    assert.equal((await awaitErrorEvent(admin,unknown.json().error.request_id)).player_id,null);
+    assert.equal(Number((await awaitErrorEvent(admin,invalid.json().error.request_id)).player_id),player);
     const otherToken="8".repeat(64),otherHash=hashBearerToken(otherToken);
     await admin.query("insert into public.ingestion_credentials(token_hash) values($1)",[otherHash]);
     await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,970011,'solo:970011')",[otherHash]);
@@ -109,8 +120,7 @@ test("Operations ties observations, reminders, onboarding and errors to server e
     assert.equal(filtered.json().confirmed_outdated,1);
     const ordinary=await app.inject({method:"GET",url:"/v1/modules/wai-admin/api/operations",headers:{authorization:`Bearer ${"7".repeat(64)}`,origin:"https://waar.me"}});
     assert.equal(ordinary.statusCode,403);
-    await new Promise(resolve=>setTimeout(resolve,100));
-    assert.equal(Number((await admin.query("select player_id from wai_internal.api_error_events where status_code=403 order by id desc limit 1")).rows[0].player_id),970010);
+    assert.equal(Number((await awaitErrorEvent(admin,ordinary.json().error.request_id)).player_id),970010);
     await admin.query("update wai_internal.membership_worker set next_at=clock_timestamp()-interval '1 second' where singleton");
     const concurrent=await Promise.all([
       app.inject({method:"POST",url:"/v1/modules/wai-admin/api/operations-reminder",headers,
@@ -135,10 +145,9 @@ test("Operations ties observations, reminders, onboarding and errors to server e
     assert.ok(busyAudit.rows[0].retry_after);
     const missing=await app.inject({method:"GET",url:"/v1/synthetic-missing",headers});
     assert.equal(missing.statusCode,404);
-    await new Promise(resolve=>setTimeout(resolve,100));
-    const missingEvent=await admin.query("select player_id,route from wai_internal.api_error_events where status_code=404 order by id desc limit 1");
-    assert.equal(missingEvent.rows[0].player_id,null);
-    assert.equal(missingEvent.rows[0].route,"/v1/*");
+    const missingEvent=await awaitErrorEvent(admin,missing.json().error.request_id);
+    assert.equal(missingEvent.player_id,null);
+    assert.equal(missingEvent.route,"/v1/*");
     await admin.query("update wai_internal.client_observations set version_conflict=true where player_id=970010");
     const conflicted=await list();
     assert.equal(conflicted.json().items.find((row:{player_id:number})=>row.player_id===970010).state,"verify");
