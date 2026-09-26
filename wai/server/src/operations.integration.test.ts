@@ -179,9 +179,9 @@ test("Operations ties observations, reminders, onboarding and errors to server e
       ["c".repeat(32),beforeHash,"c".repeat(64)]);
     assert.equal((await list("ghosts")).json().items.some((row:{player_id:number})=>row.player_id===970031),true);
     await admin.query("insert into public.raw_events_v2(event_id,kind,source_player_id,alliance_key,observed_at,payload) values('after-message','mine',970031,'solo:970031',clock_timestamp(),'{}'::jsonb)");
-    const later=(await admin.query("select credential_at,first_sent_at,first_snapshot_at from wai_internal.onboarding_journeys where player_id=970031")).rows[0];
-    assert.ok(later.credential_at<later.first_sent_at);
-    assert.ok(later.first_snapshot_at>=later.first_sent_at);
+    const later=(await admin.query("select credential_at<first_sent_at credential_before_sent,first_snapshot_at>=first_sent_at snapshot_after_sent from wai_internal.onboarding_journeys where player_id=970031")).rows[0];
+    assert.equal(later.credential_before_sent,true);
+    assert.equal(later.snapshot_after_sent,true);
     assert.equal((await list("ghosts")).json().items.some((row:{player_id:number})=>row.player_id===970031),false);
     await admin.query("insert into wai_internal.activation_challenges(id,token_hash,player_id,code_hash,state) values($1,$2,$3,$4,'pending')",
       ["a".repeat(32),"a".repeat(64),bot,"b".repeat(64)]);

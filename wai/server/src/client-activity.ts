@@ -29,7 +29,7 @@ export async function recordClientActivity(
     );
     await database.query(
       `insert into wai_internal.client_observations(player_id,client_version,version_at,last_activity_at)
-       values($1,$2,case when $2 is null then null else clock_timestamp() end,clock_timestamp())
+       values($1,$2::text,case when $2::text is null then null else clock_timestamp() end,clock_timestamp())
        on conflict(player_id) do update set
          last_activity_at=greatest(excluded.last_activity_at,client_observations.last_activity_at),
          client_version=case when excluded.version_at>client_observations.version_at or client_observations.version_at is null
