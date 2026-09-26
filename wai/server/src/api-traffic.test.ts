@@ -43,3 +43,51 @@ test("global traffic counters survive a detailed error write failure",async()=>{
     assert.ok(writes.some(sql=>sql.includes("insert into wai_internal.api_traffic_minute")));
   }finally{await app.close();}
 });
+
+test("detail coverage closes only after a later detailed error write succeeds",async()=>{
+  const writes:string[]=[];
+  let failDetail=true;
+  const database={query:async(sql:string)=>{
+    writes.push(sql);
+    if(failDetail&&sql.includes("insert into wai_internal.api_error_events"))throw new Error("detail unavailable");
+    return {rows:[]};
+  }} as unknown as Database;
+  const app=fastify({logger:false});
+  registerApiTraffic(app,database);
+  app.get("/v1/fail",async(_request,reply)=>reply.code(400).send({ok:false}));
+  app.get("/v1/ok",async()=>({ok:true}));
+  const closed=()=>writes.filter(sql=>sql.includes("update wai_internal.operations_coverage")).length;
+  try{
+    assert.equal((await app.inject("/v1/fail")).statusCode,400);
+    assert.equal(closed(),0);
+    assert.equal((await app.inject("/v1/ok")).statusCode,200);
+    assert.equal(closed(),0,"a successful response cannot prove error detail recovery");
+    failDetail=false;
+    assert.equal((await app.inject("/v1/fail")).statusCode,400);
+    assert.equal(closed(),1);
+  }finally{await app.close();}
+});
+
+test("counter coverage closes only after a later counter write succeeds",async()=>{
+  const writes:string[]=[];
+  let failCounter=true;
+  const database={query:async(sql:string)=>{
+    writes.push(sql);
+    if(failCounter&&sql.includes("insert into wai_internal.api_traffic_daily"))throw new Error("counter unavailable");
+    return {rows:[]};
+  }} as unknown as Database;
+  const app=fastify({logger:false});
+  registerApiTraffic(app,database);
+  app.get("/v1/fail",async(_request,reply)=>reply.code(400).send({ok:false}));
+  app.get("/v1/ok",async()=>({ok:true}));
+  const closed=()=>writes.filter(sql=>sql.includes("update wai_internal.operations_coverage")).length;
+  try{
+    assert.equal((await app.inject("/v1/ok")).statusCode,200);
+    assert.equal(closed(),0);
+    assert.equal((await app.inject("/v1/fail")).statusCode,400);
+    assert.equal(closed(),0,"a successful detail write cannot prove counter recovery");
+    failCounter=false;
+    assert.equal((await app.inject("/v1/ok")).statusCode,200);
+    assert.equal(closed(),1);
+  }finally{await app.close();}
+});

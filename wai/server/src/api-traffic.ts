@@ -30,27 +30,26 @@ export function trafficMetrics(request: Pick<FastifyRequest, "url" | "method" | 
 
 export function registerApiTraffic(app: FastifyInstance, database: Database): void {
   let telemetryGapAt:Date|null=null;
+  let detailGapOpen=false,countersGapOpen=false;
   app.addHook("onResponse", async (request, reply) => {
     const metrics = trafficMetrics(request, reply.statusCode);
     if (!metrics.length) return;
-    let detailedFailed=false;
-    try {
-      if (reply.statusCode >= 400 && reply.statusCode <= 599) {
-        const route = request.routeOptions.url ?? "/v1/*";
-        if (request.url.split("?",1)[0]?.startsWith("/v1/") && request.method !== "OPTIONS") {
-          try{
-            await database.query(
-              "insert into wai_internal.api_error_events(player_id,status_code,route,method,application_code,request_id) values($1,$2,$3,$4,$5,$6)",
-              [verifiedPlayer(request),reply.statusCode,route.slice(0,120),request.method,applicationCode(request),String(request.id).slice(0,100)]
-            );
-          }catch(error){
-            detailedFailed=true;
-            telemetryGapAt??=new Date();
-            request.log.warn({error_type:error instanceof Error?error.constructor.name:"UnknownError"},
-              "Operations error detail recording failed");
-          }
-        }
+    if (reply.statusCode >= 400 && reply.statusCode <= 599) {
+      const route = request.routeOptions.url ?? "/v1/*";
+      try{
+        await database.query(
+          "insert into wai_internal.api_error_events(player_id,status_code,route,method,application_code,request_id) values($1,$2,$3,$4,$5,$6)",
+          [verifiedPlayer(request),reply.statusCode,route.slice(0,120),request.method,applicationCode(request),String(request.id).slice(0,100)]
+        );
+        detailGapOpen=false;
+      }catch(error){
+        detailGapOpen=true;
+        telemetryGapAt??=new Date();
+        request.log.warn({error_type:error instanceof Error?error.constructor.name:"UnknownError"},
+          "Operations error detail recording failed");
       }
+    }
+    try {
       await database.query(
         `insert into wai_internal.api_traffic_daily(day,metric,requests,last_error_at)
          select (clock_timestamp() at time zone 'UTC')::date, metric, 1,
@@ -69,14 +68,21 @@ export function registerApiTraffic(app: FastifyInstance, database: Database): vo
            requests=api_traffic_minute.requests+1`,
         [metrics]
       );
-      if(telemetryGapAt&&!detailedFailed){
-        await database.query("update wai_internal.operations_coverage set last_gap_started_at=$1,last_gap_closed_at=clock_timestamp() where singleton",[telemetryGapAt]);
-        telemetryGapAt=null;
-      }
+      countersGapOpen=false;
     } catch (error) {
+      countersGapOpen=true;
       telemetryGapAt??=new Date();
       request.log.warn({ error_type: error instanceof Error ? error.constructor.name : "UnknownError" },
         "API traffic recording failed");
+    }
+    if(telemetryGapAt&&!detailGapOpen&&!countersGapOpen){
+      try{
+        await database.query("update wai_internal.operations_coverage set last_gap_started_at=$1,last_gap_closed_at=clock_timestamp() where singleton",[telemetryGapAt]);
+        telemetryGapAt=null;
+      }catch(error){
+        request.log.warn({error_type:error instanceof Error?error.constructor.name:"UnknownError"},
+          "Operations coverage recovery recording failed");
+      }
     }
   });
   const purge = () => void database.query(
