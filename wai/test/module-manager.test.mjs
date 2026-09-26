@@ -172,7 +172,8 @@ test('Operations keeps context, explains uncertainty and replays one reminder in
       if (operation === 'operations-reminder') {
         reminderAttempts++;
         if (reminderAttempts === 1) throw new Error('Réseau interrompu');
-        if (reminderAttempts === 3) { const error = new Error('Compte WaarTools occupé'); error.code = 'waartools_busy'; throw error; }
+        if (reminderAttempts === 3) { const error = new Error('Persistance interrompue'); error.code = 'internal_error'; error.status = 500; throw error; }
+        if (reminderAttempts === 5) { const error = new Error('Compte WaarTools occupé'); error.code = 'waartools_busy'; error.status = 429; throw error; }
         return { ok: true, request_id: options.body.request_id, state: reminderAttempts === 2 ? 'uncertain' : 'sent', retry_after: '2026-09-27T10:00:00Z' };
       }
       return categoryReply(options.query);
@@ -199,14 +200,21 @@ test('Operations keeps context, explains uncertainty and replays one reminder in
     window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
     let later = calls.filter(call => call.operation === 'operations-reminder');
     assert.notEqual(later[2].options.body.request_id, first.request_id, 'a persisted uncertain result closes the previous intention');
-    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Respectez le délai/);
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /MP a pu être envoyé/);
     window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
     later = calls.filter(call => call.operation === 'operations-reminder');
-    assert.notEqual(later[3].options.body.request_id, later[2].options.body.request_id, 'a certain 429 refusal permits a later fresh intention');
+    assert.equal(later[3].options.body.request_id, later[2].options.body.request_id, 'a 500 after a possible send replays the same intention');
     assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Rappel envoyé.*pas encore confirmé à jour/s);
     window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
     later = calls.filter(call => call.operation === 'operations-reminder');
     assert.notEqual(later[4].options.body.request_id, later[3].options.body.request_id, 'a sent result permits a fresh intention after a later eligible reload');
+    assert.match(window.document.querySelector('.wai-admin-feedback').textContent, /Respectez le délai/);
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    later = calls.filter(call => call.operation === 'operations-reminder');
+    assert.notEqual(later[5].options.body.request_id, later[4].options.body.request_id, 'a certain 429 refusal permits a later fresh intention');
+    window.document.querySelector('.wai-operation-action').click(); await tick(); await tick();
+    later = calls.filter(call => call.operation === 'operations-reminder');
+    assert.notEqual(later[6].options.body.request_id, later[5].options.body.request_id, 'a sent result closes its intention');
     window.document.querySelector('.wai-operation-back').click(); await tick();
     assert.equal(window.document.activeElement.dataset.operationId, '810001');
     window.document.querySelector('.wai-admin-pager button').click(); await tick();
