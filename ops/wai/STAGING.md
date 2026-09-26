@@ -13,7 +13,9 @@ les mises à jour arrivent depuis `staging.waar-tools.fr`.
 
 Pour Operations, le script d'activation lit la version dans la meta staging
 vérifiée par empreinte et la configure comme cible de l'API, avec l'URL du
-userscript staging. Après le workflow, vérifier que la meta publique et la
+userscript staging. La route et le userscript sont publiés avant le remplacement
+de l'API, pour que la cible annoncée soit déjà disponible. Après le workflow,
+vérifier que la meta publique et la
 cible affichée dans Operations concordent. L'envoi MP WaarTools reste désactivé
 en staging ; le diagnostic et l'état d'action indisponible peuvent y être testés
 sans MP réel.

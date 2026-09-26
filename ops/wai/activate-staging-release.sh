@@ -70,8 +70,8 @@ export WAI_STAGING_SECRETS_DIR=/opt/wai-staging/secrets
 export WAI_STAGING_OPERATIONS_TARGET_VERSION="${staging_versions[0]}"
 export WAI_STAGING_OPERATIONS_TARGET_URL=https://staging.waar-tools.fr/wai/waar-wai-collector.user.js
 WAI_SECRETS_DIR="$WAI_STAGING_SECRETS_DIR" "$release_dir/ops/wai/initialize-secrets.sh"
-"$release_dir/ops/wai/deploy-staging.sh"
 "$release_dir/ops/wai/install-staging-route.sh" "$release_dir/ops/wai/Caddyfile.staging"
 "$release_dir/ops/wai/install-staging-userscript.sh" "$release_sha" "$build_number" "$script_checksum" "$meta_checksum" "$script" "$meta"
+"$release_dir/ops/wai/deploy-staging.sh"
 trap - ERR
 echo "Activated WAI staging release $release_sha-$build_number"
