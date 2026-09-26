@@ -18,6 +18,11 @@ meta="/tmp/wai-staging-$release_sha-$build_number.meta.js"
 printf '%s  %s\n' "$archive_checksum" "$archive" | sha256sum --check --status
 printf '%s  %s\n' "$script_checksum" "$script" | sha256sum --check --status
 printf '%s  %s\n' "$meta_checksum" "$meta" | sha256sum --check --status
+mapfile -t staging_versions < <(awk '$1 == "//" && $2 == "@version" { print $3 }' "$meta")
+[[ ${#staging_versions[@]} -eq 1 && ${staging_versions[0]} =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+  echo 'Invalid staging userscript version' >&2
+  exit 1
+}
 
 release_root=/opt/wai-staging/releases
 release_dir="$release_root/$release_sha"
@@ -62,6 +67,8 @@ trap rollback_link ERR
 
 export WAI_STAGING_API_IMAGE="wai-staging-api:$release_sha"
 export WAI_STAGING_SECRETS_DIR=/opt/wai-staging/secrets
+export WAI_STAGING_OPERATIONS_TARGET_VERSION="${staging_versions[0]}"
+export WAI_STAGING_OPERATIONS_TARGET_URL=https://staging.waar-tools.fr/wai/waar-wai-collector.user.js
 WAI_SECRETS_DIR="$WAI_STAGING_SECRETS_DIR" "$release_dir/ops/wai/initialize-secrets.sh"
 "$release_dir/ops/wai/deploy-staging.sh"
 "$release_dir/ops/wai/install-staging-route.sh" "$release_dir/ops/wai/Caddyfile.staging"

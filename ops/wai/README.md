@@ -225,11 +225,10 @@ Pour la production, inscrire les deux variables dans le fichier persistant
 `WAI_OPERATIONS_TARGET_VERSION=3.1.0-rc.2` et
 `WAI_OPERATIONS_TARGET_URL=https://static.waar-tools.fr/wai/waar-wai-collector.user.js`
 après vérification de la meta servie. `deployment-compose.sh` donne la priorité
-à ce fichier sur l'environnement appelant. Pour la recette staging, vérifier
-d'abord la publication sur l'URL staging, puis renseigner
-`WAI_STAGING_OPERATIONS_TARGET_VERSION` et
-`WAI_STAGING_OPERATIONS_TARGET_URL` dans l'environnement de Compose staging.
-Sans cette opération, l'API répond `target_unavailable` pour les mises à jour
-et le bouton MP reste désactivé. La présence d'une cible ne suffit pas à envoyer
-un MP : la stack WaarTools opt-in et ses secrets de fichier doivent aussi être
-configurés. La recette locale utilise seulement un adaptateur simulé.
+à ce fichier sur l'environnement appelant. Pour la recette staging,
+`activate-staging-release.sh` lit la version dans la meta vérifiée par empreinte
+et fournit cette version ainsi que l'URL staging fixe à Compose. Après
+publication, vérifier que la meta servie annonce cette cible. La présence d'une
+cible ne suffit pas à envoyer un MP : la stack WaarTools opt-in et ses secrets
+de fichier doivent aussi être configurés. La recette locale utilise seulement
+un adaptateur simulé.

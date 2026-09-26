@@ -11,6 +11,13 @@ déploie la stack et contrôle les trois URL
 publiques. La version Tampermonkey contient le numéro d'exécution du workflow ;
 les mises à jour arrivent depuis `staging.waar-tools.fr`.
 
+Pour Operations, le script d'activation lit la version dans la meta staging
+vérifiée par empreinte et la configure comme cible de l'API, avec l'URL du
+userscript staging. Après le workflow, vérifier que la meta publique et la
+cible affichée dans Operations concordent. L'envoi MP WaarTools reste désactivé
+en staging ; le diagnostic et l'état d'action indisponible peuvent y être testés
+sans MP réel.
+
 ## Isolation
 
 - Projet Compose `wai-staging`, volume `wai-staging-postgres-data`, réseau de
