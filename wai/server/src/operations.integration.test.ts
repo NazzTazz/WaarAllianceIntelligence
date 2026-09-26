@@ -146,13 +146,43 @@ test("Operations ties observations, reminders, onboarding and errors to server e
     const recent=await list("errors");
     assert.equal(recent.json().items.some((row:{samples:{request_id:string}[]})=>row.samples?.some(sample=>sample.request_id==="synthetic-old")),false);
     assert.equal(recent.json().items[0].player_id,null);
-    assert.equal(recent.json().items.length,recent.json().total);
+    assert.equal(recent.json().items.length,recent.json().total_groups);
+    assert.equal(recent.json().total_groups,recent.json().total+1);
+    assert.equal(recent.json().unattributed_group,true);
+    assert.equal(typeof recent.json().items[0].errors_4xx,"number");
+    assert.equal(typeof recent.json().items[0].errors_5xx,"number");
     const ambiguousToken="5".repeat(64),ambiguousHash=hashBearerToken(ambiguousToken);
     await admin.query("insert into public.ingestion_credentials(token_hash) values($1)",[ambiguousHash]);
     await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,970020,'solo:970020'),($1,970021,'solo:970021')",[ambiguousHash]);
     const ambiguous=await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",headers:{authorization:`Bearer ${ambiguousToken}`,origin:"https://waar.me"},payload:{source_player_id:970020,target_id:970030}});
     assert.equal(ambiguous.statusCode,200);
     assert.equal((await admin.query("select wai_internal.membership_identity($1) as player_id",[ambiguousHash])).rows[0].player_id,null);
+    // A completed manual acquisition remains completed when an activation challenge is sent later.
+    const completedHash="d".repeat(64);
+    await admin.query("insert into public.ingestion_credentials(token_hash) values($1)",[completedHash]);
+    await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,970030,'solo:970030')",[completedHash]);
+    await admin.query("insert into wai_internal.installation_players(token_hash,player_id) values($1,970030)",[completedHash]);
+    await admin.query("insert into public.raw_events_v2(event_id,kind,source_player_id,alliance_key,observed_at,payload) values('completed-manual','army',970030,'solo:970030',clock_timestamp(),'{}'::jsonb)");
+    let complete=(await admin.query("select credential_at,first_snapshot_at,first_sent_at from wai_internal.onboarding_journeys where player_id=970030")).rows[0];
+    assert.ok(complete.credential_at);assert.ok(complete.first_snapshot_at);assert.equal(complete.first_sent_at,null);
+    await admin.query("insert into wai_internal.activation_challenges(id,token_hash,player_id,code_hash,state) values($1,$2,970030,$3,'sent')",
+      ["b".repeat(32),completedHash,"b".repeat(64)]);
+    complete=(await admin.query("select credential_at,first_snapshot_at,first_sent_at from wai_internal.onboarding_journeys where player_id=970030")).rows[0];
+    assert.ok(complete.first_sent_at);assert.ok(complete.first_snapshot_at);
+    assert.equal((await list("ghosts")).json().items.some((row:{player_id:number})=>row.player_id===970030),false);
+    // A credential predating the MP remains evidence; a later snapshot completes that journey.
+    const beforeHash="1".repeat(64);
+    await admin.query("insert into public.ingestion_credentials(token_hash) values($1)",[beforeHash]);
+    await admin.query("insert into public.ingestion_credential_scopes(token_hash,source_player_id,alliance_key) values($1,970031,'solo:970031')",[beforeHash]);
+    await admin.query("insert into wai_internal.installation_players(token_hash,player_id) values($1,970031)",[beforeHash]);
+    await admin.query("insert into wai_internal.activation_challenges(id,token_hash,player_id,code_hash,state) values($1,$2,970031,$3,'sent')",
+      ["c".repeat(32),beforeHash,"c".repeat(64)]);
+    assert.equal((await list("ghosts")).json().items.some((row:{player_id:number})=>row.player_id===970031),true);
+    await admin.query("insert into public.raw_events_v2(event_id,kind,source_player_id,alliance_key,observed_at,payload) values('after-message','mine',970031,'solo:970031',clock_timestamp(),'{}'::jsonb)");
+    const later=(await admin.query("select credential_at,first_sent_at,first_snapshot_at from wai_internal.onboarding_journeys where player_id=970031")).rows[0];
+    assert.ok(later.credential_at<later.first_sent_at);
+    assert.ok(later.first_snapshot_at>=later.first_sent_at);
+    assert.equal((await list("ghosts")).json().items.some((row:{player_id:number})=>row.player_id===970031),false);
     await admin.query("insert into wai_internal.activation_challenges(id,token_hash,player_id,code_hash,state) values($1,$2,$3,$4,'pending')",
       ["a".repeat(32),"a".repeat(64),bot,"b".repeat(64)]);
     await admin.query("update wai_internal.activation_challenges set state='sent' where id=$1",["a".repeat(32)]);

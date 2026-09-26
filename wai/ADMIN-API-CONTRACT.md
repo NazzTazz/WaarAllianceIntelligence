@@ -176,6 +176,9 @@ filtre `q` que la liste. La période sélectionne les comptes affichés pour
 `errors`, avec décompte 24 h et 7 jours, distribution 4xx/5xx et cinq exemples
 récents bornés par compte. La répartition par route, statut et code d'application
 retourne les 20 groupes les plus fréquents et le total explicite des autres.
+Pour `errors`, `total` compte uniquement les comptes dont l'identité est prouvée ;
+`total_groups` compte aussi le groupe consultable non attribué, signalé par
+`unattributed_group`. Les décomptes 4xx/5xx des items sont des nombres JSON.
 Le curseur garde une borne de création et la dernière identité parcourue : une
 nouvelle ligne n'entre pas au milieu d'une pagination ; un changement de statut
 sur une ligne existante peut modifier les compteurs lors d'une nouvelle lecture.
@@ -227,6 +230,11 @@ antérieure.
 Une transition `sending` inscrit déjà une trace sans preuve d'envoi. Si le
 processus s'interrompt puis que le challenge est purgé, la réconciliation
 après 120 secondes la classe « envoi non confirmé », hors KPI confirmé.
+Un credential lié à une installation inscrit aussi un parcours manuel durable.
+Le premier snapshot postérieur au credential termine ce parcours. Si un MP
+confirmé arrive après le credential, un snapshot postérieur au MP termine le
+parcours sans déplacer artificiellement la date du credential ; un parcours
+déjà terminé ne redevient pas fantôme lors d'une activation ultérieure.
 
 | HTTP / code | Sens |
 |---|---|

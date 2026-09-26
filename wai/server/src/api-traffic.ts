@@ -33,14 +33,22 @@ export function registerApiTraffic(app: FastifyInstance, database: Database): vo
   app.addHook("onResponse", async (request, reply) => {
     const metrics = trafficMetrics(request, reply.statusCode);
     if (!metrics.length) return;
+    let detailedFailed=false;
     try {
       if (reply.statusCode >= 400 && reply.statusCode <= 599) {
         const route = request.routeOptions.url ?? "/v1/*";
         if (request.url.split("?",1)[0]?.startsWith("/v1/") && request.method !== "OPTIONS") {
-          await database.query(
-            "insert into wai_internal.api_error_events(player_id,status_code,route,method,application_code,request_id) values($1,$2,$3,$4,$5,$6)",
-            [verifiedPlayer(request),reply.statusCode,route.slice(0,120),request.method,applicationCode(request),String(request.id).slice(0,100)]
-          );
+          try{
+            await database.query(
+              "insert into wai_internal.api_error_events(player_id,status_code,route,method,application_code,request_id) values($1,$2,$3,$4,$5,$6)",
+              [verifiedPlayer(request),reply.statusCode,route.slice(0,120),request.method,applicationCode(request),String(request.id).slice(0,100)]
+            );
+          }catch(error){
+            detailedFailed=true;
+            telemetryGapAt??=new Date();
+            request.log.warn({error_type:error instanceof Error?error.constructor.name:"UnknownError"},
+              "Operations error detail recording failed");
+          }
         }
       }
       await database.query(
@@ -61,7 +69,7 @@ export function registerApiTraffic(app: FastifyInstance, database: Database): vo
            requests=api_traffic_minute.requests+1`,
         [metrics]
       );
-      if(telemetryGapAt){
+      if(telemetryGapAt&&!detailedFailed){
         await database.query("update wai_internal.operations_coverage set last_gap_started_at=$1,last_gap_closed_at=clock_timestamp() where singleton",[telemetryGapAt]);
         telemetryGapAt=null;
       }

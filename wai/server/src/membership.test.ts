@@ -121,6 +121,7 @@ test("verified membership synchronizes installations, isolates lots and survives
     await admin.query("insert into wai_internal.admin_alliance_access(alliance_id,blocked) values(910101,true)");
     const denied = await register(910101, second, 1);
     assert.equal(denied.statusCode, 403); assert.equal(denied.json().error.code, "activation_alliance_denied");
+    assert.equal(Number((await admin.query("select player_id from wai_internal.api_error_events where request_id=$1",[denied.json().error.request_id])).rows[0].player_id),player);
     assert.equal((await ingest(910101, context(moved), "mine:denied")).statusCode, 403);
     await admin.query("insert into wai_internal.admin_player_access(player_id,blocked) values($1,true)", [player]);
     assert.equal((await register(910101)).json().error.code, "activation_account_blocked");
@@ -141,6 +142,8 @@ test("verified membership synchronizes installations, isolates lots and survives
     f.setFailure(true); await expireEvidence();
     const failed = await register(910100);
     assert.equal(failed.statusCode, 503); assert.equal(failed.json().error.code, "membership_pending");
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(Number((await admin.query("select player_id from wai_internal.api_error_events where request_id=$1",[failed.json().error.request_id])).rows[0].player_id),player);
     assert.equal(failed.headers["retry-after"], "30"); assert.match(String(failed.headers["cache-control"]), /no-store/);
     const reads = f.reads();
     // Remove only the global interval: the per-player backoff must independently

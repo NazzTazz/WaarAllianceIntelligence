@@ -127,7 +127,7 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
       }catch{throw new BadRequestError("Curseur invalide");}
     }
     const pattern=`%${search.replaceAll("\\","\\\\").replaceAll("%","\\%").replaceAll("_","\\_")}%`;
-    let items:QueryResultRow[]=[],total=0,confirmedOutdated=0,ghostCount=0,nextAfter:number|null=null,sourceUnavailable=false,recoveryAvailable=true;
+    let items:QueryResultRow[]=[],total=0,totalGroups=0,unattributedGroup=false,confirmedOutdated=0,ghostCount=0,nextAfter:number|null=null,sourceUnavailable=false,recoveryAvailable=true;
     try{await database.query(recover);}catch(error){
       recoveryAvailable=false;
       app.log.warn({error_type:error instanceof Error?error.constructor.name:"UnknownError"},"Operations reminder recovery unavailable");
@@ -142,7 +142,7 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
       const count=await database.query<{total:string;outdated:string}>(`${base}
         select count(*)::text total,count(*) filter(where not version_conflict and wai_internal.version_compare(client_version,$1)<0)::text outdated
         from clients where ${filter} and created_at<=$3::timestamptz`,[target?.version??"",pattern,asOf]);
-      total=Number(count.rows[0]?.total??0);confirmedOutdated=Number(count.rows[0]?.outdated??0);
+      total=Number(count.rows[0]?.total??0);totalGroups=total;confirmedOutdated=Number(count.rows[0]?.outdated??0);
       const page=await database.query<ClientRow>(`${base} select * from clients where ${filter}
         and created_at<=$3::timestamptz and player_id>$4 order by player_id limit $5`,[target?.version??"",pattern,asOf,after,limit+1]);
       if(page.rows.length>limit)nextAfter=Number(page.rows[limit-1]!.player_id);
@@ -158,7 +158,7 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
       const count=await database.query<{total:string;confirmed:string}>(`${base} select count(*)::text total,
         count(*) filter(where evidence='confirmed')::text confirmed from journeys where ${filter}
         and created_at<=$2::timestamptz`,[pattern,asOf]);
-      total=Number(count.rows[0]?.total??0);ghostCount=Number(count.rows[0]?.confirmed??0);
+      total=Number(count.rows[0]?.total??0);totalGroups=total;ghostCount=Number(count.rows[0]?.confirmed??0);
       const page=await database.query(`${base} select * from journeys where ${filter}
         and created_at<=$2::timestamptz and player_id::bigint>$3 order by player_id::bigint limit $4`,[pattern,asOf,after,limit+1]);
       if(page.rows.length>limit)nextAfter=Number(page.rows[limit-1]!.player_id);
@@ -178,8 +178,11 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
         from wai_internal.api_error_events e where e.occurred_at between $3::timestamptz-interval '7 days' and $3::timestamptz group by e.player_id)`;
       const filter=`(coalesce(player_id,'non attribuées') ilike $1) and
         (case when $2='24h' then last_24h else last_7d end)>0`;
-      const count=await database.query<{total:string}>(`${base} select count(*)::text total from grouped where ${filter}`,[pattern,period,asOf]);
-      total=Number(count.rows[0]?.total??0);
+      const count=await database.query<{total:string;groups:string;unattributed:boolean}>(`${base} select
+        count(*) filter(where player_id is not null)::text total,count(*)::text groups,
+        coalesce(bool_or(player_id is null),false) unattributed from grouped where ${filter}`,[pattern,period,asOf]);
+      total=Number(count.rows[0]?.total??0);totalGroups=Number(count.rows[0]?.groups??0);
+      unattributedGroup=Boolean(count.rows[0]?.unattributed);
       const page=await database.query(`${base} select g.*,
         (select jsonb_agg(to_jsonb(x)) from (select occurred_at,status_code,application_code,route,method,request_id
           from wai_internal.api_error_events d where d.player_id is not distinct from g.player_id::bigint
@@ -198,7 +201,8 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
           order by coalesce(g.player_id::bigint,0) limit $5`,[pattern,period,asOf,after,limit+1]);
       if(page.rows.length>limit)nextAfter=Number(page.rows[limit-1]!.player_id??0);
       items=page.rows.slice(0,limit).map(row=>({...row,player_id:row.player_id===null?null:Number(row.player_id),
-        last_24h:Number(row.last_24h),last_7d:Number(row.last_7d)}));
+        last_24h:Number(row.last_24h),last_7d:Number(row.last_7d),
+        errors_4xx:Number(row.errors_4xx),errors_5xx:Number(row.errors_5xx)}));
     }
     }catch(error){
       sourceUnavailable=true;
@@ -214,7 +218,9 @@ export function registerOperationsRoutes(app: FastifyInstance, database: Databas
       :name==="updates"&&!target?{available:false,reason:"target_unavailable"}
         :{available:null,reason:"not_checked"};
     return {ok:true,schema_version:1,generated_at:new Date().toISOString(),target:target ?? null,category,period,
-      total:sourceUnavailable?null:total,next_cursor:!sourceUnavailable&&nextAfter!==null?Buffer.from(JSON.stringify({category,search,period,after:nextAfter,asOf})).toString("base64url"):null,
+      total:sourceUnavailable?null:total,total_groups:sourceUnavailable?null:totalGroups,
+      unattributed_group:sourceUnavailable?null:unattributedGroup,
+      next_cursor:!sourceUnavailable&&nextAfter!==null?Buffer.from(JSON.stringify({category,search,period,after:nextAfter,asOf})).toString("base64url"):null,
       coverage:{started_at:coverageRow?.started_at ?? null,available:coverageAvailable,recovery_available:recoveryAvailable,
         last_error_gap:coverageRow?.last_gap_started_at?{started_at:coverageRow.last_gap_started_at,closed_at:coverageRow.last_gap_closed_at}:null,
         onboarding:"prospective",errors:"prospective",historical_challenges:"not_reconstructable"},

@@ -353,7 +353,7 @@ export function registerStatusRoute(app: FastifyInstance, database: Database, me
           ? await evolutionDetail(database, parsed) : await currentStatus(database, parsed, tokenHash);
         return { ...result, connection: { status: "ok", serverVersion: "6" }, membership_revision: proof.revision,
           ...("client" in result ? { client: { ...result.client, minimumVersion: "3.0.0-rc.25" } } : {}) };
-      });
+      },id=>markVerifiedPlayer(request,id));
       await recordClientActivity(database, request, parsed.playerId, "status", parsed.clientVersion);
       return result;
     }

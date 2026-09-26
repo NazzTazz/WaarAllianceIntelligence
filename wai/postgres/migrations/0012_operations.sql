@@ -141,8 +141,10 @@ declare v_player bigint;
 begin
   select i.player_id into v_player from wai_internal.installation_players i where i.token_hash=new.token_hash;
   if v_player is null or v_player<>new.source_player_id then return new; end if;
-  update wai_internal.onboarding_journeys set credential_at=coalesce(credential_at,clock_timestamp()),updated_at=clock_timestamp()
-   where player_id=v_player and first_sent_at is not null and credential_at is null;
+  insert into wai_internal.onboarding_journeys(player_id,origin,credential_at,evidence)
+    values(v_player,'manual',clock_timestamp(),'historical')
+    on conflict(player_id) do update set credential_at=coalesce(onboarding_journeys.credential_at,excluded.credential_at),
+      updated_at=clock_timestamp();
   return new;
 end $$;
 create trigger operations_credential after insert on public.ingestion_credential_scopes
@@ -150,8 +152,12 @@ create trigger operations_credential after insert on public.ingestion_credential
 
 create function wai_internal.observe_installation_journey() returns trigger language plpgsql security definer set search_path='' as $$
 begin
-  update wai_internal.onboarding_journeys set credential_at=coalesce(credential_at,clock_timestamp()),updated_at=clock_timestamp()
-   where player_id=new.player_id and first_sent_at is not null and credential_at is null;
+  if not exists(select 1 from public.ingestion_credential_scopes s
+    where s.token_hash=new.token_hash and s.source_player_id=new.player_id) then return new; end if;
+  insert into wai_internal.onboarding_journeys(player_id,origin,credential_at,evidence)
+    values(new.player_id,'manual',clock_timestamp(),'historical')
+    on conflict(player_id) do update set credential_at=coalesce(onboarding_journeys.credential_at,excluded.credential_at),
+      updated_at=clock_timestamp();
   return new;
 end $$;
 create trigger operations_installation after insert on wai_internal.installation_players
@@ -162,7 +168,7 @@ begin
   if new.kind not in ('army','mine') then return new; end if;
   update wai_internal.onboarding_journeys set first_snapshot_at=coalesce(first_snapshot_at,new.created_at),updated_at=clock_timestamp()
     where player_id=new.source_player_id and credential_at is not null and first_snapshot_at is null
-      and new.created_at>=credential_at and (first_sent_at is null or credential_at>=first_sent_at);
+      and new.created_at>=credential_at and (first_sent_at is null or new.created_at>=first_sent_at);
   return new;
 end $$;
 create trigger operations_snapshot after insert on public.raw_events_v2

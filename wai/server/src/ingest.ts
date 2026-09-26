@@ -100,7 +100,8 @@ export function registerIngestRoute(app: FastifyInstance, database: Database, me
     };
     reply.header("cache-control", "private, no-store");
     const result = membership
-      ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest)
+      ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest,
+          id=>markVerifiedPlayer(request,id))
       : await ingest(database);
     await recordClientActivity(database, request, envelope.sourcePlayer.id, "ingest", "inconnue", result.accepted);
     return result;

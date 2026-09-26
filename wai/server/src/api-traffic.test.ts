@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FastifyRequest } from "fastify";
-import { trafficMetrics } from "./api-traffic.ts";
+import fastify from "fastify";
+import type { Database } from "./database.ts";
+import { registerApiTraffic,trafficMetrics } from "./api-traffic.ts";
 
 const request = (url: string, method = "POST", body: unknown = undefined) =>
   ({ url, method, body }) as Pick<FastifyRequest, "url" | "method" | "body">;
@@ -22,4 +24,22 @@ test("unauthorized and failed API calls count as errors without retaining their 
   assert.deepEqual(trafficMetrics(request("/v1/modules/wai-estimate/api/calculate"), 500), ["error"]);
   assert.deepEqual(trafficMetrics(request("/ready", "GET"), 200), []);
   assert.deepEqual(trafficMetrics(request("/v1/status", "OPTIONS"), 204), []);
+});
+
+test("global traffic counters survive a detailed error write failure",async()=>{
+  const writes:string[]=[];
+  const database={query:async(sql:string)=>{
+    writes.push(sql);
+    if(sql.includes("insert into wai_internal.api_error_events"))throw new Error("detail unavailable");
+    return {rows:[]};
+  }} as unknown as Database;
+  const app=fastify({logger:false});
+  registerApiTraffic(app,database);
+  app.get("/v1/fail",async(_request,reply)=>reply.code(400).send({ok:false}));
+  try{
+    assert.equal((await app.inject("/v1/fail")).statusCode,400);
+    assert.ok(writes.some(sql=>sql.includes("insert into wai_internal.api_error_events")));
+    assert.ok(writes.some(sql=>sql.includes("insert into wai_internal.api_traffic_daily")));
+    assert.ok(writes.some(sql=>sql.includes("insert into wai_internal.api_traffic_minute")));
+  }finally{await app.close();}
 });

@@ -171,7 +171,8 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
         } : null }
       };
     };
-    return membership ? await membership.run(bearer, playerId, null, calculate) : await calculate(database);
+    return membership ? await membership.run(bearer, playerId, null, calculate,
+      id=>markVerifiedPlayer(request,id)) : await calculate(database);
   });
 
   // Legacy clients must not retain a combat prediction after the UI is removed.

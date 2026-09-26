@@ -64,7 +64,7 @@ export function registerRegistrationRoute(app: FastifyInstance, database: Databa
         ok: true, registered: false, source_player_id: registration.playerId,
         alliance_id: proof.alliance_key.startsWith("id:") ? Number(proof.alliance_key.slice(3)) : null,
         alliance_key: proof.alliance_key, membership_revision: proof.revision
-      });});
+      });},id=>markVerifiedPlayer(request,id));
     }
     // Manual fallback only confirms provisioned access. Never grant rights
     // from client-declared player or alliance identities.
