@@ -1,0 +1,6 @@
+model = "gpt-6-sol"
+
+[agents]
+enabled = true
+default_subagent_model = "gpt-6-sol"
+max_concurrent_threads_per_session = 3
