@@ -18,6 +18,8 @@ import { registerModuleDiscoveryRoute } from "./modules.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerClientIpRetention } from "./client-activity.ts";
 import { registerApiTraffic } from "./api-traffic.ts";
+import { registerOperationsRoutes } from "./operations.ts";
+import { markApplicationCode } from "./request-identity.ts";
 
 export const LOGGER_REDACT_PATHS = [
   "req.headers.authorization",
@@ -104,20 +106,24 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerEstimateRoute(app, options.database, membership);
   registerModuleDiscoveryRoute(app, options.database);
   registerAdminRoutes(app, options.database, Boolean(options.activation?.trustedProxyIps?.length));
+  registerOperationsRoutes(app, options.database, options.config.operationsTarget, waar,options.membership?.intervalSeconds);
   registerClientIpRetention(app, options.database);
   registerApiTraffic(app, options.database);
 
   app.setNotFoundHandler(async (request, reply) => {
+    markApplicationCode(request,"not_found");
     return reply.status(404).send(errorBody(request, "not_found", "route inconnue"));
   });
 
   app.setErrorHandler(async (error, request, reply) => {
     if (error instanceof AppError) {
+      markApplicationCode(request,error.code);
       reply.header("cache-control", "private, no-store");
       if (error.code === "membership_pending") reply.header("Retry-After", "30");
       return reply.status(error.statusCode).send(errorBody(request, error.code, error.message));
     }
     const errorType = error instanceof Error ? error.constructor.name : "UnknownError";
+    markApplicationCode(request,"internal_error");
     request.log.error({ request_id: request.id, error_type: errorType }, "Unhandled request error");
     return reply.status(500).send(errorBody(request, "internal_error", "erreur interne"));
   });

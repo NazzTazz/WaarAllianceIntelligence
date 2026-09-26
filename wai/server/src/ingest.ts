@@ -9,6 +9,7 @@ import { requireCurrentContext } from "./membership.ts";
 import { createIngestBatch, validateIngestEnvelope } from "./ingest-contract.ts";
 import { resolvePlayerName } from "./player-identity.ts";
 import { recordClientActivity } from "./client-activity.ts";
+import { markVerifiedPlayer,markUnambiguousPlayer } from "./request-identity.ts";
 
 interface IngestResultRow extends QueryResultRow {
   result: unknown;
@@ -69,6 +70,8 @@ export function registerIngestRoute(app: FastifyInstance, database: Database, me
         envelope.sourcePlayer.id,
         envelope.allianceKey
       );
+      if(proof)markVerifiedPlayer(request,scope.sourcePlayerId);
+      else await markUnambiguousPlayer(database,request,tokenHash,scope.sourcePlayerId);
       if (envelope.events.length === 0) {
         return { ok: true, accepted: 0, duplicates: 0, conflicts: 0, results: [] };
       }
@@ -97,7 +100,8 @@ export function registerIngestRoute(app: FastifyInstance, database: Database, me
     };
     reply.header("cache-control", "private, no-store");
     const result = membership
-      ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest)
+      ? await membership.run(authorization(request), envelope.sourcePlayer.id, envelope.allianceKey, ingest,
+          id=>markVerifiedPlayer(request,id))
       : await ingest(database);
     await recordClientActivity(database, request, envelope.sourcePlayer.id, "ingest", "inconnue", result.accepted);
     return result;

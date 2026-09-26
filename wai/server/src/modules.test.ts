@@ -14,6 +14,7 @@ function database(players:number[],active=true,role:"administrator"|"maintainer"
   async query<Row extends QueryResultRow>(sql:string,values?:unknown[]):Promise<QueryResult<Row>>{
     if(sql.includes("from public.ingestion_credentials")){assert.deepEqual(values,[hashBearerToken(TOKEN)]);return result(active?[{found:1}]:[]) as unknown as QueryResult<Row>;}
     if(sql.includes("admin_roles r")){assert.deepEqual(values,[hashBearerToken(TOKEN)]);return result([{player_id:players.length===1?String(players[0]):null,role,blocked}]) as unknown as QueryResult<Row>;}
+    if(sql.includes("wai_internal.membership_identity")){assert.deepEqual(values,[hashBearerToken(TOKEN)]);return result([{player_id:players.length===1?String(players[0]):null}]) as unknown as QueryResult<Row>;}
     throw new Error(`unexpected query: ${sql}`);
   },async end(){}
 };}

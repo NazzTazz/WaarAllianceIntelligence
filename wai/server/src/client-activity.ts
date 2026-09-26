@@ -27,6 +27,20 @@ export async function recordClientActivity(
          last_seen_at = excluded.last_seen_at`,
       [playerId, action, version, acceptedEvents]
     );
+    await database.query(
+      `insert into wai_internal.client_observations(player_id,client_version,version_at,last_activity_at)
+       values($1,$2::text,case when $2::text is null then null else clock_timestamp() end,clock_timestamp())
+       on conflict(player_id) do update set
+         last_activity_at=greatest(excluded.last_activity_at,client_observations.last_activity_at),
+         client_version=case when excluded.version_at>client_observations.version_at or client_observations.version_at is null
+           then excluded.client_version else client_observations.client_version end,
+         version_conflict=case when excluded.version_at is null or excluded.version_at<client_observations.version_at
+           then client_observations.version_conflict
+           when excluded.version_at=client_observations.version_at and excluded.client_version is distinct from client_observations.client_version
+           then true else false end,
+         version_at=greatest(excluded.version_at,client_observations.version_at)`,
+      [playerId,version === "inconnue" ? null : version]
+    );
     // Behind Caddy, an untrusted forwarding header would otherwise attribute its IP to every player.
     if (request.ips?.length && isIP(request.ip)) {
       await database.query(

@@ -164,6 +164,78 @@ version, l’audit et la réponse idempotente sont écrits dans la même transac
 
 ## Erreurs et limites
 
+### Operations (issue #157)
+
+`GET /v1/modules/wai-admin/api/operations` relit le rôle serveur et renvoie une
+cible de release optionnelle, les observations de version datées, les parcours
+d'acquisition incomplets et les erreurs HTTP associées. `category` vaut
+`updates`, `ghosts` ou `errors` ; `q` filtre les identités connues ; `period`
+vaut `24h` ou `7d` ; `limit` (1–50) et un `cursor` opaque paginent en SQL
+les `items` de la catégorie demandée. `total` et les KPI portent sur le même
+filtre `q` que la liste. La période sélectionne les comptes affichés pour
+`errors`, avec décompte 24 h et 7 jours, distribution 4xx/5xx et cinq exemples
+récents bornés par compte. La répartition par route, statut et code d'application
+retourne les 20 groupes les plus fréquents et le total explicite des autres.
+Pour `errors`, `total` compte uniquement les comptes dont l'identité est prouvée ;
+`total_groups` compte aussi le groupe consultable non attribué, signalé par
+`unattributed_group`. Les décomptes 4xx/5xx des items sont des nombres JSON.
+Le curseur garde une borne de création et la dernière identité parcourue : une
+nouvelle ligne n'entre pas au milieu d'une pagination ; un changement de statut
+sur une ligne existante peut modifier les compteurs lors d'une nouvelle lecture.
+`availability` distingue chaque catégorie non lue, indisponible ou consultable.
+Une cible valide sans transport WaarTools garde le diagnostic de versions, avec
+`reminder_available=false` et `reason=service_disabled`.
+Les catégories peuvent se chevaucher. Les compteurs ne s'additionnent pas.
+Sans cible de release, aucune version n'est classée à jour et aucun rappel n'est
+disponible. Une version observée correspond à un compte, pas à chaque appareil.
+
+`POST /v1/modules/wai-admin/api/operations-reminder` prend `request_id` UUID,
+`player_id` et `target_version` relue dans la liste. Le serveur revérifie rôle,
+version, credential actif, blocage et temporisation. Le même identifiant garde
+son résultat sans nouveau MP ; un identifiant réutilisé avec une autre intention
+reçoit `409 idempotency_conflict`. Après `sent` ou `uncertain`, une nouvelle
+intention humaine reçoit `429` et `Retry-After` durant 24 heures. Une réserve
+WaarTools occupée donne aussi `429` avec délai ; l'intention est auditée `failed`
+sans envoi. L'état `sending` abandonné après
+120 secondes devient `uncertain`. Le message contient une référence opaque
+d'opération afin qu'un ancien MP identique ne serve pas de preuve.
+L'audit des rappels conserve acteur, destinataire, cible, état et code borné
+sans purge automatique dans cette tranche, afin que l'identifiant reste
+rejouable sans nouvel MP. Une future rétention exigera de conserver au moins
+une empreinte d'intention et son résultat. Il ne contient ni contenu MP ni HTML Waar.
+
+La collecte des erreurs est prospective. Elle conserve pendant 7 jours UTC
+uniquement l'heure, le code 400–599, la méthode, le patron de route, le code
+d'application borné quand il est connu, l'identifiant de requête et le joueur
+dont l'identité a été prouvée par le serveur dans la requête. Elle ne stocke ni
+URL concrète, query string, corps, IP ou token. Les réponses sans identité
+prouvée restent non attribuées, y compris un 401 avec token inconnu. Une erreur
+associée à un compte ne démontre pas que le joueur l'a causée. Les compteurs
+globaux existants restent distincts. La couverture expose la date de démarrage
+de la migration et la dernière interruption d'écriture détectée puis rétablie ;
+une panne de base empêche d'y inscrire l'interruption avant le rétablissement.
+Les événements détaillés et compteurs globaux sont écrits séparément sans faire
+échouer la réponse métier ; une panne entre écritures peut donc créer un écart
+entre ces séries. Le journal serveur signale l'échec d'écriture.
+
+Le KPI « Utilisateurs fantômes » ne compte que les envois de challenge confirmés
+sans credential lié et premier snapshot `army`/`mine` reçu. Les envois incertains
+sont affichés séparément. La migration reprend uniquement des credentials et
+snapshots historiques démontrables : les challenges déjà purgés et leurs dates
+d'envoi ne sont pas reconstruits. Une preuve de livraison obtenue après un POST
+incertain a sa propre date de confirmation ; elle ne fabrique pas une date
+d'envoi. La couverture des envois démarre avec la
+migration `0012_operations.sql` ; ce KPI n'est donc pas exhaustif sur l'histoire
+antérieure.
+Une transition `sending` inscrit déjà une trace sans preuve d'envoi. Si le
+processus s'interrompt puis que le challenge est purgé, la réconciliation
+après 120 secondes la classe « envoi non confirmé », hors KPI confirmé.
+Un credential lié à une installation inscrit aussi un parcours manuel durable.
+Le premier snapshot postérieur au credential termine ce parcours. Si un MP
+confirmé arrive après le credential, un snapshot postérieur au MP termine le
+parcours sans déplacer artificiellement la date du credential ; un parcours
+déjà terminé ne redevient pas fantôme lors d'une activation ultérieure.
+
 | HTTP / code | Sens |
 |---|---|
 | `400 bad_request` | schéma, identifiant, curseur ou texte invalide |

@@ -6,8 +6,9 @@ const staging = process.argv.includes('--staging');
 const buildNumber = process.env.WAI_STAGING_BUILD_NUMBER || '0';
 if (staging && !/^\d+$/.test(buildNumber)) throw new Error('WAI_STAGING_BUILD_NUMBER must be numeric');
 const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'ui-stats.js', 'ui-panel.js', 'ui-styles.js', 'module-manager.js', 'view-loader.js', 'application.js'];
-const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').trimEnd();
-const metadataSource = fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8');
+const normalizeLineEndings = content => content.replace(/\r\n?/g, '\n');
+const read = relative => normalizeLineEndings(fs.readFileSync(path.join(root, relative), 'utf8')).trimEnd();
+const metadataSource = normalizeLineEndings(fs.readFileSync(path.join(root, 'src/userscript.meta.js'), 'utf8'));
 const stagingTransform = content => content
   .replace(/(const CLIENT_VERSION = ')([^']+)(';)/, (_, prefix, version, suffix) => `${prefix}${version}.${buildNumber}${suffix}`)
   .replaceAll('https://api.waar-tools.fr', 'https://staging.waar-tools.fr')

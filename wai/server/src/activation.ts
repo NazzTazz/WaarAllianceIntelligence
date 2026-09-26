@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import type { FastifyInstance } from "fastify";
 import type { QueryResultRow } from "pg";
 import { extractBearerToken, hashBearerToken } from "./auth.ts";
@@ -62,11 +63,13 @@ export function registerActivationRoutes(app: FastifyInstance, database: Databas
   }
   const refused = () => new AppError(403,"activation_refused","Activation refusée. Contactez l’administrateur.");
   async function reserveWaar(): Promise<string | null> {
-    if (!synchronizing) return null;
     const lease = randomBytes(16).toString("hex");
-    const result = await database.query<{ ok: boolean }>("select wai_internal.waartools_reserve($1,$2) as ok", [lease, intervalSeconds]);
-    if (!result.rows[0]?.ok) throw new AppError(503, "membership_pending", "Configuration");
-    return lease;
+    for(let attempt=0;attempt<20;attempt++){
+      const result = await database.query<{ ok: boolean }>("select wai_internal.waartools_reserve($1,$2) as ok", [lease, intervalSeconds]);
+      if(result.rows[0]?.ok)return lease;
+      await delay(250);
+    }
+    throw new AppError(503, "membership_pending", "Configuration");
   }
   async function releaseWaar(lease: string | null): Promise<void> {
     if (lease) await database.query("select wai_internal.waartools_release($1)", [lease]);

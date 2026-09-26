@@ -65,6 +65,9 @@ services:
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
       WAI_ALLOWED_ORIGIN: ${WAI_ALLOWED_ORIGIN:-https://waar.me}
+      WAI_OPERATIONS_TARGET_VERSION: ${WAI_OPERATIONS_TARGET_VERSION:-}
+      WAI_OPERATIONS_TARGET_URL: ${WAI_OPERATIONS_TARGET_URL:-}
+      WAI_OPERATIONS_STAGE: production
       HOST: 0.0.0.0
       PORT: 3000
       LOG_LEVEL: ${WAI_LOG_LEVEL:-info}

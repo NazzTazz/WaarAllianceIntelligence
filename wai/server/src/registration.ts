@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { resolveCredentialScope } from "./auth.ts";
+import { markVerifiedPlayer,markUnambiguousPlayer } from "./request-identity.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError } from "./errors.ts";
 import type { Membership } from "./membership.ts";
@@ -57,17 +58,20 @@ export function registerRegistrationRoute(app: FastifyInstance, database: Databa
       : `id:${registration.allianceId}`;
     if (membership) {
       reply.header("cache-control", "private, no-store");
-      return await membership.run(authorization(request), registration.playerId, allianceKey, async (_database, proof) => ({
+      return await membership.run(authorization(request), registration.playerId, allianceKey, async (_database, proof) => {
+        markVerifiedPlayer(request,registration.playerId);
+        return ({
         ok: true, registered: false, source_player_id: registration.playerId,
         alliance_id: proof.alliance_key.startsWith("id:") ? Number(proof.alliance_key.slice(3)) : null,
         alliance_key: proof.alliance_key, membership_revision: proof.revision
-      }));
+      });},id=>markVerifiedPlayer(request,id));
     }
     // Manual fallback only confirms provisioned access. Never grant rights
     // from client-declared player or alliance identities.
-    await resolveCredentialScope(
+    const scope=await resolveCredentialScope(
       database, authorization(request), registration.playerId, allianceKey
     );
+    await markUnambiguousPlayer(database,request,scope.tokenHash,registration.playerId);
     return reply.send({
       ok: true,
       registered: false,

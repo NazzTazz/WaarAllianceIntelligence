@@ -4,6 +4,7 @@ import type { QueryResultRow } from "pg";
 // @ts-expect-error The canonical JavaScript module intentionally has no TypeScript declaration.
 import { inferComposition, targetLosses } from "../../shared/simulation.js";
 import { resolveCredentialToken } from "./auth.ts";
+import { markVerifiedPlayer,markUnambiguousPlayer } from "./request-identity.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError, ForbiddenScopeError } from "./errors.ts";
 import type { Membership } from "./membership.ts";
@@ -101,6 +102,8 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
     const tokenHash = await resolveCredentialToken(database, bearer);
     const calculate = async (db: Database) => {
       const allianceKey = await uniqueScope(db, tokenHash, playerId);
+      if(membership)markVerifiedPlayer(request,playerId);
+      else await markUnambiguousPlayer(db,request,tokenHash,playerId);
       const spies = await db.query<SpyRow>(
         `select distinct on (report_id)
                 source_player_id, alliance_key, report_id, cible, cible_id, or_cible,
@@ -168,7 +171,8 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
         } : null }
       };
     };
-    return membership ? await membership.run(bearer, playerId, null, calculate) : await calculate(database);
+    return membership ? await membership.run(bearer, playerId, null, calculate,
+      id=>markVerifiedPlayer(request,id)) : await calculate(database);
   });
 
   // Legacy clients must not retain a combat prediction after the UI is removed.

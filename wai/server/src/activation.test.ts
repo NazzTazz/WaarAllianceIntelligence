@@ -128,6 +128,8 @@ test('activation request returns the admission reason before sending any MP',asy
       const database = {
         query:async(sql:string)=>({rows:sql.includes('activation_begin')
           ?[{result:{id:'1'.repeat(32),created:true,expires_at:new Date(Date.now()+600000).toISOString()}}]
+          :sql.includes('waartools_reserve')
+            ?[{ok:true}]
           :sql.includes('admin_messages')
             ?[{player_blocked:false,player_message:null,alliance_blocked:false,alliance_message:null,account_default:'Compte bloqué',alliance_default:'Alliance refusée',...adminPolicy}]
             :[],rowCount:1}),

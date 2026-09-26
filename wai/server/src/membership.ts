@@ -71,10 +71,12 @@ export class Membership {
   // Authorization and data queries share a transaction and the player lock used
   // by transitions. Revocation waits for this short transaction. No Waar I/O.
   async run<T>(authorization: string | undefined, playerId: number, declared: string | null,
-    operation: (database: Database, proof: MembershipProof) => Promise<T>): Promise<T> {
+    operation: (database: Database, proof: MembershipProof) => Promise<T>,onIdentity?: (playerId:number)=>void): Promise<T> {
     const tokenHash = await resolveCredentialToken(this.database, authorization);
     const identity = await this.database.query<{ player_id: string | null }>(
       "select wai_internal.membership_identity($1)::text as player_id", [tokenHash]);
+    const proven=Number(identity.rows[0]?.player_id);
+    if(Number.isSafeInteger(proven)&&proven>0)onIdentity?.(proven);
     if (Number(identity.rows[0]?.player_id) !== playerId) throw new ForbiddenScopeError();
     await this.refresh(tokenHash, playerId, declared);
     return await transaction(this.database, async database => {

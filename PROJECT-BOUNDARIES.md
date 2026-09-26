@@ -53,6 +53,8 @@ expérimentale.
   connexion du compte technique, l'envoi d'un MP de preuve d'identité et sa
   lecture par l'installation concernée, ainsi que la lecture des profils et du
   classement nécessaires à la vérification périodique de l'alliance.
+  L'administration Operations autorise en outre un rappel MP individuel de mise à
+  jour du client, déclenché explicitement par un opérateur et contrôlé côté serveur.
   Elle n'autorise aucune attaque,
   espionnage ou action économique.
 - L'API, les simulateurs et le Lab appartiennent à WAI. Ils reproduisent un modèle

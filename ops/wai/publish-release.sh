@@ -21,6 +21,13 @@ printf '%s  %s\n' "$expected_checksum" "$WAI_RELEASE_ARCHIVE" | sha256sum --chec
 
 port=${WAI_VPS_PORT:-22}
 [[ "$port" =~ ^[0-9]+$ ]] && ((port >= 1 && port <= 65535)) || { echo "Invalid VPS port" >&2; exit 1; }
+operations_target_version=${WAI_OPERATIONS_TARGET_VERSION:-}
+if [[ -n "$operations_target_version" ]]; then
+  [[ "$operations_target_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+    echo 'Invalid Operations target version' >&2
+    exit 1
+  }
+fi
 remote="$WAI_VPS_USER@$WAI_VPS_HOST"
 remote_archive="/tmp/wai-release-$WAI_RELEASE_SHA.tar"
 ssh_options=(-i "$WAI_SSH_KEY_FILE" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$WAI_SSH_KNOWN_HOSTS_FILE")
@@ -32,7 +39,7 @@ trap cleanup_remote ERR INT TERM
 
 scp "${ssh_options[@]}" -P "$port" "$WAI_RELEASE_ARCHIVE" "$remote:$remote_archive"
 ssh "${ssh_options[@]}" -p "$port" "$remote" \
-  "sudo /bin/bash -s -- '$WAI_RELEASE_SHA' '$expected_checksum' '$remote_archive'" \
+  "sudo /bin/bash -s -- '$WAI_RELEASE_SHA' '$expected_checksum' '$remote_archive' '$operations_target_version'" \
   < "$(dirname -- "$0")/activate-release.sh"
 
 trap - ERR INT TERM
