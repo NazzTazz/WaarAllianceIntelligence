@@ -11,6 +11,16 @@
       .wai-newer-community { color:var(--bleu); }
       .wai-army-known { color:var(--text); }
       .wai-army-inferred { color:var(--text-muted); }
+      .wai-army-ledger { margin:1rem 0; }
+      .wai-army-ledger-scroll { overflow-x:auto; }
+      .wai-army-ledger table { width:100%; border-collapse:collapse; font-size:.78rem; color:var(--text); font-variant-numeric:tabular-nums; }
+      .wai-army-ledger caption { color:var(--text-muted); text-align:left; padding-bottom:.6rem; }
+      .wai-army-ledger th,.wai-army-ledger td { padding:.45rem .55rem; border-bottom:1px solid var(--border-color); text-align:right; white-space:nowrap; }
+      .wai-army-ledger th:first-child { text-align:left; }
+      .wai-army-ledger thead,.wai-army-ledger tfoot { background:var(--surface-muted); }
+      .wai-army-ledger tr[data-stat="defense"] { border-bottom:2px solid var(--border-color); }
+      .wai-army-ledger-reconciliation td { text-align:left; white-space:normal; color:var(--text-muted); }
+      .wai-army-ledger-note { margin:.7rem 0 0; color:var(--text-muted); font-size:.72rem; line-height:1.5; }
       .wai-army-composition { margin-top:1rem; margin-bottom:1rem; }
       .wai-army-composition-card { padding:1rem; color:var(--text); background:var(--surface); border:1px solid var(--border-color);
         border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); }

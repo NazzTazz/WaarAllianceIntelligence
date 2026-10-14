@@ -97,6 +97,6 @@
       installStatsNavigation();
       await installWaiPanel();
       await decorateReportAcks();
-      renderArmyComposition();
+      renderArmyComposition(); renderArmyLedger();
     }, 120);
   }

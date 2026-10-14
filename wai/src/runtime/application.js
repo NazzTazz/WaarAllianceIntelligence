@@ -75,6 +75,6 @@
     }
     await collectorRuntime?.tick();
     if (!sessionIdentityValid()) return;
-    renderArmyComposition();
+    renderArmyComposition(); renderArmyLedger();
     await decorateReportAcks();
   }, POLL_MS);
