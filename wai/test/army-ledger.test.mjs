@@ -15,7 +15,7 @@ function setup() {
   vm.runInContext(source.replace('export default module;', '') + '\nglobalThis.rows=(army,barracks,weather)=>armyLedgerRows(army,barracks,weather,ARMY_LEDGER_MODEL);', c);
   return { dom, c };
 }
-test('ledger reconciles every weather, morale and boost without applying barracks to defense', () => {
+test('ledger estimates every weather with morale, ignores boost and applies barracks only to attack', () => {
   const { dom, c } = setup();
   for (const current of Object.keys(WEATHER)) for (const moral of [0, 90, 100, 110]) for (const boosted of [false, true]) {
     const army = { soldats: 13, lanciers: 7, archers: 9, chevaliers: 3, moral, boosted };
@@ -23,11 +23,11 @@ test('ledger reconciles every weather, morale and boost without applying barrack
     for (const stat of ['attack', 'defense']) {
       const selected = rows.filter(row => row.stat === stat);
       const base = Object.keys(UNIT_STATS).reduce((sum, unit) => sum + army[unit] * UNIT_STATS[unit][stat] * (WEATHER[current].unit === unit ? WEATHER[current].factor : 1), 0);
-      const expected = base * moral / 100 * (stat === 'attack' ? 1.135 : 1) * (boosted ? 2 : 1);
+      const expected = base * moral / 100 * (stat === 'attack' ? 1.135 : 1);
       const total = selected.reduce((sum, row) => sum + row.total, 0);
       assert.ok(Math.abs(total - expected) < 1e-8);
       for (const row of selected) {
-        assert.ok(Math.abs(row.raw + row.barracks + row.morale + row.weather + row.boost - row.total) < 1e-8);
+        assert.ok(Math.abs(row.raw + row.barracks + row.morale + row.weather - row.total) < 1e-8);
         if (stat === 'defense') assert.equal(row.barracks, 0);
       }
     }
@@ -72,10 +72,22 @@ test('downloaded module inserts the ledger before purchase, updates the DOM and 
     assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.firstChild.textContent), ['Soldat', 'Lancier', 'Archer', 'Chevalier']);
     assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.colSpan), [2, 2, 2, 2]);
     assert.deepEqual([...ledgerTable.querySelectorAll('thead tr:nth-child(2) th')].map(cell => cell.textContent), ['Attaque','Défense','Attaque','Défense','Attaque','Défense','Attaque','Défense']);
-    assert.deepEqual([...ledgerTable.querySelectorAll('tbody tr,tfoot tr')].map(row => row.dataset.step), ['raw','barracks','morale','weather','boost','total']);
-    assert.equal(ledgerTable.querySelectorAll('tbody tr').length, 5);
+    assert.deepEqual([...ledgerTable.querySelectorAll('tbody tr,tfoot tr')].map(row => row.dataset.step), ['raw','barracks','morale','weather','total']);
+    assert.equal(ledgerTable.querySelectorAll('tbody tr').length, 4);
     assert.equal(ledgerTable.querySelector('[data-step="raw"] [data-unit="soldats"][data-stat="attack"]').textContent, '60');
     assert.equal(ledgerTable.querySelector('[data-step="raw"] [data-unit="lanciers"][data-stat="defense"]').textContent, '500');
+    assert.equal(section.querySelectorAll('table').length, 1);
+    assert.equal(ledgerTable.querySelector('[data-step="morale"] th').textContent, 'Influence moral');
+    assert.equal(ledgerTable.querySelector('[data-step="weather"] th').textContent, 'Influence météo');
+    assert.equal(ledgerTable.querySelector('tfoot th').textContent, 'Totaux');
+    const zero = ledgerTable.querySelector('[data-step="barracks"] [data-unit="soldats"][data-stat="defense"]');
+    assert.equal(zero.textContent, '-');
+    assert.ok(zero.querySelector('.wai-army-ledger-zero'));
+    assert.match(env.document.querySelector('style').textContent, /\.wai-army-ledger-zero.*color:var\(--text-muted/);
+    assert.doesNotMatch(section.textContent, /boost|Rapprochement|Total WAI/i);
+    env.document.body.insertAdjacentHTML('beforeend', '<img class="fond_boost">');
+    await settle();
+    assert.equal(section.querySelector('[data-step="total"] [data-unit="soldats"][data-stat="attack"]').textContent, ledgerTable.querySelector('[data-step="total"] [data-unit="soldats"][data-stat="attack"]').textContent);
     assert.equal(env.requests[0].operation, 'context');
     assert.deepEqual(env.requests[0].options.body, { source_player_id: 900001 });
     env.document.querySelector('#nb_soldats').parentElement.querySelector('h6').firstChild.data = '20';
@@ -87,6 +99,9 @@ test('downloaded module inserts the ledger before purchase, updates the DOM and 
     env.document.querySelector('.progress-bar').setAttribute('aria-valuenow', '100');
     await settle();
     assert.match(section.textContent, /110 %/);
+    const weatherCell = section.querySelector('[data-step="weather"] [data-unit="soldats"][data-stat="attack"]');
+    assert.equal(weatherCell.textContent, new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(-120 * 1.135 * 1.1 * 0.25));
+    assert.equal(section.querySelector('[data-step="weather"] [data-unit="lanciers"][data-stat="attack"]').textContent, '-');
     assert.equal(env.document.querySelectorAll('#wai-army-ledger').length, 1);
     env.document.querySelector('.progress-bar').remove(); await settle();
     assert.match(section.querySelector('tfoot').textContent, /Inconnu/);

@@ -57,17 +57,24 @@ annonce `wai-army-ledger` ; schema 2 reste inchangé.
 Sur `/armee`, il insère avant le formulaire d’achat quatre colonnes de types :
 Soldat, Lancier, Archer et Chevalier. Chaque colonne se divise en Attaque et
 Défense, côte à côte. Le bilan se lit de haut en bas : brut, caserne, moral,
-météo estimée, boost et total. Les effectifs figurent dans les en-têtes ; le
-rapprochement des totaux de l’armée reste sous le tableau. La caserne ne
+influence météo estimée, puis Totaux. Les effectifs figurent dans les en-têtes.
+Les lignes portent les libellés « Influence moral » et « Influence météo » ;
+les zéros sont affichés par un tiret gris. Le boost est ignoré dans ce bilan
+et le tableau de rapprochement est supprimé. La caserne ne
 concerne que l’attaque. Les constantes canoniques sont fournies par l’API
 `/v1/modules/wai-army-ledger/api/context`, avec la dernière observation de caserne
 du joueur dans son scope d’alliance courant. Les autres valeurs sont relues dans
 le DOM visible ; aucune action de jeu n’est exécutée. Les données inconnues ne
 sont pas remplacées par des valeurs neutres.
 
+Les coefficients météo viennent du modèle partagé, identiques à ceux de
+`simulator/waar-sim/src/model.ts` (0,75 sévère, 0,875 modéré, 1 sans pénalité),
+avec un impact limité au type d’unité concerné. Aucune règle de combat du
+simulateur n’est modifiée : l’exclusion du boost concerne seulement ce bilan.
+
 Le modèle est celui documenté le 14/08/2026 dans
 [TRANSVERSE-DECISIONS.md](../../TRANSVERSE-DECISIONS.md) ; les coefficients météo
 restent estimés. Les variations sont appliquées au sous-total précédent ;
-le rapprochement affiche la troncature globale, le score Waar et l’écart.
+les totaux par type conservent leur précision d’affichage.
 Le module observe les mutations, relit son contexte toutes les 30 secondes sur
 la page armée et retire bloc, styles, timer et observateur à sa désactivation.
