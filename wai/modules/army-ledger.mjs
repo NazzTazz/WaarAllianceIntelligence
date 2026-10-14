@@ -3,23 +3,48 @@ const ARMY_COMPOSITION_UNITS = [
   { key: 'archers', label: 'Archer' }, { key: 'chevaliers', label: 'Chevalier' }
  ];
 // Infer compatible weather contracts from the two native scores, never guess a label.
-function armyLedgerWeather(army, barracks, model) {
+function armyLedgerWeather(army, barracks, model, declared = null) {
   const known = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   if (!known(army.attaque) || !known(army.defense) || !known(army.moral)
     || !known(barracks?.multiplier) || ARMY_COMPOSITION_UNITS.some(unit => !known(army[unit.key]))) return null;
   const morale = army.moral / 100;
   const boost = army.boosted ? 2 : 1; // Normalize native scores; the ledger itself ignores boost.
-  const candidates = Object.entries(model.weather).filter(([, rule]) => {
+  const declaredRule = model.weather[declared?.current];
+  const candidates = Object.entries(model.weather).filter(([id, rule]) => {
+    if (declaredRule && id !== declared.current) return false;
     const power = stat => ARMY_COMPOSITION_UNITS.reduce((sum, unit) => sum
       + army[unit.key] * model.stats[unit.key][stat] * (rule.unit === unit.key ? rule.factor : 1), 0);
     return Math.trunc(power('attack') * morale * barracks.multiplier * boost) === army.attaque
       && Math.trunc(power('defense') * morale * boost) === army.defense;
   }).map(([id]) => id);
-  return candidates.length ? { candidates, source: 'native_scores' } : null;
+  if (candidates.length) return { candidates, source: 'native_scores' };
+  const attackScale = morale * barracks.multiplier * boost;
+  const defenseScale = morale * boost;
+  if (attackScale <= 0 || defenseScale <= 0) return null;
+  const base = stat => ARMY_COMPOSITION_UNITS.reduce((sum, unit) => sum + army[unit.key] * model.stats[unit.key][stat], 0);
+  const totalAttack = base('attack'), totalDefense = base('defense');
+  const rules = ARMY_COMPOSITION_UNITS.flatMap(unit => {
+    if (declaredRule && declaredRule.unit !== unit.key) return [];
+    const attack = army[unit.key] * model.stats[unit.key].attack;
+    const defense = army[unit.key] * model.stats[unit.key].defense;
+    if (attack <= 0 || defense <= 0) return [];
+    const otherAttack = totalAttack - attack, otherDefense = totalDefense - defense;
+    // Native integer scores bound the unrounded power to [score, score + 1).
+    const lower = Math.max(0, (army.attaque / attackScale - otherAttack) / attack,
+      (army.defense / defenseScale - otherDefense) / defense);
+    const upper = Math.min(1, ((army.attaque + 1) / attackScale - otherAttack) / attack,
+      ((army.defense + 1) / defenseScale - otherDefense) / defense);
+    if (!(lower < upper)) return [];
+    const factor = (lower + upper) / 2;
+    if (Math.trunc((otherAttack + attack * factor) * attackScale) !== army.attaque
+      || Math.trunc((otherDefense + defense * factor) * defenseScale) !== army.defense) return [];
+    return [{ unit: unit.key, factor, lower, upper }];
+  });
+  return rules.length ? { rules, source: 'native_rate' } : null;
 }
 function armyLedgerRows(army, barracks, weather, model) {
   const known = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-  const weatherRules = (weather?.current ? [weather.current] : weather?.candidates || [])
+  const weatherRules = weather?.rules || (weather?.current ? [weather.current] : weather?.candidates || [])
     .map(id => model.weather[id]).filter(Boolean);
   return ARMY_COMPOSITION_UNITS.flatMap(unit => ['attack', 'defense'].map(stat => {
     const count = army[unit.key];
@@ -42,7 +67,7 @@ function armyLedgerRows(army, barracks, weather, model) {
 }
 
 const module = {
-  id: 'wai-army-ledger', version: '0.1.5', hostContractVersion: 3,
+  id: 'wai-army-ledger', version: '0.1.6', hostContractVersion: 3,
   mount(host) {
     const { root, signal } = host;
     const document = root.ownerDocument;
@@ -205,7 +230,8 @@ const module = {
       const form = document.querySelector('form[action$="/armee/acheter"]');
       if (!form) { section?.remove(); return; }
       const army = armyLedgerPageData();
-      sourceWeather = pageWeather() || armyLedgerWeather(army, sourceBarracks, ARMY_LEDGER_MODEL);
+      const declared = pageWeather();
+      sourceWeather = armyLedgerWeather(army, sourceBarracks, ARMY_LEDGER_MODEL, declared) || declared;
       const rows = armyLedgerRows(army, sourceBarracks, sourceWeather, ARMY_LEDGER_MODEL);
       const fingerprint = JSON.stringify([army, sourceBarracks, sourceWeather, ARMY_LEDGER_MODEL]);
       if (!section) {
@@ -238,6 +264,13 @@ const module = {
         { key: 'weather', label: 'Influence météo' },
         { key: 'total', label: 'Totaux' }
       ];
+      let weatherDetail = sourceWeather?.source === 'native_scores' ? ' Influences déduites des scores affichés sur la page.' : '';
+      if (sourceWeather?.source === 'native_rate' && sourceWeather.rules.length === 1) {
+        const rule = sourceWeather.rules[0];
+        const label = ARMY_COMPOSITION_UNITS.find(unit => unit.key === rule.unit).label;
+        const percentage = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format((1 - rule.factor) * 100);
+        weatherDetail = ' Pénalité estimée à ' + percentage + ' % sur ' + label.toLocaleLowerCase('fr-FR') + ', déduite de l’attaque et de la défense affichées.';
+      }
       const cells = step => rows.map(row => '<td data-unit="' + row.key + '" data-stat="' + row.stat + '" class="' + (row.stat === 'attack' ? 'wai-army-ledger-pair-start' : '') + '">' + points(row[step.key], !['raw','total'].includes(step.key)) + '</td>').join('');
       const stepRow = step => '<tr data-step="' + step.key + '"><th scope="row">' + step.label + '</th>' + cells(step) + '</tr>';
       section.innerHTML = '<h3 id="wai-army-ledger-title">Bilan des points</h3><div id="wai-army-ledger-content">' +
@@ -245,7 +278,7 @@ const module = {
         '<thead><tr><th scope="col" rowspan="2">Bilan</th>' + ARMY_COMPOSITION_UNITS.map(unit => '<th scope="colgroup" colspan="2" class="wai-army-ledger-group">' + unit.label + '<small>Effectif : ' + points(army[unit.key]) + '</small></th>').join('') + '</tr>' +
         '<tr>' + ARMY_COMPOSITION_UNITS.map(() => '<th scope="col" class="wai-army-ledger-pair-start">Attaque</th><th scope="col">Défense</th>').join('') + '</tr></thead>' +
         '<tbody>' + steps.slice(0,-1).map(stepRow).join('') + '</tbody><tfoot>' + stepRow(steps.at(-1)) + '</tfoot></table></div>' +
-        '<p class="wai-army-ledger-note">Météo estimée selon les coefficients du simulateur.' + (sourceWeather?.source === 'native_scores' ? ' Influences déduites des scores affichés sur la page.' : '') + ' Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
+        '<p class="wai-army-ledger-note">Météo estimée selon le modèle du simulateur.' + weatherDetail + ' Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
       installSectionToggle(section.querySelector('#wai-army-ledger-title'), section.querySelector('#wai-army-ledger-content'), 'ledger', 'Bilan des points');
     }
 

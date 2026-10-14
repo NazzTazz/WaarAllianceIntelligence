@@ -73,8 +73,12 @@ Les coefficients météo viennent du modèle partagé, identiques à ceux de
 avec un impact limité au type d’unité concerné. Si le libellé météo est absent
 sur la page armée, le module compare les contrats météo aux scores natifs
 d’attaque et de défense (en tenant compte du boost uniquement pour cette
-comparaison). Il affiche, pour chaque type, une influence seulement si tous les
-contrats compatibles donnent le même facteur, ou si son effectif est nul.
+comparaison). Si leurs coefficients fixes ne concordent pas, il estime un
+facteur continu par type en intersectant les intervalles compatibles avec
+les deux scores tronqués. Une pénalité retenue doit reproduire à la fois
+l’attaque et la défense affichées. Un libellé météo connu borne le type touché
+mais n’impose plus son ancien coefficient estimé. Il affiche, pour chaque type, une influence seulement si toutes les
+solutions compatibles donnent le même facteur, ou si sa contribution est nulle.
 Il ne choisit jamais arbitrairement un nom de météo ; un score incompatible
 ou une influence ambiguë reste inconnu. Aucune règle de combat du
 simulateur n’est modifiée : l’exclusion du boost concerne seulement ce bilan.
@@ -104,3 +108,8 @@ La légende de composition affiche pour chaque type son investissement théoriqu
 en or (effectif × coût unitaire du modèle canonique). La ligne suivante donne
 entre parenthèses sa part de l’investissement total en or. Ce pourcentage est
 distinct de la part des effectifs. Une armée vide affiche 0 or et 0 %.
+
+Le taux continu affiché est une inférence issue des observations de la page,
+pas une nouvelle constante vérifiée du moteur. Les coefficients canoniques de
+sim restent inchangés ; le bilan affiche explicitement le taux estimé lorsqu’un
+seul type touché est identifié.
