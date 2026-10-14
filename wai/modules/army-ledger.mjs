@@ -42,7 +42,7 @@ function armyLedgerRows(army, barracks, weather, model) {
 }
 
 const module = {
-  id: 'wai-army-ledger', version: '0.1.4', hostContractVersion: 3,
+  id: 'wai-army-ledger', version: '0.1.5', hostContractVersion: 3,
   mount(host) {
     const { root, signal } = host;
     const document = root.ownerDocument;
@@ -58,12 +58,29 @@ const module = {
     let disposed = false, pending = false, queued = false;
     let generation = 0;
     let section = null;
+    const preferenceKey = 'wai:army-sections:' + host.playerId;
+    let expanded = { ledger: true, composition: true };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(preferenceKey) || 'null');
+      for (const key of Object.keys(expanded)) if (typeof saved?.[key] === 'boolean') expanded[key] = saved[key];
+    } catch (_) { /* Keep the current session usable if preference storage is unavailable. */ }
+    const compositionEnhancements = new Map();
+    const savePreferences = () => {
+      try { window.localStorage.setItem(preferenceKey, JSON.stringify(expanded)); } catch (_) { /* Session state still persists. */ }
+    };
     const style = document.createElement('style');
     style.textContent = ` 
       .wai-army-ledger { margin:1rem 0; }
       .wai-army-composition > .wai-army-ledger { padding-left:0; padding-right:0; }
-      .wai-army-ledger-card { padding:1rem; color:var(--text); background:var(--surface); border:1px solid var(--border-color); border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); }
-      .wai-army-ledger h3 { margin:0 0 .8rem; font-size:1rem; font-weight:700; }
+      #wai-army-ledger-title,#wai-army-composition-title { text-align:left!important; }
+      .wai-army-section-toggle { display:flex; align-items:center; justify-content:flex-start; gap:.45rem; width:100%; padding:.25rem 0; border:0; color:var(--text); background:transparent; font:inherit; font-weight:700; text-align:left; cursor:pointer; }
+      .wai-army-section-toggle:focus-visible { outline:2px solid var(--principale); outline-offset:3px; }
+      .wai-army-section-chevron { display:inline-block; width:.8rem; flex:none; transition:transform 150ms ease; }
+      .wai-army-section-toggle[aria-expanded="true"] .wai-army-section-chevron { transform:rotate(90deg); }
+      #wai-army-ledger-content[hidden],#wai-army-composition-content[hidden] { display:none!important; }
+      .wai-army-investment { margin:.32rem 0 0 1.25rem; color:var(--text); font-size:.74rem; line-height:1.4; }
+      .wai-army-investment-share { color:var(--text-muted); font-size:.7rem; }
+      .wai-army-ledger h3,#wai-army-composition-title { margin:0 0 .8rem; font-size:1rem; font-weight:700; }
       .wai-army-ledger-scroll { overflow-x:auto; }
       .wai-army-ledger table { width:100%; border-collapse:collapse; font-size:.78rem; color:var(--text); font-variant-numeric:tabular-nums; }
       .wai-army-ledger caption { color:var(--text-muted); text-align:left; padding-bottom:.6rem; }
@@ -114,6 +131,74 @@ const module = {
       return army;
     }
 
+    function installSectionToggle(heading, content, key, label) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'wai-army-section-toggle';
+      button.dataset.waiArmyToggle = key;
+      button.setAttribute('aria-controls', content.id);
+      const chevron = document.createElement('span');
+      chevron.className = 'wai-army-section-chevron'; chevron.textContent = '▸'; chevron.setAttribute('aria-hidden', 'true');
+      const title = document.createElement('span'); title.textContent = label;
+      button.append(chevron, title); heading.replaceChildren(button);
+      const sync = () => { content.hidden = !expanded[key]; button.setAttribute('aria-expanded', String(expanded[key])); };
+      button.addEventListener('click', () => {
+        if (!current()) return;
+        expanded[key] = !expanded[key]; savePreferences(); sync();
+        if (key === 'composition' && expanded[key]) {
+          const canvas = content.querySelector('canvas');
+          window.requestAnimationFrame?.(() => { if (current()) window.Chart?.getChart?.(canvas)?.resize?.(); });
+        }
+      });
+      sync();
+    }
+    function restoreComposition(card, saved) {
+      saved.heading.replaceChildren(...saved.headingNodes);
+      card.prepend(saved.heading); card.hidden = saved.hidden;
+      if (saved.id) card.id = saved.id; else card.removeAttribute('id');
+      card.querySelectorAll('.wai-army-investment').forEach(node => node.remove());
+    }
+    function enhanceComposition(army) {
+      for (const [card, saved] of compositionEnhancements) {
+        if (!card.isConnected) { restoreComposition(card, saved); compositionEnhancements.delete(card); }
+      }
+      const composition = document.querySelector('#wai-army-composition');
+      const card = composition?.querySelector('.wai-army-composition-card');
+      if (!card) return;
+      let saved = compositionEnhancements.get(card);
+      if (!saved) {
+        const heading = card.querySelector('#wai-army-composition-title');
+        if (!heading) return;
+        saved = { heading, headingNodes: [...heading.childNodes], hidden: card.hidden, id: card.id };
+        compositionEnhancements.set(card, saved);
+        card.id = 'wai-army-composition-content';
+        card.before(heading);
+        installSectionToggle(heading, card, 'composition', 'Composition de l’armée');
+      }
+      const values = ARMY_COMPOSITION_UNITS.map(unit => ({ key: unit.key,
+        investment: army[unit.key] === null ? null : army[unit.key] * ARMY_LEDGER_MODEL.stats[unit.key].cost }));
+      const total = values.some(unit => unit.investment === null) ? null : values.reduce((sum, unit) => sum + unit.investment, 0);
+      const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+      const pf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+      for (const unit of values) {
+        const item = composition.querySelector('.wai-army-composition-legend li[data-unit="' + unit.key + '"]');
+        if (!item) continue;
+        const gold = unit.investment === null ? 'Investissement inconnu' : nf.format(unit.investment) + ' or';
+        const share = total === null || unit.investment === null ? '(part inconnue)' : '(' + pf.format(total > 0 ? unit.investment / total * 100 : 0) + ' % de l’investissement)';
+        let detail = item.querySelector('.wai-army-investment');
+        const fingerprint = gold + '|' + share;
+        if (detail?.dataset.investment === fingerprint) continue;
+        if (!detail) {
+          detail = document.createElement('p'); detail.className = 'wai-army-investment';
+          item.querySelector('.wai-army-composition-legend-row')?.insertAdjacentElement('afterend', detail);
+          if (!detail.isConnected) item.append(detail);
+        }
+        detail.dataset.investment = fingerprint;
+        const amount = document.createElement('span'); amount.textContent = gold;
+        const percentage = document.createElement('span'); percentage.className = 'wai-army-investment-share'; percentage.textContent = share;
+        detail.replaceChildren(amount, document.createElement('br'), percentage);
+      }
+    }
+
     function renderArmyLedger() {
 
       if (!isArmyPage() || !contextLoaded) { section?.remove(); section = null; return; }
@@ -155,12 +240,13 @@ const module = {
       ];
       const cells = step => rows.map(row => '<td data-unit="' + row.key + '" data-stat="' + row.stat + '" class="' + (row.stat === 'attack' ? 'wai-army-ledger-pair-start' : '') + '">' + points(row[step.key], !['raw','total'].includes(step.key)) + '</td>').join('');
       const stepRow = step => '<tr data-step="' + step.key + '"><th scope="row">' + step.label + '</th>' + cells(step) + '</tr>';
-      section.innerHTML = '<div class="wai-army-ledger-card"><h3 id="wai-army-ledger-title">Bilan des points d’attaque et de défense</h3>' +
+      section.innerHTML = '<h3 id="wai-army-ledger-title">Bilan des points</h3><div id="wai-army-ledger-content">' +
         '<div class="wai-army-ledger-scroll"><table><caption>Points par type d’unité ; les bonus et malus sont exprimés en points.</caption>' +
         '<thead><tr><th scope="col" rowspan="2">Bilan</th>' + ARMY_COMPOSITION_UNITS.map(unit => '<th scope="colgroup" colspan="2" class="wai-army-ledger-group">' + unit.label + '<small>Effectif : ' + points(army[unit.key]) + '</small></th>').join('') + '</tr>' +
         '<tr>' + ARMY_COMPOSITION_UNITS.map(() => '<th scope="col" class="wai-army-ledger-pair-start">Attaque</th><th scope="col">Défense</th>').join('') + '</tr></thead>' +
         '<tbody>' + steps.slice(0,-1).map(stepRow).join('') + '</tbody><tfoot>' + stepRow(steps.at(-1)) + '</tfoot></table></div>' +
         '<p class="wai-army-ledger-note">Météo estimée selon les coefficients du simulateur.' + (sourceWeather?.source === 'native_scores' ? ' Influences déduites des scores affichés sur la page.' : '') + ' Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
+      installSectionToggle(section.querySelector('#wai-army-ledger-title'), section.querySelector('#wai-army-ledger-content'), 'ledger', 'Bilan des points');
     }
 
     function render() {
@@ -169,6 +255,7 @@ const module = {
       if (!contextLoaded) return;
       if (!style.isConnected) document.head.append(style);
       renderArmyLedger();
+      enhanceComposition(armyLedgerPageData());
     }
     async function refresh() {
       if (!current() || pending || !isArmyPage()) return;
@@ -201,7 +288,9 @@ const module = {
       if (disposed) return;
       disposed = true; generation++;
       observer.disconnect(); window.clearInterval(timer);
-      section?.remove(); section = null; style.remove();
+      section?.remove(); section = null;
+      for (const [card, saved] of compositionEnhancements) restoreComposition(card, saved);
+      compositionEnhancements.clear(); style.remove();
       root.replaceChildren(); signal.removeEventListener('abort', cleanup);
     };
     signal.addEventListener('abort', cleanup, { once: true });
