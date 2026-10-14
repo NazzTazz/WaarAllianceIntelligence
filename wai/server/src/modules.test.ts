@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
 import type { Database } from "./database.ts";
-import { ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,ESTIMATE_MODULE_ID,ESTIMATE_MODULE_SHA256,ESTIMATE_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
+import { ARMY_LEDGER_MODULE_ID,ARMY_LEDGER_MODULE_VERSION,ARMY_LEDGER_MODULE_SHA256,ADMIN_MODULE_ID,ADMIN_MODULE_SHA256,ADMIN_MODULE_VERSION,COLLECTOR_HOST_CONTRACT_VERSION,COLLECTOR_MODULE_ID,COLLECTOR_MODULE_SHA256,COLLECTOR_MODULE_VERSION,ESTIMATE_MODULE_ID,ESTIMATE_MODULE_SHA256,ESTIMATE_MODULE_VERSION,MODULE_HOST_CONTRACT_VERSION,STATS_HOST_CONTRACT_VERSION,STATS_MODULE_ID,STATS_MODULE_SHA256,STATS_MODULE_VERSION,assertModuleConfiguration } from "./modules.ts";
 
 const TOKEN="a".repeat(64),config=parseConfig({DATABASE_URL:"postgresql://wai:test@postgres:5432/wai",WAI_ALLOWED_ORIGIN:"https://waar.me"});
 function result<Row extends QueryResultRow>(rows:Row[]):QueryResult<Row>{return{rows,rowCount:rows.length,command:"SELECT",oid:0,fields:[]};}
@@ -55,6 +55,16 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
         id:ESTIMATE_MODULE_ID,version:ESTIMATE_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
         sha256:ESTIMATE_MODULE_SHA256,role:"player",surface:"contextual",label:"Calcul d'armée adverse"
       });
+      assert.deepEqual(discovery.json().modules.find((item:{id:string})=>item.id===ARMY_LEDGER_MODULE_ID),{
+        id:ARMY_LEDGER_MODULE_ID,version:ARMY_LEDGER_MODULE_VERSION,host_contract_version:STATS_HOST_CONTRACT_VERSION,
+        sha256:ARMY_LEDGER_MODULE_SHA256,role:"player",surface:"contextual",label:"Bilan armée"
+      });
+      const ledger=await app.inject({method:"GET",url:`/v1/modules/${ARMY_LEDGER_MODULE_ID}/${ARMY_LEDGER_MODULE_VERSION}/code`,headers});
+      assert.equal(ledger.statusCode,200);
+      assert.equal(createHash("sha256").update(ledger.body).digest("hex"),ARMY_LEDGER_MODULE_SHA256);
+      const ledgerExport=(await import(`data:text/javascript;base64,${Buffer.from(ledger.body).toString("base64")}`)).default;
+      assert.equal(ledgerExport.hostContractVersion,STATS_HOST_CONTRACT_VERSION);
+      assert.equal(typeof ledgerExport.mount,"function");
       const estimate=await app.inject({method:"GET",url:`/v1/modules/${ESTIMATE_MODULE_ID}/${ESTIMATE_MODULE_VERSION}/code`,headers});
       assert.equal(estimate.statusCode,200);
       assert.equal(createHash("sha256").update(estimate.body).digest("hex"),ESTIMATE_MODULE_SHA256);
@@ -83,6 +93,8 @@ test("new clients discover statistics on demand while schema 2 remains stable",a
     const estimate=await app.inject({method:"POST",url:"/v1/modules/wai-estimate/api/calculate",
       payload:{source_player_id:900001,target_id:900002}});
     assert.equal(estimate.statusCode,401);
+    const ledger=await app.inject({method:"GET",url:`/v1/modules/${ARMY_LEDGER_MODULE_ID}/${ARMY_LEDGER_MODULE_VERSION}/code`,headers:{authorization:`Bearer ${TOKEN}`}});
+    assert.equal(ledger.statusCode,401);
     const retired=await app.inject({method:"POST",url:"/v1/simulate",payload:{}});
     assert.equal(retired.statusCode,410);
     assert.equal(retired.json().error.code,"simulation_retired");

@@ -13,12 +13,11 @@ ordre explicite :
 5. `activation.js` — activation par MP, reprise et preuve ;
 6. `ui.js` — enrichissement des rapports et actions d'estimation des cibles ;
 7. `ui-stats.js` — mini graphiques du panneau et composition de l'armée ;
-8. `ui-army-ledger.js` — bilan des points par unité avant le recrutement ;
-9. `ui-panel.js` — état de connexion et panneau WAI ;
-10. `ui-styles.js` — styles de l'interface injectée ;
-11. `module-manager.js` — découverte administrative, transport vérifié et import ;
-12. `view-loader.js` — découverte des modules de menu et chargement à l'ouverture ;
-13. `application.js` — orchestration, flush et cycle de collecte.
+8. `ui-panel.js` — état de connexion et panneau WAI ;
+9. `ui-styles.js` — styles de l'interface injectée ;
+10. `module-manager.js` — découverte administrative, transport vérifié et import ;
+11. `view-loader.js` — découverte des modules de menu et chargement à l'ouverture ;
+12. `application.js` — orchestration, flush et cycle de collecte.
 
 `../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
@@ -47,20 +46,25 @@ Les sources et l'artefact régénéré sont committés ensemble. Une correction
 appliquée uniquement dans `waar-wai-collector.user.js` sera écrasée au prochain
 build et doit être refusée en review.
 
-## Bilan armée
+## Bilan armée dynamique
 
-Sur `/armee`, le bilan est inséré juste avant le formulaire d’achat. Chaque type
-d’unité possède une ligne attaque et une ligne défense : brut, variation caserne,
-variation moral, variation météo, boost et total. Les variations successives sont
-additives dans le tableau et appliquées au sous-total précédent. La caserne ne
-concerne que l’attaque. Les constantes sont injectées au build depuis
-`wai/shared/simulation.js`, sans modifier les règles de combat.
+`../modules/army-ledger.mjs` est un module contextuel ES téléchargé depuis l’API,
+vérifié par SHA-256 et monté par le chargeur générique déjà distribué. Son code,
+ses styles et ses calculs restent hors du userscript commun ; aucune release
+Tampermonkey n’est nécessaire pour le mettre à jour. Le catalogue schema 3
+annonce `wai-army-ledger` ; schema 2 reste inchangé.
 
-La référence est le modèle documenté le 14/08/2026 dans
-[TRANSVERSE-DECISIONS.md](../../TRANSVERSE-DECISIONS.md). Les facteurs météo restent
-estimés, jamais présentés comme des coefficients actuels vérifiés. Les totaux
-globaux sont tronqués ; le rapprochement affiche l’arrondi, les scores observés
-Waar et l’écart. Une donnée manquante produit « Inconnu ». Les effectifs, le moral,
-le boost et les scores sont relus dans la page ; caserne et météo viennent du
-contexte publié par le collecteur. Les mutations DOM et la collecte rafraîchissent
-le bilan sans dupliquer le bloc ni modifier le recrutement.
+Sur `/armee`, il insère avant le formulaire d’achat une ligne attaque et défense
+par type : brut, caserne, moral, météo estimée, boost et total. La caserne ne
+concerne que l’attaque. Les constantes canoniques sont fournies par l’API
+`/v1/modules/wai-army-ledger/api/context`, avec la dernière observation de caserne
+du joueur dans son scope d’alliance courant. Les autres valeurs sont relues dans
+le DOM visible ; aucune action de jeu n’est exécutée. Les données inconnues ne
+sont pas remplacées par des valeurs neutres.
+
+Le modèle est celui documenté le 14/08/2026 dans
+[TRANSVERSE-DECISIONS.md](../../TRANSVERSE-DECISIONS.md) ; les coefficients météo
+restent estimés. Les variations sont appliquées au sous-total précédent ;
+le rapprochement affiche la troncature globale, le score Waar et l’écart.
+Le module observe les mutations, relit son contexte toutes les 30 secondes sur
+la page armée et retire bloc, styles, timer et observateur à sa désactivation.

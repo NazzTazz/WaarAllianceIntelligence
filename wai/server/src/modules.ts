@@ -15,6 +15,8 @@ export const STATS_MODULE_VERSION = "0.1.3";
 export const STATS_HOST_CONTRACT_VERSION = 3;
 export const ESTIMATE_MODULE_ID = "wai-estimate";
 export const ESTIMATE_MODULE_VERSION = "0.2.0";
+export const ARMY_LEDGER_MODULE_ID = "wai-army-ledger";
+export const ARMY_LEDGER_MODULE_VERSION = "0.1.0";
 export const COLLECTOR_MODULE_ID = "wai-collector";
 export const COLLECTOR_MODULE_VERSION = "0.1.0";
 export const COLLECTOR_HOST_CONTRACT_VERSION = 4;
@@ -27,6 +29,8 @@ const STATS_MODULE_SOURCE = readFileSync(new URL("../../modules/stats.mjs", impo
 export const STATS_MODULE_SHA256 = createHash("sha256").update(STATS_MODULE_SOURCE).digest("hex");
 const ESTIMATE_MODULE_SOURCE = readFileSync(new URL("../../modules/estimate.mjs", import.meta.url), "utf8");
 export const ESTIMATE_MODULE_SHA256 = createHash("sha256").update(ESTIMATE_MODULE_SOURCE).digest("hex");
+const ARMY_LEDGER_MODULE_SOURCE = readFileSync(new URL("../../modules/army-ledger.mjs", import.meta.url), "utf8");
+export const ARMY_LEDGER_MODULE_SHA256 = createHash("sha256").update(ARMY_LEDGER_MODULE_SOURCE).digest("hex");
 const COLLECTOR_MODULE_SOURCE = readFileSync(new URL("../../modules/collector.mjs", import.meta.url), "utf8");
 export const COLLECTOR_MODULE_SHA256 = createHash("sha256").update(COLLECTOR_MODULE_SOURCE).digest("hex");
 
@@ -91,6 +95,14 @@ export function registerModuleDiscoveryRoute(
         role: "player",
         surface: "contextual",
         label: "Calcul d'armée adverse"
+      }, {
+        id: ARMY_LEDGER_MODULE_ID,
+        version: ARMY_LEDGER_MODULE_VERSION,
+        host_contract_version: STATS_HOST_CONTRACT_VERSION,
+        sha256: ARMY_LEDGER_MODULE_SHA256,
+        role: "player",
+        surface: "contextual",
+        label: "Bilan armée"
       }] : [])]
     };
   });
@@ -106,6 +118,10 @@ export function registerModuleDiscoveryRoute(
     if (request.params.id === ESTIMATE_MODULE_ID && request.params.version === ESTIMATE_MODULE_VERSION) {
       await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
       return reply.type("text/javascript; charset=utf-8").send(ESTIMATE_MODULE_SOURCE);
+    }
+    if (request.params.id === ARMY_LEDGER_MODULE_ID && request.params.version === ARMY_LEDGER_MODULE_VERSION) {
+      await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));
+      return reply.type("text/javascript; charset=utf-8").send(ARMY_LEDGER_MODULE_SOURCE);
     }
     if (request.params.id === COLLECTOR_MODULE_ID && request.params.version === COLLECTOR_MODULE_VERSION) {
       await markTokenIdentity(request,await resolveCredentialToken(database, request.headers.authorization));

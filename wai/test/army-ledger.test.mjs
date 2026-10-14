@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { UNIT_STATS, WEATHER } from '../shared/simulation.js';
-const source = fs.readFileSync(new URL('../src/runtime/ui-army-ledger.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../modules/army-ledger.mjs', import.meta.url), 'utf8');
 function setup() {
   const dom = new JSDOM('<main><section class="cadre_waar"><h5>Attaque</h5><p>90</p></section><section class="cadre_waar"><h5>Défense</h5><p>54</p></section><form action="/armee/acheter">' + Object.keys(UNIT_STATS).map(unit => '<div><h6>10</h6><input id="nb_' + unit + '"></div>').join('') + '</form><div class="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="90" aria-valuemax="20"></div></main>', { url: 'https://waar.me/armee' });
   const c = vm.createContext({ document: dom.window.document, location: dom.window.location,
@@ -12,7 +12,7 @@ function setup() {
     ARMY_COMPOSITION_UNITS: Object.keys(UNIT_STATS).map(key => ({ key, label: key })),
     sourceArmy: {}, sourceBarracks: { multiplier: 1.135 }, sourceWeather: { current: 'storm' },
     norm: value => String(value ?? '').trim(), number: value => value == null ? null : Number(String(value).replace(/[^0-9.-]/g, '')) });
-  vm.runInContext(source + '\nglobalThis.rows=armyLedgerRows;globalThis.render=renderArmyLedger;', c);
+  vm.runInContext(source.replace('export default module;', '') + '\nglobalThis.rows=(army,barracks,weather)=>armyLedgerRows(army,barracks,weather,ARMY_LEDGER_MODEL);', c);
   return { dom, c };
 }
 test('ledger reconciles every weather, morale and boost without applying barracks to defense', () => {
@@ -42,22 +42,66 @@ test('unknown modifiers stay unknown and solo barracks adds no points', () => {
   assert.equal(c.rows({ ...army, moral: 100 }, { multiplier: 1 }, { current: 'unrecognized' })[0].total, null);
   dom.window.close();
 });
-test('ledger sits before recruitment, updates from the DOM and never duplicates itself', () => {
-  const { dom, c } = setup();
-  c.render();
-  const section = dom.window.document.querySelector('#wai-army-ledger');
-  assert.equal(section.nextElementSibling.tagName, 'FORM');
-  assert.equal(section.querySelectorAll('tbody tr').length, 8);
-  assert.match(section.textContent, /Écart/);
-  c.render();
-  assert.equal(dom.window.document.querySelectorAll('#wai-army-ledger').length, 1);
-  dom.window.document.querySelector('#nb_soldats').parentElement.querySelector('h6').textContent = '20';
-  c.render();
-  assert.equal(section.querySelector('tbody tr td').textContent, '20');
-  dom.window.document.querySelector('.progress-bar').remove();
-  c.render();
-  assert.match(section.querySelector('tfoot').textContent, /Inconnu/);
-  c.sourceArmy = null; c.render();
-  assert.equal(dom.window.document.querySelector('#wai-army-ledger'), null);
-  dom.window.close();
+
+const ledgerModule = (await import('../modules/army-ledger.mjs')).default;
+const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+async function mountFixture({ url = 'https://waar.me/armee', deferred = false } = {}) {
+  const { dom } = setup();
+  dom.reconfigure({ url });
+  const document = dom.window.document;
+  const weather = document.createElement('i'); weather.title = 'Beau temps'; document.body.append(weather);
+  const panel = document.createElement('aside'); const root = document.createElement('section'); root.hidden = true; panel.append(root); document.body.append(panel);
+  const controller = new AbortController();
+  const requests = [];
+  let resolve;
+  const context = { ok: true, model: { stats: UNIT_STATS, weather: WEATHER }, barracks: { multiplier: 1.135 } };
+  const cleanup = ledgerModule.mount({ root, signal: controller.signal, playerId: 900001,
+    request: async (operation, options) => {
+      requests.push({ operation, options });
+      return deferred ? new Promise(done => { resolve = done; }) : context;
+    } });
+  await settle();
+  return { dom, document, root, requests, controller, context, cleanup, resolve: value => resolve(value) };
+}
+test('downloaded module inserts the ledger before purchase, updates the DOM and cleans up on abort', async () => {
+  const env = await mountFixture();
+  try {
+    const section = env.document.querySelector('#wai-army-ledger');
+    assert.equal(section.nextElementSibling.tagName, 'FORM');
+    assert.equal(section.querySelectorAll('tbody tr').length, 8);
+    assert.equal(env.requests[0].operation, 'context');
+    assert.deepEqual(env.requests[0].options.body, { source_player_id: 900001 });
+    env.document.querySelector('#nb_soldats').parentElement.querySelector('h6').firstChild.data = '20';
+    await settle();
+    assert.equal(section.querySelector('tbody tr td').textContent, '20');
+    env.document.querySelector('i[title]').title = 'Froid mordant';
+    env.document.querySelector('.progress-bar').setAttribute('aria-valuenow', '100');
+    await settle();
+    assert.match(section.textContent, /110 %/);
+    assert.equal(env.document.querySelectorAll('#wai-army-ledger').length, 1);
+    env.document.querySelector('.progress-bar').remove(); await settle();
+    assert.match(section.querySelector('tfoot').textContent, /Inconnu/);
+    env.controller.abort();
+    assert.equal(env.document.querySelector('#wai-army-ledger'), null);
+    assert.equal(env.document.querySelector('style'), null);
+    env.cleanup();
+  } finally { env.cleanup(); env.dom.window.close(); }
+});
+test('module does not fetch army context on another page', async () => {
+  const env = await mountFixture({ url: 'https://waar.me/journal_de_bord' });
+  try { assert.equal(env.requests.length, 0); assert.equal(env.document.querySelector('#wai-army-ledger'), null); }
+  finally { env.cleanup(); env.dom.window.close(); }
+});
+test('late context response after unmount cannot inject a ledger or styles', async () => {
+  const env = await mountFixture({ deferred: true });
+  try {
+    env.cleanup(); env.resolve(env.context); await settle();
+    assert.equal(env.document.querySelector('#wai-army-ledger'), null);
+    assert.equal(env.document.querySelector('style'), null);
+  } finally { env.dom.window.close(); }
+});
+test('module payload includes no privileged browser access and the common userscript has no ledger', () => {
+  assert.doesNotMatch(source, /\bGM\.|\bfetch\s*\(|\bAuthorization\b/);
+  const common = fs.readFileSync(new URL('../waar-wai-collector.user.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(common, /wai-army-ledger|ARMY_LEDGER_MODEL|renderArmyLedger/);
 });
