@@ -34,8 +34,8 @@ test('ledger estimates every weather with morale, ignores boost and applies barr
   }
   dom.window.close();
 });
-function nativeScores(army, multiplier, current) {
-  const weather = WEATHER[current];
+function nativeScores(army, multiplier, current, observedRule = null) {
+  const weather = observedRule || WEATHER[current];
   const base = stat => Object.keys(UNIT_STATS).reduce((sum, unit) => sum
     + army[unit] * UNIT_STATS[unit][stat] * (weather.unit === unit ? weather.factor : 1), 0);
   const boost = army.boosted ? 2 : 1;
@@ -55,6 +55,25 @@ test('native scores identify weather influences with and without an active boost
         assert.equal(inferredRows[index].weather, knownRows[index].weather);
         assert.equal(inferredRows[index].total, knownRows[index].total);
       }
+    }
+  } finally { dom.window.close(); }
+});
+test('noncanonical weather rate is estimated from both rounded native scores', () => {
+  const { dom, c } = setup();
+  try {
+    for (const boosted of [false, true]) for (const factor of [0.805, 0.82, 0.943]) {
+      const army = nativeScores({ soldats: 1000, lanciers: 200, archers: 500, chevaliers: 9, moral: 104, boosted }, 1.155, 'storm', { unit: 'archers', factor });
+      const inferred = c.weather(army, { multiplier: 1.155 }, { stats: UNIT_STATS, weather: WEATHER });
+      assert.equal(inferred.source, 'native_rate');
+      assert.equal(inferred.rules.length, 1);
+      const rule = inferred.rules[0];
+      assert.equal(rule.unit, 'archers');
+      assert.ok(rule.lower <= factor && factor < rule.upper);
+      assert.ok(Math.abs(rule.factor - factor) < 0.0001);
+      const rows = c.rows(army, { multiplier: 1.155 }, inferred);
+      assert.ok(rows.every(row => row.total !== null));
+      assert.ok(rows.filter(row => row.key !== 'archers').every(row => row.weather === 0));
+      assert.ok(rows.filter(row => row.key === 'archers').every(row => row.weather < 0));
     }
   } finally { dom.window.close(); }
 });
@@ -256,6 +275,22 @@ test('army page without a weather label computes totals when native scores deter
     assert.doesNotMatch(section.querySelector('tfoot').textContent, /Inconnu/);
     assert.ok([...section.querySelectorAll('[data-step="weather"] td')].every(cell => cell.textContent === '-'));
     assert.match(section.textContent, /déduites des scores/);
+  } finally { env.cleanup(); env.dom.window.close(); }
+});
+test('army page renders inferred penalties when the actual weather rate differs from sim estimates', async () => {
+  const env = await mountFixture();
+  try {
+    const army = nativeScores({ soldats: 1000, lanciers: 200, archers: 500, chevaliers: 9, moral: 90, boosted: false }, 1.135, 'wind', { unit: 'archers', factor: 0.805 });
+    env.document.querySelector('i[title]').title = 'Vents violents';
+    for (const unit of Object.keys(UNIT_STATS)) env.document.querySelector('#nb_' + unit).parentElement.querySelector('h6').textContent = String(army[unit]);
+    const cards = env.document.querySelectorAll('.cadre_waar p');
+    cards[0].textContent = String(army.attaque); cards[1].textContent = String(army.defense);
+    await settle();
+    const section = env.document.querySelector('#wai-army-ledger');
+    assert.doesNotMatch(section.querySelector('tfoot').textContent, /Inconnu/);
+    assert.ok(section.querySelector('[data-step="weather"] [data-unit="archers"][data-stat="attack"]').textContent.startsWith('-'));
+    assert.equal(section.querySelector('[data-step="weather"] [data-unit="soldats"][data-stat="attack"]').textContent, '-');
+    assert.match(section.textContent, /Pénalité estimée à 19,5 %/);
   } finally { env.cleanup(); env.dom.window.close(); }
 });
 test('module does not fetch army context on another page', async () => {
