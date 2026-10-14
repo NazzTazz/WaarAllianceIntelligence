@@ -7,6 +7,7 @@ import type { Database } from "./database.ts";
 import { AppError } from "./errors.ts";
 import { registerIngestRoute } from "./ingest.ts";
 import { registerRegistrationRoute } from "./registration.ts";
+import { registerArmyLedgerRoute } from "./army-ledger.ts";
 import { registerEstimateRoute } from "./estimate.ts";
 import { registerStatusRoute } from "./status.ts";
 import { registerActivationRoutes } from "./activation.ts";
@@ -104,6 +105,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerIngestRoute(app, options.database, membership);
   registerStatusRoute(app, options.database, membership);
   registerEstimateRoute(app, options.database, membership);
+  registerArmyLedgerRoute(app, options.database, membership);
   registerModuleDiscoveryRoute(app, options.database);
   registerAdminRoutes(app, options.database, Boolean(options.activation?.trustedProxyIps?.length));
   registerOperationsRoutes(app, options.database, options.config.operationsTarget, waar,options.membership?.intervalSeconds);

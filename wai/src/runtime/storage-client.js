@@ -28,7 +28,7 @@
     waiLastSuccessAt = null;
     closeStatsView();
     registeredScopes.clear();
-    document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition, .wai-army-ledger').forEach(node => node.remove());
+    document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
     waiStatus = { connection: { status, message } };
     renderWaiPanel(waiStatus);
   }
@@ -200,7 +200,7 @@
           accessGeneration++;
           closeStatsView();
           clearContextualModules();
-          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition, .wai-army-ledger').forEach(node => node.remove());
+          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
         }
         collectionContext = nextContext;
         const playerScopePrefix = `${player.id}:`;
