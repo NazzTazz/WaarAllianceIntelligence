@@ -68,12 +68,21 @@ test('downloaded module inserts the ledger before purchase, updates the DOM and 
   try {
     const section = env.document.querySelector('#wai-army-ledger');
     assert.equal(section.nextElementSibling.tagName, 'FORM');
-    assert.equal(section.querySelectorAll('tbody tr').length, 8);
+    let ledgerTable = section.querySelector('.wai-army-ledger-scroll table');
+    assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.firstChild.textContent), ['Soldat', 'Lancier', 'Archer', 'Chevalier']);
+    assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.colSpan), [2, 2, 2, 2]);
+    assert.deepEqual([...ledgerTable.querySelectorAll('thead tr:nth-child(2) th')].map(cell => cell.textContent), ['Attaque','Défense','Attaque','Défense','Attaque','Défense','Attaque','Défense']);
+    assert.deepEqual([...ledgerTable.querySelectorAll('tbody tr,tfoot tr')].map(row => row.dataset.step), ['raw','barracks','morale','weather','boost','total']);
+    assert.equal(ledgerTable.querySelectorAll('tbody tr').length, 5);
+    assert.equal(ledgerTable.querySelector('[data-step="raw"] [data-unit="soldats"][data-stat="attack"]').textContent, '60');
+    assert.equal(ledgerTable.querySelector('[data-step="raw"] [data-unit="lanciers"][data-stat="defense"]').textContent, '500');
     assert.equal(env.requests[0].operation, 'context');
     assert.deepEqual(env.requests[0].options.body, { source_player_id: 900001 });
     env.document.querySelector('#nb_soldats').parentElement.querySelector('h6').firstChild.data = '20';
     await settle();
-    assert.equal(section.querySelector('tbody tr td').textContent, '20');
+    ledgerTable = section.querySelector('.wai-army-ledger-scroll table');
+    assert.match(ledgerTable.querySelector('thead [scope="colgroup"]').textContent, /Effectif : 20/);
+    assert.equal(ledgerTable.querySelector('[data-step="raw"] [data-unit="soldats"][data-stat="attack"]').textContent, '120');
     env.document.querySelector('i[title]').title = 'Froid mordant';
     env.document.querySelector('.progress-bar').setAttribute('aria-valuenow', '100');
     await settle();

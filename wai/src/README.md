@@ -54,8 +54,11 @@ ses styles et ses calculs restent hors du userscript commun ; aucune release
 Tampermonkey n’est nécessaire pour le mettre à jour. Le catalogue schema 3
 annonce `wai-army-ledger` ; schema 2 reste inchangé.
 
-Sur `/armee`, il insère avant le formulaire d’achat une ligne attaque et défense
-par type : brut, caserne, moral, météo estimée, boost et total. La caserne ne
+Sur `/armee`, il insère avant le formulaire d’achat quatre colonnes de types :
+Soldat, Lancier, Archer et Chevalier. Chaque colonne se divise en Attaque et
+Défense, côte à côte. Le bilan se lit de haut en bas : brut, caserne, moral,
+météo estimée, boost et total. Les effectifs figurent dans les en-têtes ; le
+rapprochement des totaux de l’armée reste sous le tableau. La caserne ne
 concerne que l’attaque. Les constantes canoniques sont fournies par l’API
 `/v1/modules/wai-army-ledger/api/context`, avec la dernière observation de caserne
 du joueur dans son scope d’alliance courant. Les autres valeurs sont relues dans
