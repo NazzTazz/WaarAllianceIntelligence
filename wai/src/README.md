@@ -69,7 +69,13 @@ sont pas remplacées par des valeurs neutres.
 
 Les coefficients météo viennent du modèle partagé, identiques à ceux de
 `simulator/waar-sim/src/model.ts` (0,75 sévère, 0,875 modéré, 1 sans pénalité),
-avec un impact limité au type d’unité concerné. Aucune règle de combat du
+avec un impact limité au type d’unité concerné. Si le libellé météo est absent
+sur la page armée, le module compare les contrats météo aux scores natifs
+d’attaque et de défense (en tenant compte du boost uniquement pour cette
+comparaison). Il affiche, pour chaque type, une influence seulement si tous les
+contrats compatibles donnent le même facteur, ou si son effectif est nul.
+Il ne choisit jamais arbitrairement un nom de météo ; un score incompatible
+ou une influence ambiguë reste inconnu. Aucune règle de combat du
 simulateur n’est modifiée : l’exclusion du boost concerne seulement ce bilan.
 
 Le modèle est celui documenté le 14/08/2026 dans
