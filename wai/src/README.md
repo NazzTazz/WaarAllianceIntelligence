@@ -91,3 +91,16 @@ formulaire. Le module monte donc son bilan au début de ce bloc, avant le
 graphique, pour éviter un conflit de placement entre les deux observateurs.
 Si la composition n’est pas encore montée, le bilan s’insère provisoirement
 après le formulaire puis rejoint le bloc de composition dès son apparition.
+
+Le bilan est présenté sans cadre ni marge intérieure, sous le titre « Bilan des
+points ». Ce titre et « Composition de l’armée » sont alignés à gauche et
+commandent chacun leur bloc via un bouton avec chevron, `aria-expanded` et
+`aria-controls`. Leur état est mémorisé indépendamment dans le localStorage
+du navigateur, avec une clé par joueur ; seuls deux booléens y sont stockés.
+Les changements d’effectifs et les rechargements du module conservent les choix.
+Le module restaure le titre et la carte de composition natifs à sa désactivation.
+
+La légende de composition affiche pour chaque type son investissement théorique
+en or (effectif × coût unitaire du modèle canonique). La ligne suivante donne
+entre parenthèses sa part de l’investissement total en or. Ce pourcentage est
+distinct de la part des effectifs. Une armée vide affiche 0 or et 0 %.

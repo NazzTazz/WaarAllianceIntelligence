@@ -83,12 +83,18 @@ test('unknown modifiers stay unknown and solo barracks adds no points', () => {
 
 const ledgerModule = (await import('../modules/army-ledger.mjs')).default;
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
-async function mountFixture({ url = 'https://waar.me/armee', deferred = false } = {}) {
+async function mountFixture({ url = 'https://waar.me/armee', deferred = false, composition = false, preferences = null } = {}) {
   const { dom } = setup();
   dom.reconfigure({ url });
   const document = dom.window.document;
   const weather = document.createElement('i'); weather.title = 'Beau temps'; document.body.append(weather);
   const panel = document.createElement('aside'); const root = document.createElement('section'); root.hidden = true; panel.append(root); document.body.append(panel);
+  if (preferences) dom.window.localStorage.setItem('wai:army-sections:900001', JSON.stringify(preferences));
+  if (composition) {
+    const section = document.createElement('section'); section.id = 'wai-army-composition'; section.className = 'wai-army-composition';
+    section.innerHTML = '<div class="wai-army-composition-card"><h3 id="wai-army-composition-title">Composition de l’armée</h3><div class="wai-army-composition-body"><canvas></canvas><ul class="wai-army-composition-legend">' + Object.keys(UNIT_STATS).map(unit => '<li data-unit="' + unit + '"><div class="wai-army-composition-legend-row">' + unit + '</div></li>').join('') + '</ul></div></div>';
+    document.querySelector('form').insertAdjacentElement('afterend', section);
+  }
   const controller = new AbortController();
   const requests = [];
   let resolve;
@@ -175,6 +181,66 @@ test('ledger stays below recruitment and above composition when the installed co
     env.cleanup();
     assert.equal(form.nextElementSibling, composition);
     assert.equal(composition.firstElementChild, card);
+  } finally { env.cleanup(); env.dom.window.close(); }
+});
+test('sections collapse independently, preserve preferences across remounts, and restore the native card on cleanup', async () => {
+  const env = await mountFixture({ composition: true });
+  let remountCleanup;
+  try {
+    const doc = env.document;
+    const ledgerButton = doc.querySelector('[data-wai-army-toggle="ledger"]');
+    const compositionButton = doc.querySelector('[data-wai-army-toggle="composition"]');
+    assert.equal(ledgerButton.textContent, '▸Bilan des points');
+    assert.equal(compositionButton.textContent, '▸Composition de l’armée');
+    assert.equal(ledgerButton.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.querySelector('.wai-army-ledger-card'), null);
+    assert.equal(doc.querySelector('#wai-army-composition-title').parentElement.id, 'wai-army-composition');
+    ledgerButton.click();
+    assert.equal(doc.querySelector('#wai-army-ledger-content').hidden, true);
+    assert.equal(doc.querySelector('#wai-army-composition-content').hidden, false);
+    compositionButton.click();
+    assert.equal(doc.querySelector('#wai-army-composition-content').hidden, true);
+    assert.deepEqual(JSON.parse(env.dom.window.localStorage.getItem('wai:army-sections:900001')), { ledger: false, composition: false });
+    let resizes = 0;
+    env.dom.window.Chart = { getChart: () => ({ resize: () => { resizes++; } }) };
+    env.dom.window.requestAnimationFrame = fn => fn();
+    compositionButton.click(); assert.equal(resizes, 1);
+    assert.equal(doc.querySelector('#wai-army-composition-content').hidden, false);
+    env.cleanup();
+    const card = doc.querySelector('.wai-army-composition-card');
+    assert.equal(card.firstElementChild.id, 'wai-army-composition-title');
+    assert.equal(card.hidden, false);
+    assert.equal(doc.querySelectorAll('.wai-army-investment').length, 0);
+    remountCleanup = ledgerModule.mount({ root: env.root, signal: new AbortController().signal, playerId: 900001, request: async () => env.context });
+    await settle();
+    assert.equal(doc.querySelector('#wai-army-ledger-content').hidden, true);
+    assert.equal(doc.querySelector('#wai-army-composition-content').hidden, false);
+  } finally { remountCleanup?.(); env.cleanup(); env.dom.window.close(); }
+});
+test('gold investment uses unit cost and formats each share on a separate parenthesized line', async () => {
+  const env = await mountFixture({ composition: true, preferences: { ledger: false, composition: false } });
+  try {
+    const doc = env.document;
+    assert.equal(doc.querySelector('#wai-army-ledger-content').hidden, true);
+    assert.equal(doc.querySelector('#wai-army-composition-content').hidden, true);
+    const investment = unit => doc.querySelector('li[data-unit="' + unit + '"] .wai-army-investment');
+    assert.equal(investment('soldats').firstChild.textContent, '100 or');
+    assert.equal(investment('soldats').lastChild.textContent, '(1,4 % de l’investissement)');
+    assert.equal(investment('chevaliers').lastChild.textContent, '(78,6 % de l’investissement)');
+    assert.equal(investment('soldats').children[1].tagName, 'BR');
+    doc.querySelector('#nb_soldats').parentElement.querySelector('h6').textContent = '20';
+    await settle();
+    assert.equal(investment('soldats').firstChild.textContent, '200 or');
+    assert.equal(investment('soldats').lastChild.textContent, '(2,8 % de l’investissement)');
+    assert.equal(doc.querySelector('#wai-army-ledger-content').hidden, true, 'live recalculation keeps the player preference');
+    const soldier = doc.querySelector('li[data-unit="soldats"]');
+    soldier.replaceChildren(soldier.firstElementChild.cloneNode(true));
+    await settle();
+    assert.equal(soldier.querySelectorAll('.wai-army-investment').length, 1);
+    for (const unit of Object.keys(UNIT_STATS)) doc.querySelector('#nb_' + unit).parentElement.querySelector('h6').textContent = '0';
+    await settle();
+    assert.equal(investment('soldats').firstChild.textContent, '0 or');
+    assert.equal(investment('soldats').lastChild.textContent, '(0 % de l’investissement)');
   } finally { env.cleanup(); env.dom.window.close(); }
 });
 test('army page without a weather label computes totals when native scores determine the influences', async () => {
