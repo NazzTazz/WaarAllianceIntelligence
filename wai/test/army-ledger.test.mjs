@@ -12,7 +12,7 @@ function setup() {
     ARMY_COMPOSITION_UNITS: Object.keys(UNIT_STATS).map(key => ({ key, label: key })),
     sourceArmy: {}, sourceBarracks: { multiplier: 1.135 }, sourceWeather: { current: 'storm' },
     norm: value => String(value ?? '').trim(), number: value => value == null ? null : Number(String(value).replace(/[^0-9.-]/g, '')) });
-  vm.runInContext(source.replace('export default module;', '') + '\nglobalThis.rows=(army,barracks,weather)=>armyLedgerRows(army,barracks,weather,ARMY_LEDGER_MODEL);', c);
+  vm.runInContext(source.replace('export default module;', '') + '\nglobalThis.rows=(army,barracks,weather)=>armyLedgerRows(army,barracks,weather,ARMY_LEDGER_MODEL);globalThis.weather=armyLedgerWeather;', c);
   return { dom, c };
 }
 test('ledger estimates every weather with morale, ignores boost and applies barracks only to attack', () => {
@@ -33,6 +33,44 @@ test('ledger estimates every weather with morale, ignores boost and applies barr
     }
   }
   dom.window.close();
+});
+function nativeScores(army, multiplier, current) {
+  const weather = WEATHER[current];
+  const base = stat => Object.keys(UNIT_STATS).reduce((sum, unit) => sum
+    + army[unit] * UNIT_STATS[unit][stat] * (weather.unit === unit ? weather.factor : 1), 0);
+  const boost = army.boosted ? 2 : 1;
+  return { ...army, attaque: Math.trunc(base('attack') * (army.moral / 100) * multiplier * boost),
+    defense: Math.trunc(base('defense') * (army.moral / 100) * boost) };
+}
+test('native scores identify weather influences with and without an active boost', () => {
+  const { dom, c } = setup();
+  try {
+    for (const current of Object.keys(WEATHER)) for (const moral of [0, 90, 109]) for (const boosted of [false, true]) {
+      const army = nativeScores({ soldats: 13, lanciers: 7, archers: 9, chevaliers: 3, moral, boosted }, 1.195, current);
+      const inferred = c.weather(army, { multiplier: 1.195 }, { stats: UNIT_STATS, weather: WEATHER });
+      assert.ok(inferred.candidates.includes(current));
+      const inferredRows = c.rows(army, { multiplier: 1.195 }, inferred);
+      const knownRows = c.rows(army, { multiplier: 1.195 }, { current });
+      for (let index = 0; index < inferredRows.length; index++) {
+        assert.equal(inferredRows[index].weather, knownRows[index].weather);
+        assert.equal(inferredRows[index].total, knownRows[index].total);
+      }
+    }
+  } finally { dom.window.close(); }
+});
+test('weather affecting an absent type causes no unknown totals or loss of points', () => {
+  const { dom, c } = setup();
+  try {
+    const army = nativeScores({ soldats: 20, lanciers: 0, archers: 50, chevaliers: 0, moral: 109, boosted: false }, 1.195, 'thunderstorm');
+    const weather = c.weather(army, { multiplier: 1.195 }, { stats: UNIT_STATS, weather: WEATHER });
+    assert.ok(weather.candidates.length > 1, 'the label stays ambiguous while all point influences agree');
+    const rows = c.rows(army, { multiplier: 1.195 }, weather);
+    assert.ok(rows.every(row => row.weather === 0 && row.total !== null));
+    assert.equal(c.rows(army, { multiplier: 1.195 }, null).find(row => row.key === 'chevaliers').weather, 0);
+    const incompatible = { ...army, attaque: 1, defense: 1 };
+    assert.equal(c.weather(incompatible, { multiplier: 1.195 }, { stats: UNIT_STATS, weather: WEATHER }), null);
+    assert.equal(c.rows(incompatible, { multiplier: 1.195 }, null)[0].total, null);
+  } finally { dom.window.close(); }
 });
 test('unknown modifiers stay unknown and solo barracks adds no points', () => {
   const { dom, c } = setup();
@@ -109,6 +147,21 @@ test('downloaded module inserts the ledger before purchase, updates the DOM and 
     assert.equal(env.document.querySelector('#wai-army-ledger'), null);
     assert.equal(env.document.querySelector('style'), null);
     env.cleanup();
+  } finally { env.cleanup(); env.dom.window.close(); }
+});
+test('army page without a weather label computes totals when native scores determine the influences', async () => {
+  const env = await mountFixture();
+  try {
+    const army = nativeScores({ soldats: 20, lanciers: 0, archers: 50, chevaliers: 0, moral: 90, boosted: false }, 1.135, 'downpour');
+    env.document.querySelector('i[title]').remove();
+    for (const unit of Object.keys(UNIT_STATS)) env.document.querySelector('#nb_' + unit).parentElement.querySelector('h6').textContent = String(army[unit]);
+    const cards = env.document.querySelectorAll('.cadre_waar p');
+    cards[0].textContent = String(army.attaque); cards[1].textContent = String(army.defense);
+    await settle();
+    const section = env.document.querySelector('#wai-army-ledger');
+    assert.doesNotMatch(section.querySelector('tfoot').textContent, /Inconnu/);
+    assert.ok([...section.querySelectorAll('[data-step="weather"] td')].every(cell => cell.textContent === '-'));
+    assert.match(section.textContent, /déduites des scores/);
   } finally { env.cleanup(); env.dom.window.close(); }
 });
 test('module does not fetch army context on another page', async () => {

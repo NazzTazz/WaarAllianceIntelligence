@@ -2,15 +2,33 @@ const ARMY_COMPOSITION_UNITS = [
   { key: 'soldats', label: 'Soldat' }, { key: 'lanciers', label: 'Lancier' },
   { key: 'archers', label: 'Archer' }, { key: 'chevaliers', label: 'Chevalier' }
  ];
+// Infer compatible weather contracts from the two native scores, never guess a label.
+function armyLedgerWeather(army, barracks, model) {
+  const known = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  if (!known(army.attaque) || !known(army.defense) || !known(army.moral)
+    || !known(barracks?.multiplier) || ARMY_COMPOSITION_UNITS.some(unit => !known(army[unit.key]))) return null;
+  const morale = army.moral / 100;
+  const boost = army.boosted ? 2 : 1; // Normalize native scores; the ledger itself ignores boost.
+  const candidates = Object.entries(model.weather).filter(([, rule]) => {
+    const power = stat => ARMY_COMPOSITION_UNITS.reduce((sum, unit) => sum
+      + army[unit.key] * model.stats[unit.key][stat] * (rule.unit === unit.key ? rule.factor : 1), 0);
+    return Math.trunc(power('attack') * morale * barracks.multiplier * boost) === army.attaque
+      && Math.trunc(power('defense') * morale * boost) === army.defense;
+  }).map(([id]) => id);
+  return candidates.length ? { candidates, source: 'native_scores' } : null;
+}
 function armyLedgerRows(army, barracks, weather, model) {
   const known = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-  const weatherRule = model.weather[weather?.current];
+  const weatherRules = (weather?.current ? [weather.current] : weather?.candidates || [])
+    .map(id => model.weather[id]).filter(Boolean);
   return ARMY_COMPOSITION_UNITS.flatMap(unit => ['attack', 'defense'].map(stat => {
     const count = army[unit.key];
     const raw = known(count) ? count * model.stats[unit.key][stat] : null;
     const bonus = stat === 'defense' ? 1 : known(barracks?.multiplier) ? barracks.multiplier : null;
     const morale = known(army.moral) ? army.moral / 100 : null;
-    const factor = weatherRule ? weatherRule.unit === unit.key ? weatherRule.factor : 1 : null;
+    const factors = weatherRules.map(rule => rule.unit === unit.key ? rule.factor : 1);
+    // A zero contribution cannot lose points, even when weather is unidentified.
+    const factor = raw === 0 || morale === 0 ? 1 : factors.length && factors.every(value => value === factors[0]) ? factors[0] : null;
     const afterBarracks = raw !== null && bonus !== null ? raw * bonus : null;
     const afterMorale = afterBarracks !== null && morale !== null ? afterBarracks * morale : null;
     const afterWeather = afterMorale !== null && factor !== null ? afterMorale * factor : null;
@@ -24,7 +42,7 @@ function armyLedgerRows(army, barracks, weather, model) {
 }
 
 const module = {
-  id: 'wai-army-ledger', version: '0.1.2', hostContractVersion: 3,
+  id: 'wai-army-ledger', version: '0.1.3', hostContractVersion: 3,
   mount(host) {
     const { root, signal } = host;
     const document = root.ownerDocument;
@@ -87,6 +105,11 @@ const module = {
       const minimum = number(bar?.getAttribute('aria-valuemin'));
       const range = number(bar?.getAttribute('aria-valuemax'));
       army.moral = progress !== null && minimum !== null && range !== null ? minimum + progress * range / 100 : null;
+      army.boosted = Boolean(document.querySelector('.fond_boost'));
+      for (const [key, label] of [['attaque', 'attaque'], ['defense', 'défense']]) {
+        const card = [...document.querySelectorAll('.cadre_waar')].find(node => norm(node.querySelector('h5')?.textContent).toLowerCase() === label);
+        army[key] = number(card?.querySelector('p')?.textContent);
+      }
       return army;
     }
 
@@ -96,7 +119,7 @@ const module = {
       const form = document.querySelector('form[action$="/armee/acheter"]');
       if (!form) { section?.remove(); return; }
       const army = armyLedgerPageData();
-      sourceWeather = pageWeather();
+      sourceWeather = pageWeather() || armyLedgerWeather(army, sourceBarracks, ARMY_LEDGER_MODEL);
       const rows = armyLedgerRows(army, sourceBarracks, sourceWeather, ARMY_LEDGER_MODEL);
       const fingerprint = JSON.stringify([army, sourceBarracks, sourceWeather, ARMY_LEDGER_MODEL]);
       if (!section) {
@@ -129,7 +152,7 @@ const module = {
         '<thead><tr><th scope="col" rowspan="2">Bilan</th>' + ARMY_COMPOSITION_UNITS.map(unit => '<th scope="colgroup" colspan="2" class="wai-army-ledger-group">' + unit.label + '<small>Effectif : ' + points(army[unit.key]) + '</small></th>').join('') + '</tr>' +
         '<tr>' + ARMY_COMPOSITION_UNITS.map(() => '<th scope="col" class="wai-army-ledger-pair-start">Attaque</th><th scope="col">Défense</th>').join('') + '</tr></thead>' +
         '<tbody>' + steps.slice(0,-1).map(stepRow).join('') + '</tbody><tfoot>' + stepRow(steps.at(-1)) + '</tfoot></table></div>' +
-        '<p class="wai-army-ledger-note">Météo estimée selon les coefficients du simulateur. Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
+        '<p class="wai-army-ledger-note">Météo estimée selon les coefficients du simulateur.' + (sourceWeather?.source === 'native_scores' ? ' Influences déduites des scores affichés sur la page.' : '') + ' Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
     }
 
     function render() {
