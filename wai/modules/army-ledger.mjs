@@ -67,7 +67,7 @@ function armyLedgerRows(army, barracks, weather, model) {
 }
 
 const module = {
-  id: 'wai-army-ledger', version: '0.1.6', hostContractVersion: 3,
+  id: 'wai-army-ledger', version: '0.1.7', hostContractVersion: 3,
   mount(host) {
     const { root, signal } = host;
     const document = root.ownerDocument;
@@ -111,6 +111,13 @@ const module = {
       .wai-army-ledger caption { color:var(--text-muted); text-align:left; padding-bottom:.6rem; }
       .wai-army-ledger th,.wai-army-ledger td { padding:.45rem .55rem; border-bottom:1px solid var(--border-color); text-align:right; white-space:nowrap; }
       .wai-army-ledger th:first-child { text-align:left; }
+      .wai-army-ledger tbody th,.wai-army-ledger tbody td,.wai-army-ledger tfoot th,.wai-army-ledger tfoot td { border-bottom:0; }
+      .wai-army-ledger tr.wai-army-ledger-modifier { font-size:.68rem; }
+      .wai-army-ledger-modifier th { font-weight:400; }
+      .wai-army-ledger-positive { color:#166534; }
+      .wai-army-ledger-negative { color:#ff1a1a; }
+      .wai-army-ledger-value { display:inline-flex; align-items:baseline; }
+      .wai-army-ledger-decimal { flex:none; width:1.5rem; text-align:left; }
       .wai-army-ledger thead,.wai-army-ledger tfoot { background:var(--surface-muted); }
       .wai-army-ledger .wai-army-ledger-group { text-align:center; border-left:2px solid var(--border-color); }
       .wai-army-ledger .wai-army-ledger-pair-start { border-left:2px solid var(--border-color); }
@@ -250,18 +257,22 @@ const module = {
       }
       if (section.dataset.fingerprint === fingerprint) return;
       section.dataset.fingerprint = fingerprint;
-      const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+      const nf = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const plainValue = value => value === null ? 'Inconnu' : value === 0 ? '<span class="wai-army-ledger-zero">-</span>' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value);
       const points = (value, signed = false) => {
         if (value === null) return 'Inconnu';
         const normalized = Math.abs(value) < 1e-8 ? 0 : value;
-        if (normalized === 0) return '<span class="wai-army-ledger-zero">-</span>';
-        return (signed && normalized > 0 ? '+' : '') + nf.format(normalized);
+        const color = normalized === 0 ? ' wai-army-ledger-zero' : signed ? normalized > 0 ? ' wai-army-ledger-positive' : ' wai-army-ledger-negative' : '';
+        const [integer, fraction] = nf.format(normalized).split(',');
+        const whole = normalized === 0 ? '-' : (signed && normalized > 0 ? '+' : '') + integer;
+        const decimal = normalized === 0 ? '' : ',' + fraction;
+        return '<span class="wai-army-ledger-value' + color + '"><span>' + whole + '</span><span class="wai-army-ledger-decimal"' + (normalized === 0 ? ' aria-hidden="true"' : '') + '>' + decimal + '</span></span>';
       };
       const steps = [
         { key: 'raw', label: 'Points bruts' },
-        { key: 'barracks', label: 'Bonus de caserne' },
-        { key: 'morale', label: 'Influence moral' },
-        { key: 'weather', label: 'Influence météo' },
+        { key: 'barracks', label: 'Caserne' },
+        { key: 'morale', label: 'Moral' },
+        { key: 'weather', label: 'Météo' },
         { key: 'total', label: 'Totaux' }
       ];
       let weatherDetail = sourceWeather?.source === 'native_scores' ? ' Influences déduites des scores affichés sur la page.' : '';
@@ -272,13 +283,13 @@ const module = {
         weatherDetail = ' Pénalité estimée à ' + percentage + ' % sur ' + label.toLocaleLowerCase('fr-FR') + ', déduite de l’attaque et de la défense affichées.';
       }
       const cells = step => rows.map(row => '<td data-unit="' + row.key + '" data-stat="' + row.stat + '" class="' + (row.stat === 'attack' ? 'wai-army-ledger-pair-start' : '') + '">' + points(row[step.key], !['raw','total'].includes(step.key)) + '</td>').join('');
-      const stepRow = step => '<tr data-step="' + step.key + '"><th scope="row">' + step.label + '</th>' + cells(step) + '</tr>';
+      const stepRow = step => '<tr data-step="' + step.key + '"' + (!['raw','total'].includes(step.key) ? ' class="wai-army-ledger-modifier"' : '') + '><th scope="row">' + step.label + '</th>' + cells(step) + '</tr>';
       section.innerHTML = '<h3 id="wai-army-ledger-title">Bilan des points</h3><div id="wai-army-ledger-content">' +
         '<div class="wai-army-ledger-scroll"><table><caption>Points par type d’unité ; les bonus et malus sont exprimés en points.</caption>' +
-        '<thead><tr><th scope="col" rowspan="2">Bilan</th>' + ARMY_COMPOSITION_UNITS.map(unit => '<th scope="colgroup" colspan="2" class="wai-army-ledger-group">' + unit.label + '<small>Effectif : ' + points(army[unit.key]) + '</small></th>').join('') + '</tr>' +
+        '<thead><tr><th scope="col" rowspan="2">Bilan</th>' + ARMY_COMPOSITION_UNITS.map(unit => '<th scope="colgroup" colspan="2" class="wai-army-ledger-group">' + unit.label + '<small>Effectif : ' + plainValue(army[unit.key]) + '</small></th>').join('') + '</tr>' +
         '<tr>' + ARMY_COMPOSITION_UNITS.map(() => '<th scope="col" class="wai-army-ledger-pair-start">Attaque</th><th scope="col">Défense</th>').join('') + '</tr></thead>' +
         '<tbody>' + steps.slice(0,-1).map(stepRow).join('') + '</tbody><tfoot>' + stepRow(steps.at(-1)) + '</tfoot></table></div>' +
-        '<p class="wai-army-ledger-note">Météo estimée selon le modèle du simulateur.' + weatherDetail + ' Moral : ' + points(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
+        '<p class="wai-army-ledger-note">Météo estimée selon le modèle du simulateur.' + weatherDetail + ' Moral : ' + plainValue(army.moral) + ' %. Caserne : ' + (sourceBarracks?.multiplier == null ? 'inconnue' : '×' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(sourceBarracks.multiplier)) + '. Les influences s’appliquent au sous-total précédent.</p></div>';
       installSectionToggle(section.querySelector('#wai-army-ledger-title'), section.querySelector('#wai-army-ledger-content'), 'ledger', 'Bilan des points');
     }
 

@@ -59,7 +59,7 @@ au-dessus de la répartition d’armée existante, avec quatre colonnes de types
 Soldat, Lancier, Archer et Chevalier. Chaque colonne se divise en Attaque et
 Défense, côte à côte. Le bilan se lit de haut en bas : brut, caserne, moral,
 influence météo estimée, puis Totaux. Les effectifs figurent dans les en-têtes.
-Les lignes portent les libellés « Influence moral » et « Influence météo » ;
+Les lignes d’influence portent les libellés « Caserne », « Moral » et « Météo » ;
 les zéros sont affichés par un tiret gris. Le boost est ignoré dans ce bilan
 et le tableau de rapprochement est supprimé. La caserne ne
 concerne que l’attaque. Les constantes canoniques sont fournies par l’API
@@ -113,3 +113,21 @@ Le taux continu affiché est une inférence issue des observations de la page,
 pas une nouvelle constante vérifiée du moteur. Les coefficients canoniques de
 sim restent inchangés ; le bilan affiche explicitement le taux estimé lorsqu’un
 seul type touché est identifié.
+
+Les points sont affichés avec deux décimales et une réserve de largeur fixe
+pour la partie décimale afin d’aligner les unités, même lorsque les influences
+sont écrites plus petit. « Points bruts » et « Totaux » gardent leur taille ;
+« Caserne », « Moral » et « Météo » ainsi que leurs valeurs sont réduits. Les
+bonus sont en vert foncé, les malus en rouge vif et les zéros restent en tirets
+gris. Les lignes du corps n’ont pas de séparation horizontale ; la barre
+supérieure de « Totaux » sert de barre d’addition.
+
+Contrôle de conformité ponctuel, vérifié le 2026-10-15 contre le checkout
+Waar Symfony `8d6ec72f49c5f8ae5ff8ba39c35ebdb3154fa29c` consulté avec
+autorisation : la météo multiplie les points du seul type touché, la caserne
+multiplie l’attaque seule, puis le moral intervient sur les deux scores.
+Les scores globaux sont convertis en entiers en fin de calcul ; les sous-totaux
+du bilan conservent leurs décimales. L’intensité météo est variable ; le taux
+affiché par WAI reste inféré depuis la page. Ce contrôle porte sur le code
+local, sans vérification des paramètres actifs en production ni modification
+des règles canoniques. Aucune source privée n’est intégrée au dépôt.
