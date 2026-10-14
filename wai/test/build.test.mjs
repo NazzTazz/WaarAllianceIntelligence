@@ -3,12 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { UNIT_STATS, WEATHER } from '../shared/simulation.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n?/g, '\n');
 const generated = () => {
-  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'ui-stats.js', 'ui-panel.js', 'ui-styles.js', 'module-manager.js', 'view-loader.js', 'application.js'];
-  const source = fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
+  const fragments = ['config.js', 'domain.js', 'collectors.js', 'storage-client.js', 'activation.js', 'ui.js', 'ui-stats.js', 'ui-army-ledger.js', 'ui-panel.js', 'ui-styles.js', 'module-manager.js', 'view-loader.js', 'application.js'];
+  const source = `  const ARMY_LEDGER_MODEL = ${JSON.stringify({ stats: UNIT_STATS, weather: WEATHER })};\n\n` + fragments.map(file => read('src/runtime/' + file).trimEnd()).join('\n\n');
   return read('src/userscript.meta.js').trimEnd() + '\n\n(async function () {\n  \'use strict\';\n\n' + source + '\n})();\n';
 };
 

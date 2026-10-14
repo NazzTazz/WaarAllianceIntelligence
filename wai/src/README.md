@@ -13,11 +13,12 @@ ordre explicite :
 5. `activation.js` — activation par MP, reprise et preuve ;
 6. `ui.js` — enrichissement des rapports et actions d'estimation des cibles ;
 7. `ui-stats.js` — mini graphiques du panneau et composition de l'armée ;
-8. `ui-panel.js` — état de connexion et panneau WAI ;
-9. `ui-styles.js` — styles de l'interface injectée ;
-10. `module-manager.js` — découverte administrative, transport vérifié et import ;
-11. `view-loader.js` — découverte des modules de menu et chargement à l'ouverture ;
-12. `application.js` — orchestration, flush et cycle de collecte.
+8. `ui-army-ledger.js` — bilan des points par unité avant le recrutement ;
+9. `ui-panel.js` — état de connexion et panneau WAI ;
+10. `ui-styles.js` — styles de l'interface injectée ;
+11. `module-manager.js` — découverte administrative, transport vérifié et import ;
+12. `view-loader.js` — découverte des modules de menu et chargement à l'ouverture ;
+13. `application.js` — orchestration, flush et cycle de collecte.
 
 `../modules/admin.mjs` est un module ES autonome distribué par l’API, avec son
 propre montage et ses styles. Voir [le POC et sa recette](../ADMIN-MODULE-POC.md).
@@ -45,3 +46,21 @@ npm test
 Les sources et l'artefact régénéré sont committés ensemble. Une correction
 appliquée uniquement dans `waar-wai-collector.user.js` sera écrasée au prochain
 build et doit être refusée en review.
+
+## Bilan armée
+
+Sur `/armee`, le bilan est inséré juste avant le formulaire d’achat. Chaque type
+d’unité possède une ligne attaque et une ligne défense : brut, variation caserne,
+variation moral, variation météo, boost et total. Les variations successives sont
+additives dans le tableau et appliquées au sous-total précédent. La caserne ne
+concerne que l’attaque. Les constantes sont injectées au build depuis
+`wai/shared/simulation.js`, sans modifier les règles de combat.
+
+La référence est le modèle documenté le 14/08/2026 dans
+[TRANSVERSE-DECISIONS.md](../../TRANSVERSE-DECISIONS.md). Les facteurs météo restent
+estimés, jamais présentés comme des coefficients actuels vérifiés. Les totaux
+globaux sont tronqués ; le rapprochement affiche l’arrondi, les scores observés
+Waar et l’écart. Une donnée manquante produit « Inconnu ». Les effectifs, le moral,
+le boost et les scores sont relus dans la page ; caserne et météo viennent du
+contexte publié par le collecteur. Les mutations DOM et la collecte rafraîchissent
+le bilan sans dupliquer le bloc ni modifier le recrutement.

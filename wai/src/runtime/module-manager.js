@@ -86,9 +86,9 @@
           assertActive();
           accessGeneration++; registeredScopes.clear(); registrationExpires.clear();
           sourceArmy = null; closeStatsView(); clearContextualModules();
-          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition').forEach(node => node.remove());
+          document.querySelectorAll('.wai-injected-report, [data-wai-module-control], .wai-report-status, .wai-army-composition, .wai-army-ledger').forEach(node => node.remove());
         },
-        decorate: () => { if (!active()) return; renderArmyComposition(); void decorateReportAcks(); },
+        decorate: () => { if (!active()) return; renderArmyComposition(); renderArmyLedger(); void decorateReportAcks(); },
         onError: async error => {
           if (await needsAutomaticActivation(error)) await startAutomaticActivation();
           else if (!['auth', 'configuration', 'update'].includes(error?.code)) console.warn('[WAI collector]', error);
