@@ -101,11 +101,11 @@ async function mountFixture({ url = 'https://waar.me/armee', deferred = false } 
   await settle();
   return { dom, document, root, requests, controller, context, cleanup, resolve: value => resolve(value) };
 }
-test('downloaded module inserts the ledger before purchase, updates the DOM and cleans up on abort', async () => {
+test('downloaded module inserts the ledger after purchase, updates the DOM and cleans up on abort', async () => {
   const env = await mountFixture();
   try {
     const section = env.document.querySelector('#wai-army-ledger');
-    assert.equal(section.nextElementSibling.tagName, 'FORM');
+    assert.equal(section.previousElementSibling.tagName, 'FORM');
     let ledgerTable = section.querySelector('.wai-army-ledger-scroll table');
     assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.firstChild.textContent), ['Soldat', 'Lancier', 'Archer', 'Chevalier']);
     assert.deepEqual([...ledgerTable.querySelectorAll('thead [scope="colgroup"]')].map(cell => cell.colSpan), [2, 2, 2, 2]);
@@ -147,6 +147,34 @@ test('downloaded module inserts the ledger before purchase, updates the DOM and 
     assert.equal(env.document.querySelector('#wai-army-ledger'), null);
     assert.equal(env.document.querySelector('style'), null);
     env.cleanup();
+  } finally { env.cleanup(); env.dom.window.close(); }
+});
+test('ledger stays below recruitment and above composition when the installed core renders again', async () => {
+  const env = await mountFixture();
+  try {
+    const form = env.document.querySelector('form');
+    const ledger = env.document.querySelector('#wai-army-ledger');
+    const composition = env.document.createElement('section');
+    composition.id = 'wai-army-composition';
+    const card = env.document.createElement('div'); card.className = 'wai-army-composition-card';
+    card.textContent = 'Répartition d’armée'; composition.append(card);
+    form.insertAdjacentElement('afterend', composition);
+    await settle();
+    assert.equal(form.nextElementSibling, composition);
+    assert.equal(composition.firstElementChild, ledger);
+    assert.equal(ledger.nextElementSibling, card);
+    // Repeat the existing core's placement invariant; no DOM move is needed.
+    for (let index = 0; index < 3; index++) {
+      if (composition.previousElementSibling !== form) form.insertAdjacentElement('afterend', composition);
+      card.firstChild.data = 'Répartition actualisée ' + index;
+      await settle();
+      assert.equal(form.nextElementSibling, composition);
+      assert.equal(composition.firstElementChild, ledger);
+      assert.equal(env.document.querySelectorAll('#wai-army-ledger').length, 1);
+    }
+    env.cleanup();
+    assert.equal(form.nextElementSibling, composition);
+    assert.equal(composition.firstElementChild, card);
   } finally { env.cleanup(); env.dom.window.close(); }
 });
 test('army page without a weather label computes totals when native scores determine the influences', async () => {

@@ -42,7 +42,7 @@ function armyLedgerRows(army, barracks, weather, model) {
 }
 
 const module = {
-  id: 'wai-army-ledger', version: '0.1.3', hostContractVersion: 3,
+  id: 'wai-army-ledger', version: '0.1.4', hostContractVersion: 3,
   mount(host) {
     const { root, signal } = host;
     const document = root.ownerDocument;
@@ -61,6 +61,7 @@ const module = {
     const style = document.createElement('style');
     style.textContent = ` 
       .wai-army-ledger { margin:1rem 0; }
+      .wai-army-composition > .wai-army-ledger { padding-left:0; padding-right:0; }
       .wai-army-ledger-card { padding:1rem; color:var(--text); background:var(--surface); border:1px solid var(--border-color); border-radius:var(--radius-lg); box-shadow:var(--shadow-sm); }
       .wai-army-ledger h3 { margin:0 0 .8rem; font-size:1rem; font-weight:700; }
       .wai-army-ledger-scroll { overflow-x:auto; }
@@ -128,7 +129,14 @@ const module = {
         section.className = 'col-12 wai-army-ledger';
         section.setAttribute('aria-labelledby', 'wai-army-ledger-title');
       }
-      if (section.nextElementSibling !== form) form.insertAdjacentElement('beforebegin', section);
+      // The installed core keeps composition immediately after the form.
+      // Nest the ledger before its card so both renderers keep a stable order.
+      const composition = document.querySelector('#wai-army-composition');
+      if (composition && composition.parentElement === form.parentElement) {
+        if (composition.firstElementChild !== section) composition.prepend(section);
+      } else if (section.previousElementSibling !== form) {
+        form.insertAdjacentElement('afterend', section);
+      }
       if (section.dataset.fingerprint === fingerprint) return;
       section.dataset.fingerprint = fingerprint;
       const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });

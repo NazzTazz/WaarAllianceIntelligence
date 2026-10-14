@@ -54,7 +54,8 @@ ses styles et ses calculs restent hors du userscript commun ; aucune release
 Tampermonkey n’est nécessaire pour le mettre à jour. Le catalogue schema 3
 annonce `wai-army-ledger` ; schema 2 reste inchangé.
 
-Sur `/armee`, il insère avant le formulaire d’achat quatre colonnes de types :
+Sur `/armee`, il insère le bilan sous le formulaire d’achat/recrutement et
+au-dessus de la répartition d’armée existante, avec quatre colonnes de types :
 Soldat, Lancier, Archer et Chevalier. Chaque colonne se divise en Attaque et
 Défense, côte à côte. Le bilan se lit de haut en bas : brut, caserne, moral,
 influence météo estimée, puis Totaux. Les effectifs figurent dans les en-têtes.
@@ -84,3 +85,9 @@ restent estimés. Les variations sont appliquées au sous-total précédent ;
 les totaux par type conservent leur précision d’affichage.
 Le module observe les mutations, relit son contexte toutes les 30 secondes sur
 la page armée et retire bloc, styles, timer et observateur à sa désactivation.
+
+Le cœur distribué conserve son bloc de composition immédiatement après le
+formulaire. Le module monte donc son bilan au début de ce bloc, avant le
+graphique, pour éviter un conflit de placement entre les deux observateurs.
+Si la composition n’est pas encore montée, le bilan s’insère provisoirement
+après le formulaire puis rejoint le bloc de composition dès son apparition.
