@@ -142,6 +142,9 @@ export function normalizeEvent(value: unknown, sourcePlayerId: number, now = Dat
   if (!data) throw new Error("data doit être un objet");
   const date = new Date((event.observed_at as string | number | undefined) ?? now);
   if (Number.isNaN(date.getTime())) throw new Error("observed_at invalide");
+  if (date.getTime() > now + 5 * 60 * 1000) {
+    throw new Error("date d'observation située dans le futur");
+  }
   return {
     clientEventId,
     eventId: `${sourcePlayerId}:${clientEventId.replace(new RegExp(`^${sourcePlayerId}:`), "")}`,
