@@ -14,6 +14,12 @@ privé n'est pas exposé aux utilisateurs.
 
 ## Installation
 
+Le transport des modules accepte l'URL finale `responseURL` de Userscripts Safari
+et `finalUrl` de Tampermonkey. L'URL doit correspondre exactement à celle demandée ;
+une URL absente, différente ou des champs contradictoires bloquent le chargement.
+Cette compatibilité est couverte par des tests de transport simulés ; elle ne vaut
+pas validation de bout en bout sur un iPhone physique.
+
 1. Installer
    `https://static.waar-tools.fr/wai/waar-wai-collector.user.js`.
 2. Ouvrir Waar normalement.
