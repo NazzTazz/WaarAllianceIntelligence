@@ -235,7 +235,7 @@ test('Operations keeps context, explains uncertainty and replays one reminder in
   } finally { controller.abort(); cleanup(); window.close(); }
 });
 
-function harness() {
+function harness({ urlFields } = {}) {
   const dom = new JSDOM('<div id="contenu_connecte"><nav id="menu_principal"></nav><article>Waar</article></div><aside id="wai-panel"><div class="wai-panel-body"></div></aside>', { url: 'https://waar.me/', runScripts: 'dangerously' });
   const { window } = dom;
   let player = { id: 900001 };
@@ -271,7 +271,9 @@ function harness() {
   window.GM = { xmlHttpRequest(request) {
     requests.push(request);
     let aborted = false;
-    reply({ ...request, onload: response => { if (!aborted) request.onload(response); } });
+    reply({ ...request, onload: response => {
+      if (!aborted) request.onload(urlFields ? { ...response, finalUrl: undefined, ...urlFields(request.url) } : response);
+    } });
     return { abort() { aborted = true; request.onabort(); } };
   } };
   window.__player = () => player;
@@ -321,6 +323,41 @@ test('authorized client downloads code before importing and mounting; revalidati
     assert.equal(env.window.document.querySelector('[data-wai-module]'), null);
   } finally { env.close(); }
 });
+
+for (const field of ['finalUrl', 'responseURL']) {
+  test(`module lifecycle accepts the matching ${field} transport URL`, async () => {
+    const env = harness({ urlFields: url => ({ [field]: url }) });
+    try {
+      await env.hooks.refreshAuthorizedModules();
+      assert.ok(env.hooks.active());
+      assert.equal(env.imported.length, 1);
+      env.window.document.querySelector('.wai-admin-poc-toggle').click();
+      await tick();
+      assert.equal(new URL(env.requests.at(-1).url).pathname, '/v1/modules/wai-admin/api/analytics');
+      assert.ok(env.window.document.querySelector('.wai-admin-poc-view'));
+    } finally { env.close(); }
+  });
+}
+
+for (const [name, urlFields] of [
+  ['missing URL', () => ({})],
+  ['empty Safari URL', () => ({ responseURL: '' })],
+  ['null Safari URL', () => ({ responseURL: null })],
+  ['Safari redirect', () => ({ responseURL: 'https://example.invalid/modules' })],
+  ['same-origin redirect', url => ({ responseURL: url + '/other' })],
+  ['conflicting Safari URL', url => ({ finalUrl: url, responseURL: 'https://example.invalid/modules' })],
+  ['conflicting Tampermonkey URL', url => ({ finalUrl: 'https://example.invalid/modules', responseURL: url })]
+]) {
+  test(`module transport refuses ${name} before downloading code`, async () => {
+    const env = harness({ urlFields });
+    try {
+      await env.hooks.refreshAuthorizedModules();
+      assert.equal(env.requests.length, 1);
+      assert.equal(env.imported.length, 0);
+      assert.equal(env.hooks.active(), null);
+    } finally { env.close(); }
+  });
+}
 
 test('ordinary player never downloads or imports code', async () => {
   const env = harness();

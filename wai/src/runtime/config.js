@@ -1,7 +1,7 @@
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-  const CLIENT_VERSION = '3.1.0-rc.3';
+  const CLIENT_VERSION = '3.1.0-rc.4';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';

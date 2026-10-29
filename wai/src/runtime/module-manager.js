@@ -168,7 +168,10 @@
         ...(options.body === undefined ? {} : { data: JSON.stringify(options.body) }),
         anonymous: true, redirect: 'error', timeout: 15000,
         onload: response => {
-          if (response.finalUrl !== expected.href) {
+          // Userscripts Safari exposes responseURL; Tampermonkey uses finalUrl.
+          // Require explicit matching evidence and reject conflicting URL fields.
+          const finalUrls = [response.finalUrl, response.responseURL].filter(url => url !== undefined);
+          if (!finalUrls.length || finalUrls.some(url => url !== expected.href)) {
             finish(reject, new Error('Redirection de module refusée'));
           } else if (typeof response.responseText !== 'string' || response.responseText.length > 262144) {
             finish(reject, new Error('Réponse de module trop volumineuse ou invalide'));

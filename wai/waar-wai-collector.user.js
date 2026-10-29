@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Waar Alliance Intelligence RC0
 // @namespace    community.waar.intelligence
-// @version      3.1.0-rc.3
+// @version      3.1.0-rc.4
 // @description  Mutualise les rapports de l'alliance et estime les armées adverses depuis les renseignements WAI.
 // @updateURL    https://static.waar-tools.fr/wai/waar-wai-collector.meta.js
 // @downloadURL  https://static.waar-tools.fr/wai/waar-wai-collector.user.js
@@ -22,7 +22,7 @@
   const REGISTER_API_URL = 'https://api.waar-tools.fr/v1/register';
   const STATUS_API_URL = 'https://api.waar-tools.fr/v1/status';
   const MODULE_DISCOVERY_API_URL = 'https://api.waar-tools.fr/v1/modules';
-  const CLIENT_VERSION = '3.1.0-rc.3';
+  const CLIENT_VERSION = '3.1.0-rc.4';
   const MODULE_HOST_CONTRACT_VERSION = 2;
   const MODULE_DISCOVERY_REFRESH_MS = 30000;
   const CREDENTIAL_KEY = 'waar-alliance-intel:credential:v1';
@@ -1922,7 +1922,10 @@
         ...(options.body === undefined ? {} : { data: JSON.stringify(options.body) }),
         anonymous: true, redirect: 'error', timeout: 15000,
         onload: response => {
-          if (response.finalUrl !== expected.href) {
+          // Userscripts Safari exposes responseURL; Tampermonkey uses finalUrl.
+          // Require explicit matching evidence and reject conflicting URL fields.
+          const finalUrls = [response.finalUrl, response.responseURL].filter(url => url !== undefined);
+          if (!finalUrls.length || finalUrls.some(url => url !== expected.href)) {
             finish(reject, new Error('Redirection de module refusée'));
           } else if (typeof response.responseText !== 'string' || response.responseText.length > 262144) {
             finish(reject, new Error('Réponse de module trop volumineuse ou invalide'));
