@@ -3,6 +3,24 @@
 La connexion du compte technique refuse un CAPTCHA dans le formulaire de login.
 Un CAPTCHA dans le formulaire d'inscription ne bloque pas cette connexion.
 
+Le formulaire de login peut porter une preuve de travail : un élément muni des
+attributs `challenge` (adresse du défi) et `name` (champ à renseigner). Le compte
+technique lit alors le défi, le résout et joint la preuve au login, comme le fait
+un navigateur. Sans cet élément, la connexion reste celle décrite ci-dessus.
+
+- L'adresse du défi est lue dans le formulaire : même origine, HTTPS, sans
+  paramètre, réponse JSON de 4 Ko au plus, aucune redirection suivie. Elle est
+  appelée une fois, avant l'envoi des identifiants et sans session ouverte.
+- Seul l'algorithme `PBKDF2/SHA-256` est accepté, avec un défi signé, non expiré,
+  un coût de 100 000 itérations au plus et un préfixe de 4 caractères hexadécimaux
+  au plus. La résolution est bornée à dix secondes.
+- Tout écart (autre algorithme, défi non signé ou expiré, deux éléments, nom de
+  champ absent ou déjà utilisé, réponse non JSON) refuse l'opération avant l'envoi
+  des identifiants, avec le cooldown habituel.
+
+Niveau de preuve : contrat vérifié le 13/12/2026 sur une version de Waar non
+encore déployée ; il n'a pas encore été observé en production.
+
 Le reçu d'envoi doit contenir le message exact signé par l'ID technique, dans
 une seule discussion dont `.dm-participants` correspond au pseudo exact du joueur.
 Le profil numérique est relu pour recouper ce pseudo. L'en-tête HTML observé ne
@@ -47,8 +65,9 @@ exclusions explicites sont refusées. L'ancienne variable `WAI_ACTIVATION_ALLIAN
 est ignorée et peut être supprimée ; son absence ne refuse personne.
 Le service reste désactivé tant que `WAI_ACTIVATION_ENABLED` ne vaut pas `1`.
 Secrets via `_FILE` uniquement ;
-cookies en mémoire. Les routes du jeu sont fixes, les redirections HTTPS de même
-origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refusent
+cookies en mémoire. Les routes du jeu sont fixes, sauf l'adresse du défi de
+preuve de travail, lue dans le formulaire de login ; les redirections sont HTTPS
+et de même origine. Un login HTTP 200, un autre compte, un CAPTCHA ou un DOM inconnu refusent
 l'opération. La reconnexion est coordonnée et limitée, avec cooldown après échec.
 
 Pour couper les MP, remettre `WAI_ACTIVATION_ENABLED=0` et recréer l'API.

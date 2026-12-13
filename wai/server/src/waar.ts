@@ -1,10 +1,65 @@
+import { pbkdf2Sync } from "node:crypto";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { load } from "cheerio";
 import { CookieJar } from "tough-cookie";
 
 export interface WaarIdentity { playerId: number; name: string; allianceId: number | null }
 export interface WaarOptions { origin: string; pseudo: string; password: string; accountId: number }
+export interface WorkChallenge { nonce: Buffer; salt: Buffer; cost: number; keyLength: number; keyPrefix: string }
+export interface WorkSolution { counter: number; derivedKey: string; time: number }
 
 function unavailable(): Error { return new Error("waar_unavailable"); }
+
+const WORK_ALGORITHM = "PBKDF2/SHA-256";
+const WORK_MAX_COST = 100_000;
+const WORK_BUDGET_MS = 10_000;
+const WORK_MAX_BYTES = 4096;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// The login form may carry a signed proof-of-work challenge. Only one algorithm and bounded
+// parameters are accepted; anything else fails closed instead of guessing.
+export function parseWorkChallenge(raw: string, now: number = Date.now()): WorkChallenge {
+  if (raw.length > WORK_MAX_BYTES) throw unavailable();
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw unavailable(); }
+  if (!isRecord(parsed) || !isRecord(parsed.parameters) || typeof parsed.signature !== "string" || !parsed.signature) throw unavailable();
+  const { algorithm, nonce, salt, cost, keyLength, keyPrefix, expiresAt } = parsed.parameters;
+  const hex = (value: unknown): value is string => typeof value === "string" && /^(?:[0-9a-f]{2}){8,64}$/.test(value);
+  if (algorithm !== WORK_ALGORITHM || !hex(nonce) || !hex(salt)) throw unavailable();
+  if (typeof cost !== "number" || !Number.isSafeInteger(cost) || cost < 1 || cost > WORK_MAX_COST) throw unavailable();
+  if (typeof keyLength !== "number" || !Number.isSafeInteger(keyLength) || keyLength < 16 || keyLength > 64) throw unavailable();
+  if (typeof keyPrefix !== "string" || !/^[0-9a-f]{1,4}$/.test(keyPrefix)) throw unavailable();
+  if (expiresAt !== undefined && (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt * 1000 < now + 5_000)) throw unavailable();
+  return { nonce: Buffer.from(nonce, "hex"), salt: Buffer.from(salt, "hex"), cost, keyLength, keyPrefix };
+}
+
+// Smallest counter whose derived key starts with the requested prefix. The work is bounded in
+// time and yields to the event loop, so a costly challenge cannot stall the server.
+export async function solveWorkChallenge(challenge: WorkChallenge, signal?: AbortSignal, budgetMs: number = WORK_BUDGET_MS): Promise<WorkSolution> {
+  const started = performance.now();
+  const password = Buffer.alloc(challenge.nonce.length + 4);
+  challenge.nonce.copy(password);
+  const wholeBytes = challenge.keyPrefix.length % 2 === 0 ? Buffer.from(challenge.keyPrefix, "hex") : null;
+  for (let counter = 0; counter <= 0xffff_ffff; counter++) {
+    if (counter % 32 === 0) {
+      await yieldToEventLoop();
+      if (signal?.aborted || performance.now() - started > budgetMs) throw unavailable();
+    }
+    password.writeUInt32BE(counter, challenge.nonce.length);
+    const key = pbkdf2Sync(password, challenge.salt, challenge.cost, challenge.keyLength, "sha256");
+    const found = wholeBytes ? key.subarray(0, wholeBytes.length).equals(wholeBytes) : key.toString("hex").startsWith(challenge.keyPrefix);
+    if (found) return { counter, derivedKey: key.toString("hex"), time: Math.round(performance.now() - started) };
+  }
+  throw unavailable();
+}
+
+// The challenge is sent back verbatim: its signature covers the exact parameters received.
+export function workProof(raw: string, solution: WorkSolution): string {
+  return Buffer.from(`{"challenge":${raw.trim()},"solution":${JSON.stringify(solution)}}`, "utf8").toString("base64");
+}
 
 export function deliveryReceipt(html: string, identity: WaarIdentity, botId: number, message: string): boolean {
   const $ = load(html);
@@ -108,6 +163,29 @@ export class WaarWeb {
     throw unavailable();
   }
 
+  // The challenge address comes from the login form itself. It is read once, on the same origin,
+  // before any credential is sent, and it must answer with a small JSON document.
+  private async challenge(reference: string, signal?: AbortSignal): Promise<string> {
+    let url: URL;
+    try { url = new URL(reference, this.options.origin + "/"); } catch { throw unavailable(); }
+    if (url.origin !== this.options.origin || url.username || url.password || url.search || url.hash) throw unavailable();
+    if (!/^\/(?:[a-z0-9][a-z0-9_-]{0,40}\/){0,3}[a-z0-9][a-z0-9_-]{0,40}$/.test(url.pathname)) throw unavailable();
+    const response = await this.transport(url, {
+      method: "GET", redirect: "manual",
+      signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
+      headers: { accept: "application/json", cookie: await this.jar.getCookieString(url.href), referer: this.options.origin + "/" }
+    });
+    for (const cookie of response.headers.getSetCookie()) await this.jar.setCookie(cookie, url.href);
+    if (response.status !== 200 || !response.headers.get("content-type")?.includes("application/json") || !response.body) { await response.body?.cancel(); throw unavailable(); }
+    const chunks: Uint8Array[] = []; let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > WORK_MAX_BYTES) throw unavailable();
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
   private async login(signal?: AbortSignal): Promise<void> {
     if (this.loginFlight) return this.loginFlight;
     if (Date.now() < this.retryAt) throw unavailable();
@@ -118,7 +196,16 @@ export class WaarWeb {
         const form = $('form[action="/login"][method="post"]');
         const csrf = form.find('input[name="_csrf_token"]').attr("value");
         if (form.length !== 1 || !csrf || form.find('input[name*="captcha"], iframe[src*="captcha"]').length) throw unavailable();
-        const html = await this.http("/login", new URLSearchParams({ pseudo: this.options.pseudo, password: this.options.password, _csrf_token: csrf }), signal);
+        const fields = new URLSearchParams({ pseudo: this.options.pseudo, password: this.options.password, _csrf_token: csrf });
+        const work = form.find("[challenge]");
+        if (work.length > 1) throw unavailable();
+        if (work.length === 1) {
+          const name = work.attr("name") ?? "";
+          if (!/^[a-z][a-z0-9_-]{0,40}$/.test(name) || fields.has(name)) throw unavailable();
+          const raw = await this.challenge(work.attr("challenge") ?? "", signal);
+          fields.set(name, workProof(raw, await solveWorkChallenge(parseWorkChallenge(raw), signal)));
+        }
+        const html = await this.http("/login", fields, signal);
         if (accountId(html) !== this.options.accountId) throw unavailable();
         this.connected = true;
       } catch { this.connected = false; this.retryAt = Date.now() + 60_000; throw unavailable(); }
