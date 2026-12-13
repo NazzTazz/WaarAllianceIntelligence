@@ -1,9 +1,21 @@
   let collecting = false;
   let stopped = false;
+  // Pacing of the reads on Waar. A hidden tab collects five times less often,
+  // repeated Waar failures back off, and a page whose Waar session expired
+  // stops reading until it is reloaded.
+  const HIDDEN_INTERVAL_MS = 10 * 60 * 1000, RESUME_INTERVAL_MS = 2 * 60 * 1000;
+  const BACKOFF_BASE_MS = 2 * 60 * 1000, BACKOFF_MAX_MS = 30 * 60 * 1000, TIMER_SLACK_MS = 5000;
+  const mountedAt = Date.now();
+  let lastCycleAt = 0; // 0 until this page has read Waar once
+  let waarFailures = 0, waarRetryAt = 0, waarSessionLost = false;
 
   async function collect() {
-    if (collecting || stopped || host.signal.aborted) return;
+    if (collecting || stopped || waarSessionLost || host.signal.aborted) return;
+    const startedAt = Date.now();
+    if (startedAt < waarRetryAt) return;
+    if (document.hidden && startedAt - (lastCycleAt || mountedAt) < HIDDEN_INTERVAL_MS - TIMER_SLACK_MS) return;
     collecting = true;
+    lastCycleAt = startedAt;
     try {
       const current = accountFrom(document);
       if (!current || current.id !== host.playerId || !host.current()) return;
@@ -58,6 +70,7 @@
         fetchDocument('/mine', current.id),
         fetchDocument('/meteo', current.id).catch(() => null)
       ]);
+      waarFailures = 0;
       if (!host.current() || generation !== host.generation()) return;
       const events = journalResult.events;
       state.journalBackfillComplete = journalResult.backfillComplete;
@@ -93,6 +106,12 @@
       await host.refreshStatus();
       host.decorate();
     } catch (error) {
+      if (error?.waar === 'session') waarSessionLost = true;
+      else if (error?.waar && ++waarFailures > 1) {
+        // A first failure is retried on the next tick, as before; only a
+        // repeated one spaces the reads out: 4, 8, 16, then 30 minutes.
+        waarRetryAt = startedAt + Math.min(BACKOFF_BASE_MS * 2 ** (waarFailures - 1), BACKOFF_MAX_MS) - TIMER_SLACK_MS;
+      }
       if (!stopped && !host.signal.aborted) await host.onError(error);
     } finally {
       collecting = false;
@@ -102,6 +121,11 @@
   function startCollector() {
     host.bind({ tick: collect, parseCombat, parseSpy,
       send: payload => host.request('ingest', { method: 'POST', body: payload }) });
+    // Back in the foreground: catch up at once if the last cycle is old enough.
+    const resume = () => {
+      if (!document.hidden && (!lastCycleAt || Date.now() - lastCycleAt >= RESUME_INTERVAL_MS - TIMER_SLACK_MS)) void collect();
+    };
+    document.addEventListener('visibilitychange', resume);
     void collect();
-    return () => { stopped = true; host.unbind(); };
+    return () => { stopped = true; document.removeEventListener('visibilitychange', resume); host.unbind(); };
   }

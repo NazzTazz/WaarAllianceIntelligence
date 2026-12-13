@@ -1,3 +1,26 @@
+  // Every Waar page read by the collector declares WAI, so Waar can attribute
+  // this background traffic instead of taking it for an undeclared script.
+  const WAAR_CLIENT_HEADERS = { 'X-Waar-Client': WAAR_CLIENT };
+  // `waar` tells the collection loop how to pace itself: 'session' when Waar
+  // sent the login page, 'unavailable' for any other failed read.
+  const waarFailure = (message, kind) => Object.assign(new Error(message), { waar: kind });
+
+  async function fetchWaar(path, options = {}) {
+    let response;
+    try {
+      response = await fetch(path, { credentials: 'include', cache: 'no-store', headers: WAAR_CLIENT_HEADERS, ...options });
+    } catch (error) {
+      throw waarFailure(`${path}: ${error?.message || 'réseau indisponible'}`, 'unavailable');
+    }
+    let finalPath = null;
+    try {
+      const url = new URL(response.url);
+      if (url.origin === location.origin) finalPath = url.pathname;
+    } catch (_) { /* The final URL is not exposed: only the status can be trusted. */ }
+    if (finalPath === '/login') throw waarFailure(`Session Waar expirée (${path})`, 'session');
+    return response;
+  }
+
   let identityLookupAttempted = false;
   async function resolvePlayerName(player) {
     if (player.name) return;
@@ -5,7 +28,7 @@
     if (identityLookupAttempted) return;
     identityLookupAttempted = true;
     try {
-      const response = await fetch(`/profil/${player.id}`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      const response = await fetchWaar(`/profil/${player.id}`, { signal: AbortSignal.timeout(10000) });
       const url = new URL(response.url);
       if (!response.ok || url.origin !== location.origin || url.pathname !== `/profil/${player.id}`) return;
       const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -15,12 +38,14 @@
   }
 
   async function fetchDocument(path, expectedPlayerId) {
-    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    const response = await fetchWaar(path);
+    if (!response.ok) throw waarFailure(`${path}: HTTP ${response.status}`, 'unavailable');
     const text = await response.text();
     const doc = new DOMParser().parseFromString(text, 'text/html');
     const detected = accountFrom(doc);
-    if (!detected || detected.id !== expectedPlayerId) throw new Error(`Le compte Waar a changé pendant la collecte (${path})`);
+    if (!detected || detected.id !== expectedPlayerId) {
+      throw waarFailure(`Le compte Waar a changé pendant la collecte (${path})`, 'unavailable');
+    }
     return doc;
   }
 
@@ -31,8 +56,8 @@
       rcOffset: String(rcOffset)
     });
     const path = `/journal_de_bord/plus_rm?${params}`;
-    const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    const response = await fetchWaar(path);
+    if (!response.ok) throw waarFailure(`${path}: HTTP ${response.status}`, 'unavailable');
     return new DOMParser().parseFromString(await response.text(), 'text/html');
   }
 
