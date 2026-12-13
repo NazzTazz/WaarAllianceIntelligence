@@ -33,7 +33,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
         sha256: createHash('sha256').update(statsSource).digest('hex'), role: 'player', surface: 'menu', label: 'Stats' }] : []),
       { id: 'wai-estimate', version: '0.2.0', host_contract_version: 3,
         sha256: createHash('sha256').update(estimateSource).digest('hex'), role: 'player', surface: 'contextual', label: "Calcul d'armée adverse" },
-      { id: 'wai-collector', version: '0.1.0', host_contract_version: 4,
+      { id: 'wai-collector', version: '0.2.0', host_contract_version: 4,
         sha256: createHash('sha256').update(collectorSource).digest('hex'), role: 'collector', surface: 'background' }
     ] : [];
     queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url,
@@ -41,7 +41,7 @@ function respondToModuleRequest(options, { stats = false } = {}) {
         host_contract_version: current ? 3 : 2, modules }) }));
     return true;
   }
-  const source = path === '/v1/modules/wai-collector/0.1.0/code' ? collectorSource
+  const source = path === '/v1/modules/wai-collector/0.2.0/code' ? collectorSource
     : stats && path === '/v1/modules/wai-stats/0.1.3/code' ? statsSource
       : path === '/v1/modules/wai-estimate/0.2.0/code' ? estimateSource : null;
   if (!source) return false;
@@ -136,7 +136,7 @@ const waitFor = async (predicate, timeout = 2000) => {
 };
 
 test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du Journal', async () => {
-  const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only' });
+  const dom = new JSDOM(journalHtml(), { url: 'https://waar.me/journal_de_bord', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
   installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
@@ -445,7 +445,7 @@ test('affiche les ACK et ouvre l’estimation seulement au clic sur la cible du 
 
 test('affiche une composition d’armée en anneau sous le formulaire sans doublon', async () => {
   let activeArmyHtml = armyCompositionHtml();
-  const dom = new JSDOM(activeArmyHtml, { url: 'https://waar.me/armee', runScripts: 'outside-only' });
+  const dom = new JSDOM(activeArmyHtml, { url: 'https://waar.me/armee', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
   installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);
@@ -563,7 +563,7 @@ test('parcourt la pagination AJAX et reprend après une erreur réseau sans cibl
   const navigationErrors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => navigationErrors.push(error));
-  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only', virtualConsole });
+  const dom = new JSDOM(attackHtml, { url: 'https://waar.me/profil/910001', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole });
   const { window } = dom;
   installModuleLoader(window);
   const store = new Map([['waar-alliance-intel:credential:v1', 'a'.repeat(64)]]);

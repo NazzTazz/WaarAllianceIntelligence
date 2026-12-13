@@ -28,9 +28,12 @@ const body = fragments.map(file => staging ? stagingTransform(read(`src/runtime/
 const output = `${metadata}\n(async function () {\n  'use strict';\n\n${body}\n})();\n`;
 const collectorBody = ['src/modules/collector-domain.js', 'src/modules/collector-parsers.js', 'src/modules/collector-runtime.js']
   .map(file => read(file)).join('\n\n');
+// Keep in step with COLLECTOR_MODULE_VERSION in server/src/modules.ts.
+const collectorVersion = '0.2.0';
 const collector = `// Generated from src/modules/collector-domain.js, collector-parsers.js and collector-runtime.js.\n` +
-  `const module = { id: 'wai-collector', version: '0.1.0', hostContractVersion: 4, mount(host) {\n` +
+  `const module = { id: 'wai-collector', version: '${collectorVersion}', hostContractVersion: 4, mount(host) {\n` +
   `  const JOURNAL_PAGE_SIZE = 10, MAX_JOURNAL_PAGES = 100, REPORT_ACK_VERSION = 1;\n` +
+  `  const WAAR_CLIENT = 'wai-collector/${collectorVersion}';\n` +
   `  const UNITS = ['soldats', 'lanciers', 'archers', 'chevaliers'];\n` +
   `  let sourcePlayer = { id: host.playerId, name: host.playerName || null };\n` +
   `  let sourceAlliance = null, sourceArmy = null, sourceWeather = null, sourceBarracks = null;\n` +

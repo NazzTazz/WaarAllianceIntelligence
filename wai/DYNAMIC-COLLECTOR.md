@@ -20,6 +20,34 @@ La découverte est revalidée toutes les 30 secondes et au retour au premier
 plan. Une nouvelle version ou empreinte remonte un nouveau module sans mise à
 jour du userscript, tant que le contrat hôte 4 suffit.
 
+## Lectures sur Waar
+
+Depuis la version 0.2.0 du module, chaque page de Waar lue par le collecteur
+(`/alliance`, `/classement/alliances`, `/armee`, `/mine`, `/meteo`,
+`/journal_de_bord` et sa pagination, `/profil/<id>`) porte l'en-tête
+`X-Waar-Client: wai-collector/<version>`. Waar peut ainsi attribuer ce trafic
+d'arrière-plan à WAI. L'en-tête est déclaratif : il étiquette, il ne prouve
+rien. Les lectures faites par le cœur du userscript (activation par MP,
+classement des alliances à l'association) ne le portent pas encore ; elles
+l'auront à la prochaine version du userscript.
+
+Le module règle lui-même sa cadence, sans changement du contrat hôte 4 :
+
+- onglet visible : un cycle au chargement de la page, puis à chaque
+  battement du cœur (deux minutes), comme avant ;
+- onglet masqué : au plus un cycle toutes les dix minutes, et aucun au
+  chargement d'une page ouverte en arrière-plan. Au retour au premier plan, le
+  module rattrape aussitôt si le dernier cycle date de plus de deux minutes ;
+- échec de lecture de Waar (HTTP en erreur, réseau, compte différent) : le
+  premier est retenté au battement suivant, puis les lectures s'espacent à 4,
+  8, 16 et 30 minutes tant que l'échec persiste. Un cycle réussi rétablit la
+  cadence normale ;
+- session Waar expirée (Waar renvoie la page `/login`) : la page cesse de lire
+  Waar jusqu'à son rechargement.
+
+Une erreur de l'API WAI ne ralentit pas les lectures : seules les erreurs
+marquées `waar` par les lecteurs de pages le font.
+
 ## File et compatibilité
 
 Le format des clés GM `queue:v3` et `state:v3`, les contextes de collecte, la
