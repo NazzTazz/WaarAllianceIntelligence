@@ -116,3 +116,10 @@ en navigateur. Les tests JSDOM vérifient que la vue n'est pas téléchargée av
 le clic, son affichage et son nettoyage ; ils ne prouvent pas l'import Blob sous
 la CSP de Waar. La recette Chrome/Tampermonkey sur le couple API et userscript
 rc.30, et l'essai Firefox encore reporté, restent à consigner avant déploiement.
+
+## Ère en cours
+
+Le serveur limite l'historique à l'ère Waar en cours (`wai_internal.eras`) et
+réduit `period.bucketCount` pour que l'axe ne commence jamais avant elle. Un
+combat est daté par son rapport, et non par sa seule collecte : un ancien rapport
+relu après le changement d'ère reste exclu. Le module n'a pas à connaître la date.

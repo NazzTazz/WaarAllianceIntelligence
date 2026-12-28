@@ -5,6 +5,7 @@ import { UNIT_STATS, WEATHER } from "../../shared/simulation.js";
 import { resolveCredentialToken } from "./auth.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError, ForbiddenScopeError } from "./errors.ts";
+import { SNAPSHOT_IN_ERA } from "./era.ts";
 import type { Membership } from "./membership.ts";
 import { markVerifiedPlayer, markUnambiguousPlayer } from "./request-identity.ts";
 
@@ -36,7 +37,7 @@ export function registerArmyLedgerRoute(app: FastifyInstance, database: Database
       const snapshot = await db.query<BarracksRow>(
         `select observed_at, barracks_level, barracks_multiplier
           from public.army_snapshots_v2
-          where source_player_id = $1 and alliance_key = $2
+          where source_player_id = $1 and alliance_key = $2 and ${SNAPSHOT_IN_ERA}
           order by observed_at desc, event_id desc limit 1`, [playerId, allianceKey]
       );
       const row = snapshot.rows[0];

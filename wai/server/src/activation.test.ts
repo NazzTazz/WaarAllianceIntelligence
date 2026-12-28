@@ -189,7 +189,7 @@ test("PostgreSQL proof grant is atomic, single use, idempotent and never revives
   await cluster.query(`create database ${name}`);
   const adminUrl = new URL(process.env.DATABASE_URL!); adminUrl.pathname = '/' + name;
   const admin = new Pool({connectionString:adminUrl.toString()});
-  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql','0005_verified_membership.sql','0006_administration.sql']) {
+  for (const migration of ['0001_wai_v2_baseline.sql','0002_automatic_installation_registration.sql','0003_personal_report_scope_access.sql','0004_waartools_activation.sql','0005_verified_membership.sql','0006_administration.sql','0013_eras.sql']) {
     await admin.query(await readFile(new URL('../../postgres/migrations/'+migration,import.meta.url),'utf8'));
   }
   const role = `wai_activation_api_test_${process.pid}`;

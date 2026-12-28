@@ -8,12 +8,14 @@ import { markVerifiedPlayer,markUnambiguousPlayer } from "./request-identity.ts"
 import { BadRequestError } from "./errors.ts";
 import type { Membership } from "./membership.ts";
 import { requireCurrentContext } from "./membership.ts";
+import { currentEraStart, REPORT_IN_ERA, SNAPSHOT_IN_ERA } from "./era.ts";
 import { resolvePlayerName } from "./player-identity.ts";
 import {
   bucketCombats,
   bucketSnapshots,
   changedPoints,
   dailyCombats,
+  eraPeriod,
   knowledgeState,
   MINIMUM_CLIENT_VERSION,
   SERVER_VERSION,
@@ -109,7 +111,10 @@ function miningPoints(rows: readonly MineRow[]) {
 }
 
 async function evolutionDetail(database: Database, request: StatusRequest) {
-  const since = new Date(Date.now() - request.period.rangeHours * 3_600_000).toISOString();
+  const now = Date.now();
+  const eraStart = await currentEraStart(database);
+  const since = new Date(Math.max(now - request.period.rangeHours * 3_600_000, eraStart)).toISOString();
+  const period = eraPeriod(request.period, eraStart, request.timeZone, now);
   const [army, mining, combats] = await Promise.all([
     database.query<ArmyRow>(
       `select observed_at, attaque, defense
@@ -135,7 +140,7 @@ async function evolutionDetail(database: Database, request: StatusRequest) {
               pertes_defenseur_soldats, pertes_defenseur_lanciers,
               pertes_defenseur_archers, pertes_defenseur_chevaliers
          from public.combat_reports_v2
-        where source_player_id = $1 and observed_at >= $2
+        where source_player_id = $1 and observed_at >= $2 and ${REPORT_IN_ERA}
         order by observed_at asc
         limit 2000`,
       [request.playerId, since]
@@ -147,10 +152,10 @@ async function evolutionDetail(database: Database, request: StatusRequest) {
     ok: true,
     connection: { status: "ok", serverVersion: SERVER_VERSION },
     detail: {
-      period: { ...request.period, timeZone: request.timeZone },
-      army: bucketSnapshots(armyHistory, ["offense", "defense"], request.period, request.timeZone),
-      mining: bucketSnapshots(mineHistory, ["net"], request.period, request.timeZone),
-      combats: bucketCombats(combats.rows, request.period, request.timeZone),
+      period: { ...period, timeZone: request.timeZone },
+      army: bucketSnapshots(armyHistory, ["offense", "defense"], period, request.timeZone),
+      mining: bucketSnapshots(mineHistory, ["net"], period, request.timeZone),
+      combats: bucketCombats(combats.rows, period, request.timeZone),
       combatEvents: combats.rows.map((row) => {
         const attacking = Number(row.attaquant_id) === request.playerId;
         const losses = attacking
@@ -219,12 +224,12 @@ async function persistKnowledge(
 async function counts(database: Database, request: StatusRequest) {
   const result = await database.query<CountRow>(
     `select
-       (select count(*) from public.spy_reports_v2 where source_player_id = $1) as player_spy,
-       (select count(*) from public.combat_reports_v2 where source_player_id = $1) as player_combat,
-       (select count(*) from public.spy_reports_v2 where alliance_key = $2) as alliance_spy,
-       (select count(*) from public.combat_reports_v2 where alliance_key = $2) as alliance_combat,
-       (select count(*) from public.spy_reports_v2) as global_spy,
-       (select count(*) from public.combat_reports_v2) as global_combat`,
+       (select count(*) from public.spy_reports_v2 where source_player_id = $1 and ${REPORT_IN_ERA}) as player_spy,
+       (select count(*) from public.combat_reports_v2 where source_player_id = $1 and ${REPORT_IN_ERA}) as player_combat,
+       (select count(*) from public.spy_reports_v2 where alliance_key = $2 and ${REPORT_IN_ERA}) as alliance_spy,
+       (select count(*) from public.combat_reports_v2 where alliance_key = $2 and ${REPORT_IN_ERA}) as alliance_combat,
+       (select count(*) from public.spy_reports_v2 where ${REPORT_IN_ERA}) as global_spy,
+       (select count(*) from public.combat_reports_v2 where ${REPORT_IN_ERA}) as global_combat`,
     [request.playerId, request.allianceKey]
   );
   const row = result.rows[0];
@@ -243,13 +248,13 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
     counts(database, request),
     database.query<ArmyRow>(
       `select observed_at, attaque, defense from public.army_snapshots_v2
-        where source_player_id = $1 order by observed_at desc limit 500`,
+        where source_player_id = $1 and ${SNAPSHOT_IN_ERA} order by observed_at desc limit 500`,
       [request.playerId]
     ),
     database.query<MineRow>(
       `select observed_at, production_h, taxes, production_prisonniers_h, pertes_prisonniers_h
          from public.mine_snapshots_v2
-        where source_player_id = $1 order by observed_at desc limit 500`,
+        where source_player_id = $1 and ${SNAPSHOT_IN_ERA} order by observed_at desc limit 500`,
       [request.playerId]
     ),
     database.query<CombatRow>(
@@ -260,7 +265,7 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
               pertes_defenseur_soldats, pertes_defenseur_lanciers,
               pertes_defenseur_archers, pertes_defenseur_chevaliers
          from public.combat_reports_v2
-        where source_player_id = $1 order by observed_at desc limit 1000`,
+        where source_player_id = $1 and ${REPORT_IN_ERA} order by observed_at desc limit 1000`,
       [request.playerId]
     )
   ]);
@@ -276,6 +281,7 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
       `select 1 from public.combat_reports_v2
         where observed_at > $1
           and (attaquant_id = $2 or defenseur_id = $2)
+          and ${REPORT_IN_ERA}
         limit 1`,
       [armyConfirmedAt, request.playerId]
     );

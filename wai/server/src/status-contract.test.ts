@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   bucketKey,
   detailPeriod,
+  eraPeriod,
   knowledgeState,
   safeTimeZone,
   validateStatusRequest,
@@ -38,6 +39,20 @@ test("period and timezone handling are deterministic across Europe/Paris", () =>
   assert.equal(safeTimeZone("Mars/Olympus"), "UTC");
   assert.equal(zonedWallTimeToDate("14/08/2026 15:00", "Europe/Paris")?.toISOString(), "2026-08-14T13:00:00.000Z");
   assert.equal(bucketKey("2026-08-14T13:00:00Z", "hour", "Europe/Paris"), "2026-08-14T15:00");
+});
+
+test("chart axes never start before the current era", () => {
+  const start = Date.parse("2026-12-24T00:41:16+01:00");
+  const now = Date.parse("2026-12-28T13:30:00+01:00");
+  const count = (key: string, at = now) => eraPeriod(detailPeriod(key), start, "Europe/Paris", at).bucketCount;
+  assert.equal(count("24h"), 24);
+  assert.equal(count("7d"), 110);
+  assert.equal(count("14d"), 5);
+  assert.equal(count("56d"), 5);
+  assert.equal(count("56d", start), 1);
+  assert.equal(count("24h", start), 1);
+  assert.equal(count("56d", Date.parse("2027-04-01T12:00:00+02:00")), 56);
+  assert.deepEqual(eraPeriod(detailPeriod("56d"), -Infinity, "Europe/Paris", now), detailPeriod("56d"));
 });
 
 test("knowledge freshness exposes stable action reasons", () => {
