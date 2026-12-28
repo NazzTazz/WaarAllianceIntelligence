@@ -171,14 +171,18 @@ Waar. Une date future peut être inscrite à l'avance : elle ne s'applique qu'un
 fois atteinte.
 
 ```bash
-sudo docker compose -f ops/wai/compose.yaml exec -T postgres sh -c \
+cd /opt/wai/current
+export WAI_API_IMAGE="wai-api:$(cat .wai-release-sha)"
+sudo --preserve-env=WAI_API_IMAGE docker compose -f ops/wai/compose.yaml exec -T postgres sh -c \
   'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -U wai_migrator -d wai' <<'SQL'
 insert into wai_internal.eras (number, starts_at)
 values (28, '2027-02-22 00:41:16 Europe/Paris');
 SQL
 ```
 
-L'heure ci-dessus est un exemple à confirmer. Si l'inscription est oubliée, WAI
+L'heure ci-dessus est un exemple à confirmer. Pour corriger une date déjà inscrite :
+`update wai_internal.eras set starts_at = '…' where number = 28;`.
+Si l'inscription est oubliée, WAI
 continue simplement de mélanger la nouvelle ère à la précédente.
 
 Ne pas utiliser `reset-era.sh` pour un changement d'ère : ce script vide toutes

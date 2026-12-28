@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { buildApp } from "./app.ts";
 import { hashBearerToken } from "./auth.ts";
 import { parseConfig } from "./config.ts";
+import { detailPeriod, eraPeriod } from "./status-contract.ts";
 
 const HOUR = 3_600_000;
 
@@ -97,6 +98,9 @@ test("status, estimate and army ledger only expose the current era on PostgreSQL
     assert.equal((await detail()).combatEvents.length, 0);
     assert.equal((await estimate()).reason, "Aucun espionnage accessible");
     assert.equal((await ledger()).barracks, null);
+    // A late report from the previous era must not invalidate a more recent army confirmation.
+    await call("/v1/status", { ...identity, observations: { army: { observed_at: new Date(start + HOUR / 2).toISOString() } } });
+    assert.notEqual((await status()).currentPlayer.knowledge.army.reason, "combat_since_snapshot");
 
     await army("army:new", after, 222); await mine("mine:new", after, 22);
     await spy(4, after, 100); await combat(5, parisWallTime(after), after, 0);
@@ -108,9 +112,14 @@ test("status, estimate and army ledger only expose the current era on PostgreSQL
     assert.deepEqual(current.stats.player, { spyReports: 1, combatReports: 2 });
     assert.deepEqual(current.stats.alliance, { spyReports: 1, combatReports: 2 });
     assert.equal(current.stats.totalReports, 3);
+    assert.equal(current.currentPlayer.knowledge.army.reason, "combat_since_snapshot");
+    const bucketCount = () => eraPeriod(detailPeriod("56d"), start, "Europe/Paris").bucketCount;
+    const earliest = bucketCount();
     const evolution = await detail();
     assert.equal(evolution.period.key, "56d");
-    assert.equal(evolution.period.bucketCount, 3);
+    // Midnight may pass during the request.
+    assert.ok([earliest, bucketCount()].includes(evolution.period.bucketCount));
+    assert.ok(evolution.period.bucketCount <= 4);
     assert.deepEqual(evolution.army.map((point: { offense: number }) => point.offense), [222]);
     assert.deepEqual(evolution.combatEvents.map((event: { reportId: number }) => event.reportId).sort(), [5, 6]);
     const estimation = await estimate();

@@ -281,6 +281,7 @@ async function currentStatus(database: Database, request: StatusRequest, tokenHa
       `select 1 from public.combat_reports_v2
         where observed_at > $1
           and (attaquant_id = $2 or defenseur_id = $2)
+          and ${REPORT_IN_ERA}
         limit 1`,
       [armyConfirmedAt, request.playerId]
     );
