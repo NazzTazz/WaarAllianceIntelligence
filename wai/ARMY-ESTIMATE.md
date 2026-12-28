@@ -35,6 +35,12 @@ recopie chaque quantité s'il choisit de simuler. WAI ne copie ni n'envoie ces
 valeurs au simulateur. L'ancien `POST /v1/simulate` répond `410` même pour un
 client possédant encore son ancien bouton.
 
+## Ère en cours
+
+Seuls les espionnages et combats de l'ère Waar en cours servent de preuves. Une
+cible qui n'a pas été espionnée depuis le début de l'ère est donc inconnue, même
+si WAI conserve des rapports plus anciens.
+
 ## Publication
 
 Publier l'API avant le userscript rc.32. Les anciens clients perdent alors la

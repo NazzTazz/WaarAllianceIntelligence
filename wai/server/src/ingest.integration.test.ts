@@ -33,7 +33,9 @@ test("Fastify ingest preserves auth, idempotency, conflicts, names and atomic ro
   for (const name of [
     "0001_wai_v2_baseline.sql",
     "0002_automatic_installation_registration.sql",
-    "0003_personal_report_scope_access.sql"
+    "0003_personal_report_scope_access.sql",
+    "0004_waartools_activation.sql",
+    "0013_eras.sql"
   ]) {
     const migration = await readFile(new URL(`../../postgres/migrations/${name}`, import.meta.url), "utf8");
     await admin.query(migration);

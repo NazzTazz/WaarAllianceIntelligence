@@ -160,6 +160,30 @@ sudo --preserve-env=WAI_API_IMAGE,WAI_SECRETS_DIR \
 Docker `restart: unless-stopped` redémarre API et PostgreSQL avec le VPS. Le job
 `migrate` est ponctuel et doit réussir avant chaque démarrage de nouvelle image.
 
+## Nouvelle ère Waar
+
+Les courbes, compteurs joueur, estimations et le bilan d'armée ne lisent que les
+observations de l'ère en cours. Rien n'est supprimé : les observations antérieures
+restent en base et dans les sauvegardes.
+
+À chaque ère, enregistrer sa date de début réelle (heure de Paris), relevée dans
+Waar. Une date future peut être inscrite à l'avance : elle ne s'applique qu'une
+fois atteinte.
+
+```bash
+sudo docker compose -f ops/wai/compose.yaml exec -T postgres sh -c \
+  'export PGPASSWORD=$(cat /run/secrets/postgres_password); exec psql -X -v ON_ERROR_STOP=1 -U wai_migrator -d wai' <<'SQL'
+insert into wai_internal.eras (number, starts_at)
+values (28, '2027-02-22 00:41:16 Europe/Paris');
+SQL
+```
+
+L'heure ci-dessus est un exemple à confirmer. Si l'inscription est oubliée, WAI
+continue simplement de mélanger la nouvelle ère à la précédente.
+
+Ne pas utiliser `reset-era.sh` pour un changement d'ère : ce script vide toutes
+les observations et tous les accès des joueurs.
+
 ## Sauvegarde locale et restauration
 
 Installer l'unité et son timer, puis déclencher une première sauvegarde :

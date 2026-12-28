@@ -7,6 +7,7 @@ import { resolveCredentialToken } from "./auth.ts";
 import { markVerifiedPlayer,markUnambiguousPlayer } from "./request-identity.ts";
 import type { Database } from "./database.ts";
 import { BadRequestError, ForbiddenScopeError } from "./errors.ts";
+import { REPORT_IN_ERA } from "./era.ts";
 import type { Membership } from "./membership.ts";
 
 interface ScopeRow extends QueryResultRow { alliance_key: string }
@@ -111,6 +112,7 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
            from public.spy_reports_v2
           where cible_id = $3
             and (source_player_id = $1 or alliance_key = $2 or cible_id = $1)
+            and ${REPORT_IN_ERA}
           order by report_id desc,
                    case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
                    observed_at desc limit 2000`, [playerId, allianceKey, targetId]
@@ -132,6 +134,7 @@ export function registerEstimateRoute(app: FastifyInstance, database: Database, 
             or (defenseur_id is null and lower(regexp_replace(btrim(defenseur), '[[:space:]]+', ' ', 'g')) = $4))
             and (source_player_id = $1 or alliance_key = $2
               or attaquant_id = $1 or defenseur_id = $1)
+            and ${REPORT_IN_ERA}
           order by report_id desc,
                    case when source_player_id = $1 then 0 when alliance_key = $2 then 1 else 2 end,
                    observed_at desc limit 2000`, [playerId, allianceKey, targetId, targetName]

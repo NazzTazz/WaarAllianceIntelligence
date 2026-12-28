@@ -237,6 +237,17 @@ export function bucketKey(value: unknown, granularity: DetailPeriod["granularity
   return granularity === "hour" ? `${day}T${parts.hour}:00` : day;
 }
 
+/** Shortens the chart axis so that it never starts before the current era. */
+export function eraPeriod(period: DetailPeriod, eraStart: number, timeZone: string, now = Date.now()): DetailPeriod {
+  if (!Number.isFinite(eraStart)) return period;
+  const dayIndex = (instant: number) =>
+    Date.parse(bucketKey(new Date(instant).toISOString(), "day", timeZone) ?? "") / 86_400_000;
+  const hourIndex = (instant: number) => Math.floor(instant / 3_600_000);
+  const index = period.granularity === "hour" ? hourIndex : dayIndex;
+  const elapsed = index(now) - index(eraStart) + 1;
+  return { ...period, bucketCount: Math.max(1, Math.min(period.bucketCount, elapsed)) };
+}
+
 export function bucketSnapshots(
   rows: readonly JsonObject[],
   keys: readonly string[],
